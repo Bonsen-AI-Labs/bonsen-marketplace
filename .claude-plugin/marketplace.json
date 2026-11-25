@@ -1,0 +1,15 @@
+{
+  "name": "bonsen",
+  "description": "Bonsen AI plugins for Claude, ChatGPT and Devin: finance workflows like invoice extraction, run through your Bonsen account.",
+  "owner": {
+    "name": "Bonsen AI Labs",
+    "url": "https://bonsen.ai"
+  },
+  "plugins": [
+    {
+      "name": "bonsen-finance",
+      "source": "./plugins/bonsen-finance",
+      "description": "Bonsen AI finance workflows, set up with /setup. Today: vendor invoice extraction from SharePoint, reviewed at platform.bonsen.ai/invoice and pushed to Zoho Books (India GST). Needs a Bonsen account (invite only) and the Zoho Books and Microsoft 365 connectors."
+    }
+  ]
+}

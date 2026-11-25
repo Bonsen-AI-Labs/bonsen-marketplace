@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "invoice": {
+      "type": "http",
+      "url": "https://api.bonsen.ai/mcp/invoice"
+    }
+  }
+}

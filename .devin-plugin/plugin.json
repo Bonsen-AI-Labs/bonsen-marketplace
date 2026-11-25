@@ -1,0 +1,16 @@
+{
+  "name": "bonsen",
+  "description": "Meta-plugin: installing it installs every plugin in https://github.com/Bonsen-AI-Labs/bonsen-marketplace.",
+  "author": {
+    "name": "Bonsen AI Labs"
+  },
+  "repository": "https://github.com/Bonsen-AI-Labs/bonsen-marketplace",
+  "license": "MIT",
+  "requiredPlugins": [
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/Bonsen-AI-Labs/bonsen-marketplace.git",
+      "path": "plugins/bonsen-finance"
+    }
+  ]
+}

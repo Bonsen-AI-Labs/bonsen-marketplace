@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "bonsen-finance",
+  "version": "1.0.0",
+  "description": "Bonsen AI finance workflows, set up with /setup. Today: vendor invoice extraction from SharePoint, reviewed at platform.bonsen.ai/invoice and pushed to Zoho Books (India GST). Needs a Bonsen account (invite only) and the Zoho Books and Microsoft 365 connectors.",
+  "author": {
+    "name": "Bonsen AI Labs",
+    "url": "https://bonsen.ai"
+  },
+  "homepage": "https://platform.bonsen.ai",
+  "repository": "https://github.com/Bonsen-AI-Labs/bonsen-marketplace",
+  "license": "MIT",
+  "keywords": [
+    "finance",
+    "invoices",
+    "zoho-books",
+    "sharepoint",
+    "gst"
+  ],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/setup/SKILL.md",
+      "interface": {
+        "displayName": "Bonsen Finance",
+        "category": "Productivity"
+      }
+    }
+  }
+}
