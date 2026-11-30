@@ -32,6 +32,10 @@ devin plugins install Bonsen-AI-Labs/bonsen-marketplace#plugins/bonsen-finance
 
 After installing, run `/setup`. When the `invoice` connector asks you to sign in, use your Bonsen account.
 
+## How long files are kept
+
+Bonsen keeps each invoice's PDF for 7 days after extraction. Push approved invoices to Zoho Books within that time so the PDF is attached to the bill. After 7 days an invoice can still be reviewed, but its PDF is gone and the bill has to be entered by hand.
+
 ## Your data and model training
 
 Invoices pass through your AI tool's chat. To keep them out of model training in Claude, turn off "Help improve Claude" in Settings → Privacy, or use a Team or Enterprise plan. Check the matching setting in ChatGPT or Devin.
