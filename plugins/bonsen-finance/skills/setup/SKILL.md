@@ -18,6 +18,8 @@ Set up the finance workflows the user picks. Keep replies short. Ask with your q
 
 Requires a Bonsen account (invite only, sign in at platform.bonsen.ai), the `invoice` connector (comes with this plugin), and the **Zoho Books** and **Microsoft 365** connectors from your AI tool's connector list (in Claude: Settings → Connectors → Browse connectors).
 
+The `invoice` connector may appear under another name in the user's AI tool (for example "Invoice extraction", or a name they chose). Find it by its tools (`get_settings`, `start_run`, `check_setup`), not by its name.
+
 Run every check, even after one fails, so the user sees everything at once. Never write to Zoho or SharePoint here.
 
 1. **Connections.** Try each and note pass or fail:
@@ -52,8 +54,12 @@ Run every check, even after one fails, so the user sees everything at once. Neve
 | Failed | What to tell the user |
 | --- | --- |
 | A connector isn't there or asks to sign in | "Open your AI tool's connector settings (in Claude: Settings → Connectors), connect `<name>` and sign in." `invoice` comes with this plugin and signs in with your Bonsen account. `Zoho Books` and `Microsoft 365` are added from the connector list. If `invoice` refuses the sign-in, you have no Bonsen account yet: accounts are invite only, so ask your company's Bonsen admin for an invite. |
-| `get_settings` errors with "Missing or invalid settings" | Admin: the named settings are wrong. Your Bonsen admin fixes them at platform.bonsen.ai/settings. Give the user the names to pass on. |
-| `set_sharepoint_folder` or `check_setup` can't read the folder | First check the link: it must open the folder itself in a browser, not a file or a search page. If the link is right, the backend has no access to that site. Admin: your Microsoft 365 admin grants Bonsen read access to the site from platform.bonsen.ai/settings. Give the user the folder link and the error text to pass on. |
+| The tools answer "not enabled" (403), or the sign-in worked but nothing is allowed | Your org does not have invoice extraction turned on, or its settings are invalid. Ask your company's Bonsen admin to contact Bonsen to enable it for the org. |
+| "This account is suspended or deleted", or "not an active member of that organisation" | The Bonsen account or org was suspended, or you picked an org you do not belong to. Sign in again and pick your company's org; if it persists, ask your Bonsen admin. |
+| "Pick an organisation when you sign in" | Disconnect and reconnect the `invoice` connector, and choose your company's org on the sign-in page. |
+| A tool says the monthly quota is used up | The org reached its documents-per-month quota. Ask your company's Bonsen admin to contact Bonsen to raise it. |
+| `get_settings` errors with "Missing or invalid settings" | Admin: the named settings are wrong. Your Bonsen admin fixes them at platform.bonsen.ai/services/invoice. Give the user the names to pass on. |
+| `set_sharepoint_folder` or `check_setup` can't read the folder | First check the link: it must open the folder itself in a browser, not a file or a search page. If the link is right, the backend has no access to that site. Admin: your Microsoft 365 admin grants Bonsen read access to the site. Give the user the folder link and the error text to pass on. |
 | The link points at a file | Ask for the link of the folder that holds it. |
 | The user can't list the folder, the backend can | The user's own account has no access. Ask the folder's owner to share it with them. |
 | Zoho reads fail after sign-in | The wrong Zoho organisation or a role without Bills access. Ask the admin for the company's Zoho Books organisation with access to vendors and bills. |

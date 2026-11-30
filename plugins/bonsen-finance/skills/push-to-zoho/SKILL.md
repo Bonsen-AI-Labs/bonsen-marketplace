@@ -11,7 +11,7 @@ What the user asked for:
 - `YYYY-MM`, or nothing (the current month in IST): **full push**. `invoice` `list_for_zoho` with `month`.
 - `vendor <document_id>`: **only that invoice's vendor**, from the review page's "Add vendor to Zoho" button. `invoice` `list_for_zoho` with `document_id`.
 
-`list_for_zoho` returns `ready` (each with `document_id`, `file_name`, `vendor_in_zoho`, `bill`) and the counts `already_pushed`, `not_reviewed`, `failed`. If `ready` is empty, report the counts and the review link (https://platform.bonsen.ai/invoice), then stop.
+`list_for_zoho` returns `ready` (each with `document_id`, `file_name`, `vendor_in_zoho`, `bill`) and the counts `already_pushed`, `not_reviewed`, `failed` and `pdf_expired`. `pdf_expired` counts reviewed invoices older than 7 days: their PDF is no longer kept, so the backend can't attach it. They are not in `ready`: tell the user to enter those by hand in Zoho Books (the review page lists them). If `ready` is empty, report the counts and the review link (https://platform.bonsen.ai/invoice), then stop.
 
 1. **Ask first. Write nothing until the user says yes.**
    - Full push: one table with a row per invoice (vendor, bill number, bill date, place of supply, total), then the vendors that will be created (`bill.create_vendor` true). Ask: "Create N bills with their PDFs, and V new vendors, in Zoho Books?" If the user excludes some, push only the rest.
@@ -25,4 +25,4 @@ What the user asked for:
    4. **Attach the PDF**: `invoice` `attach_to_zoho_bill` with `document_id`. The backend uploads the invoice's PDF from SharePoint to the bill. If it fails, note why and go on: the bill stays, and a later push attaches it.
 
    A failed or timed-out create is never retried in this run (the duplicate guard catches it next time): note the error and go on.
-5. **Report.** Call `invoice` `show_results` with the month for the table in chat, then one line: created, PDFs attached, already in Zoho, vendors created, failed with reasons, and `not_reviewed`.
+5. **Report.** Call `invoice` `show_results` with the month for the table in chat, then one line: created, PDFs attached, already in Zoho, vendors created, failed with reasons, `not_reviewed`, and `pdf_expired` (to enter by hand).
