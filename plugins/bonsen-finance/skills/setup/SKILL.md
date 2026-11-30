@@ -48,6 +48,11 @@ Run every check, even after one fails, so the user sees everything at once. Neve
 
    All ✅: "Invoice extraction ready. Next: `/run-invoice-extraction <YYYY-MM>`, review at https://platform.bonsen.ai/invoice, then `/push-to-zoho <YYYY-MM>`."
    Any ❌: walk the user through its fix below, one at a time, and run that check again when they say it's done. Say plainly which fixes need their Bonsen admin.
+7. **Offer a schedule** (only when everything is ✅; skip otherwise). Ask, one question each, and let them say no:
+   - "Run invoice extraction automatically, so invoices are ready to review?" **Weekly**, **every 2 weeks**, **monthly**, or **no**.
+   - If not no: "Tell you when it's done?" Offer only what this AI tool has: a **push notification**, an **email to yourself** (Gmail or Outlook connector), or **none**.
+
+   On a schedule, use the AI tool's own scheduler (in Claude Code: the `schedule` skill). The scheduled task runs `/run-invoice-extraction` for the current month (already-extracted files are skipped, so repeats are safe) and, when it finishes, sends the chosen notification: "N invoices ready to review at https://platform.bonsen.ai/invoice". It never runs `/push-to-zoho`. If the tool has no scheduler, say so and move on. Add one line to the reply: the schedule and the notification, or "no schedule".
 
 ### Fixes
 
