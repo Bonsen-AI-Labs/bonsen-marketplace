@@ -12,9 +12,9 @@ Save `.bonsen-capture/plan.json` (or the confirmed alternative) with:
 - `destinations`: company-to-root IDs/links, connector/account identity, confirmed folder layout, invoice-date and financial-year rules, metadata folder ID and observed read/upload/folder-creation capabilities.
 - `search`: initial start boundary, overlap duration (default 48 hours), agreed invoice formats/filters if restricted. Source filtering should use arrival/modified time, not invoice date; folder placement uses invoice date.
 - `review`: suspense decisions in chat, dashboard URL `https://platform.bonsen.ai` and persistent run-result location when available.
-- `schedule`: manual/pending/active/unavailable, chosen cadence/timezone, task ID once created, notification channel and verified self-recipient if email.
+- `schedule`: `status` (manual/pending/active/unavailable), chosen cadence/timezone, `task_id` once created, notification channel and verified self-recipient if email. Preserve the task ID and cancellation error while stopping an existing task; record the verified disabled/absent task state once confirmed.
 
-A scheduled instruction must contain the plan URI and the connector/account needed to read it. Do not rely on the setup chat, local disk, an unsaved memory or the scheduler inferring configuration. If several roots are used, designate one confirmed root for plan/history and include every destination in the plan. Do not alter extraction settings when capture shares its folder.
+A scheduled instruction must identify scheduled mode, the invoking task ID, the plan URI and the connector/account needed to read it. Scheduled runs require a freshly read active status and matching task ID at entry and before each upload. A manual preference blocks scheduled transfers but is not evidence the scheduler task has stopped; setup must verify cancellation separately. Explicit manual runs and user suspense decisions do not require an active schedule. Do not rely on the setup chat, local disk, an unsaved memory or the scheduler inferring configuration. If several roots are used, designate one confirmed root for plan/history and include every destination in the plan. Do not alter extraction settings when capture shares its folder.
 
 ## Durable run records
 

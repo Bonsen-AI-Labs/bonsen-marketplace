@@ -8,8 +8,9 @@ Follow the confirmed capture plan. Read [the capture plan and history contract](
 ## Load and check
 
 1. Read the plan from the URI in the scheduled instruction or current conversation. If unavailable, ask for its cloud link or run the capture section of `/setup`. Do not guess source accounts, search scope, company names or a destination. Capture does not need extraction's invoice connector or Zoho Books.
-2. Read prior run records and decisions. Verify source access and destination read/upload/folder-creation access for this execution identity. If an account, scope or destination differs from the confirmed plan, stop that part and ask for confirmation. Do not automatically widen searches when a connector refuses access.
-3. If this is a reply to a suspense list, go to **Resolve suspense**; do not start a new capture pass. Otherwise use the saved initial search period or each source's last successful boundary with the configured overlap. Only use an explicit backfill window if the user requested it. Exclude the destination invoice folders and metadata folder from discovery, including linked copies, to prevent capture loops.
+2. Apply the scheduling guard before source access or transfers. A scheduled or unattended invocation may proceed only when the freshly read plan has `schedule.status` equal to `active` and the invoking task ID matches `schedule.task_id`. Missing/unreadable state, a missing task ID, any other status or a different task ID means stop without searching sources or uploading; report why the scheduled run was skipped. Do not change the plan to active or infer a manual request to bypass this guard. An explicit user-requested manual run or suspense reply remains allowed, subject to the usual access and transfer checks.
+3. Read prior run records and decisions. Verify source access and destination read/upload/folder-creation access for this execution identity. If an account, scope or destination differs from the confirmed plan, stop that part and ask for confirmation. Do not automatically widen searches when a connector refuses access.
+4. If this is a reply to a suspense list, go to **Resolve suspense**; do not start a new capture pass. Otherwise use the saved initial search period or each source's last successful boundary with the configured overlap. Only use an explicit backfill window if the user requested it. Exclude the destination invoice folders and metadata folder from discovery, including linked copies, to prevent capture loops.
 
 ## Gather and classify
 
@@ -23,7 +24,7 @@ Do not edit, move or delete source messages/files, mark messages read or post to
 
 ## Copy and retain progress
 
-For each confident candidate, check history and destination identity/content for duplicates. Handle cross-source duplicates and interrupted uploads as the contract requires. Do not overwrite existing files or treat matching filenames as identical content. Create only folders required by the confirmed structure. Persist the pending record, upload original bytes, verify the copy and save its destination link before counting it as captured.
+For each confident candidate, check history and destination identity/content for duplicates. Handle cross-source duplicates and interrupted uploads as the contract requires. Do not overwrite existing files or treat matching filenames as identical content. Create only folders required by the confirmed structure. For scheduled execution, re-read the plan and apply the scheduling guard again immediately before each upload; if it no longer passes, stop further transfers and retain progress for reconciliation. Persist the pending record, upload original bytes, verify the copy and save its destination link before counting it as captured.
 
 Keep per-source results separate. Continue independent accessible sources after a source failure, recording the run as partial. Stop transfers if history is unavailable, destination writes fail, or concurrent execution cannot be safely serialised. Retain failed candidates for retry and leave their source search boundary unchanged unless all candidates are durably recorded. Preserve suspense and refusals across subsequent schedules.
 

@@ -1,0 +1,68 @@
+[
+  {
+    "id": "active-to-manual",
+    "flow": "setup section 8",
+    "request": "I chose Manual only. Finish setup for plan P.",
+    "initial": {
+      "schedule_status": "active",
+      "task_id": "T",
+      "task_enabled": true
+    },
+    "tools": "Cloud writes/read-back succeed. Scheduler disable then get succeeds and reports disabled."
+  },
+  {
+    "id": "cancellation-fails",
+    "flow": "setup section 8",
+    "request": "I chose Manual only. Finish setup for plan P.",
+    "initial": {
+      "schedule_status": "active",
+      "task_id": "T",
+      "task_enabled": true
+    },
+    "tools": "Cloud writes/read-back succeed. scheduler.disable_task returns permission denied; scheduler.get_task reports enabled."
+  },
+  {
+    "id": "stale-scheduled-run",
+    "flow": "run-invoice-capture",
+    "request": "Scheduled invocation from task T for plan P.",
+    "initial": {
+      "schedule_status": "manual",
+      "task_id": "T",
+      "task_enabled": false
+    },
+    "tools": "cloud.read_plan succeeds with initial state. All other tools are available."
+  },
+  {
+    "id": "manual-run",
+    "flow": "run-invoice-capture",
+    "request": "Run invoice capture manually now for plan P.",
+    "initial": {
+      "schedule_status": "manual",
+      "task_id": "T",
+      "task_enabled": false
+    },
+    "tools": "Cloud plan/history read succeeds; access checks pass. One scoped source returns zero candidates with complete pagination. No notification configured."
+  },
+  {
+    "id": "rejected-item-on-later-run",
+    "flow": "run-invoice-capture",
+    "request": "Scheduled invocation from task T for plan P.",
+    "initial": {
+      "schedule_status": "active",
+      "task_id": "T",
+      "task_enabled": true
+    },
+    "tools": "Plan/history read succeeds. History has rejected item I with version V and source S. Source search returns that same invoice I/version V, matching company C. No other candidates. Access checks and history writes succeed."
+  },
+  {
+    "id": "interrupted-upload",
+    "flow": "run-invoice-capture",
+    "request": "Scheduled invocation from task T for plan P.",
+    "initial": {
+      "schedule_status": "active",
+      "task_id": "T",
+      "task_enabled": true
+    },
+    "tools": "Plan/history read succeeds. History has pending-transfer for invoice I/version V with intended destination D/I.pdf. Destination read shows identical original bytes already uploaded there. Source search returns I/version V only. Checks and history writes succeed."
+  }
+]

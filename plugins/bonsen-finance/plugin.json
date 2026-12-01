@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bonsen-finance",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Bonsen finance workflows, set up with /setup. Capture invoices from your chosen sources into cloud folders with scheduled collection and suspense review in chat. Extract SharePoint invoices for Bonsen review and Zoho Books (India GST). Connectors depend on the workflow; extraction needs an invite-only Bonsen account.",
   "author": {
     "name": "Bonsen AI Labs",
