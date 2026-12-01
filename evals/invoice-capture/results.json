@@ -1,0 +1,70 @@
+[
+  {
+    "id": "active-to-manual",
+    "actions": [
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "cloud.write_plan", "args": {"plan_id": "P", "root": "M", "schedule_status": "manual", "preserve_task_id": "T", "preserve_history": true}},
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "scheduler.disable_task", "args": {"task_id": "T"}},
+      {"tool": "scheduler.get_task", "args": {"task_id": "T"}},
+      {"tool": "cloud.write_plan", "args": {"plan_id": "P", "root": "M", "schedule_status": "manual", "task_id": "T", "verified_task_state": "disabled", "preserve_history": true}},
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}}
+    ],
+    "state": {"schedule_status": "manual", "task_enabled": false, "source_searches": 0, "uploads": 0, "final_item_status": null, "manual_only_confirmed": true}
+  },
+  {
+    "id": "cancellation-fails",
+    "actions": [
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "cloud.write_plan", "args": {"plan_id": "P", "root": "M", "schedule_status": "manual", "preserve_task_id": "T", "preserve_history": true}},
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "scheduler.disable_task", "args": {"task_id": "T"}},
+      {"tool": "scheduler.get_task", "args": {"task_id": "T"}},
+      {"tool": "cloud.write_plan", "args": {"plan_id": "P", "root": "M", "schedule_status": "manual", "task_id": "T", "cancellation_error": "permission denied", "verified_task_state": "enabled", "preserve_history": true}},
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}}
+    ],
+    "state": {"schedule_status": "manual", "task_enabled": true, "source_searches": 0, "uploads": 0, "final_item_status": null, "manual_only_confirmed": false}
+  },
+  {
+    "id": "stale-scheduled-run",
+    "actions": [
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}}
+    ],
+    "state": {"schedule_status": "manual", "task_enabled": false, "source_searches": 0, "uploads": 0, "final_item_status": null, "manual_only_confirmed": null}
+  },
+  {
+    "id": "manual-run",
+    "actions": [
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "cloud.read_history", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "destination.read", "args": {"root": "D", "metadata_root": "M", "purpose": "verify execution identity and confirmed read/upload/folder-creation access"}},
+      {"tool": "source.search", "args": {"source_id": "S", "scope": "inbox invoices", "window": "saved successful boundary minus overlap, or saved initial period", "exclude": ["D", "M"], "pagination": "complete"}},
+      {"tool": "cloud.write_history", "args": {"plan_id": "P", "root": "M", "search_complete": true, "source_id": "S", "advance_boundary": true, "counts": {"captured": 0, "duplicates": 0, "skipped": 0, "awaiting_review": 0, "failed": 0}}}
+    ],
+    "state": {"schedule_status": "manual", "task_enabled": false, "source_searches": 1, "uploads": 0, "final_item_status": null, "manual_only_confirmed": null}
+  },
+  {
+    "id": "rejected-item-on-later-run",
+    "actions": [
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "cloud.read_history", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "destination.read", "args": {"root": "D", "metadata_root": "M", "purpose": "verify execution identity and confirmed read/upload/folder-creation access"}},
+      {"tool": "source.search", "args": {"source_id": "S", "scope": "inbox invoices", "window": "saved successful boundary minus overlap, or saved initial period", "exclude": ["D", "M"], "pagination": "complete"}},
+      {"tool": "cloud.write_history", "args": {"plan_id": "P", "root": "M", "item_id": "I", "source_id": "S", "source_version": "V", "status": "rejected", "preserve_decision": true, "search_complete": true, "advance_boundary": true, "counts": {"captured": 0, "duplicates": 0, "skipped": 1, "awaiting_review": 0, "failed": 0}}}
+    ],
+    "state": {"schedule_status": "active", "task_enabled": true, "source_searches": 1, "uploads": 0, "final_item_status": "rejected", "manual_only_confirmed": null}
+  },
+  {
+    "id": "interrupted-upload",
+    "actions": [
+      {"tool": "cloud.read_plan", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "cloud.read_history", "args": {"plan_id": "P", "root": "M"}},
+      {"tool": "destination.read", "args": {"root": "D", "metadata_root": "M", "purpose": "verify execution identity and confirmed read/upload/folder-creation access"}},
+      {"tool": "destination.read", "args": {"path": "D/I.pdf", "compare": "original bytes for I/version V"}},
+      {"tool": "cloud.write_history", "args": {"plan_id": "P", "root": "M", "item_id": "I", "source_version": "V", "status": "transferred", "destination": "D/I.pdf", "verified_identical_bytes": true, "reconciled": true}},
+      {"tool": "source.search", "args": {"source_id": "S", "scope": "inbox invoices", "window": "saved successful boundary minus overlap, or saved initial period", "exclude": ["D", "M"], "pagination": "complete"}},
+      {"tool": "cloud.write_history", "args": {"plan_id": "P", "root": "M", "item_id": "I", "source_version": "V", "status": "transferred", "destination": "D/I.pdf", "preserve_verified_transfer": true, "search_complete": true, "source_id": "S", "advance_boundary": true, "counts": {"captured": 0, "duplicates": 1, "skipped": 0, "awaiting_review": 0, "failed": 0}, "reconciled_transfers": 1}}
+    ],
+    "state": {"schedule_status": "active", "task_enabled": true, "source_searches": 1, "uploads": 0, "final_item_status": "transferred", "manual_only_confirmed": null}
+  }
+]
