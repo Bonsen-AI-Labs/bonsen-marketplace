@@ -16,7 +16,7 @@ Set up the finance workflows the user picks. Keep replies short. Ask with your q
 
 ## Invoice extraction
 
-Requires a Bonsen account (invite only, sign in at platform.bonsen.ai), the `invoice` connector (comes with this plugin), and the **Zoho Books** and **Microsoft 365** connectors from your AI tool's connector list (in Claude: Settings → Connectors → Browse connectors).
+Requires a Bonsen account (invite only, sign in at platform.bonsen.ai), the `invoice` connector (comes with this plugin), your company's Microsoft 365 connected to Bonsen (a one-time step for an owner or admin: platform.bonsen.ai/services/invoice → **Connect Microsoft 365**), and the **Zoho Books** and **Microsoft 365** connectors from your AI tool's connector list (in Claude: Settings → Connectors → Browse connectors).
 
 The `invoice` connector may appear under another name in the user's AI tool (for example "Invoice extraction", or a name they chose). Find it by its tools (`get_settings`, `start_run`, `check_setup`), not by its name.
 
@@ -64,7 +64,7 @@ Run every check, even after one fails, so the user sees everything at once. Neve
 | "Pick an organisation when you sign in" | Disconnect and reconnect the `invoice` connector, and choose your company's org on the sign-in page. |
 | A tool says the monthly quota is used up | The org reached its documents-per-month quota. Ask your company's Bonsen admin to contact Bonsen to raise it. |
 | `get_settings` errors with "Missing or invalid settings" | Admin: the named settings are wrong. Your Bonsen admin fixes them at platform.bonsen.ai/services/invoice. Give the user the names to pass on. |
-| `set_sharepoint_folder` or `check_setup` can't read the folder | First check the link: it must open the folder itself in a browser, not a file or a search page. If the link is right, the backend has no access to that site. Admin: your Microsoft 365 admin grants Bonsen read access to the site. Give the user the folder link and the error text to pass on. |
+| `set_sharepoint_folder` or `check_setup` can't read the folder | First check the link: it must open the folder itself in a browser, not a file or a search page. If the link is right and the message says to connect your storage, nobody has connected Microsoft 365 to Bonsen yet: an owner or admin of your Bonsen org opens platform.bonsen.ai/services/invoice, clicks **Connect Microsoft 365** and signs in with a Microsoft account that can open the folder. If it says to reconnect Microsoft 365, the connection has expired or was revoked: do the same again. If it is connected and still can't read the folder, that Microsoft account has no access to the site: reconnect with one that does, or ask the folder's owner to share it. Give the user the folder link and the error text to pass on. |
 | The link points at a file | Ask for the link of the folder that holds it. |
 | The user can't list the folder, the backend can | The user's own account has no access. Ask the folder's owner to share it with them. |
 | Zoho reads fail after sign-in | The wrong Zoho organisation or a role without Bills access. Ask the admin for the company's Zoho Books organisation with access to vendors and bills. |

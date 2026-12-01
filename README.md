@@ -34,7 +34,7 @@ After installing, run `/setup`. When the `invoice` connector asks you to sign in
 
 ## How long files are kept
 
-Bonsen keeps each invoice's PDF for 7 days after extraction. Push approved invoices to Zoho Books within that time so the PDF is attached to the bill. After 7 days an invoice can still be reviewed, but its PDF is gone and the bill has to be entered by hand.
+Bonsen keeps each invoice's PDF for 7 days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After 7 days an invoice can still be pushed, but its page images are gone from the review page.
 
 ## Your data and model training
 
