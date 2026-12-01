@@ -9,7 +9,7 @@
     {
       "name": "bonsen-finance",
       "source": "./plugins/bonsen-finance",
-      "description": "Bonsen AI finance workflows, set up with /setup. Today: vendor invoice extraction from SharePoint, reviewed at platform.bonsen.ai/invoice and pushed to Zoho Books (India GST). Needs a Bonsen account (invite only) and the Zoho Books and Microsoft 365 connectors."
+      "description": "Bonsen finance workflows, set up with /setup. Capture invoices from your chosen sources into cloud folders with scheduled collection and suspense review in chat. Extract SharePoint invoices for Bonsen review and Zoho Books (India GST). Connectors depend on the workflow; extraction needs an invite-only Bonsen account."
     }
   ]
 }

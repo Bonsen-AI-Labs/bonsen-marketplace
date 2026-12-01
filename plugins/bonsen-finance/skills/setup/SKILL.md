@@ -1,79 +1,116 @@
 ---
 name: setup
-description: Set up the Bonsen finance workflows you choose. Today that is invoice extraction, with its connectors and the SharePoint invoice folder. Use when the user asks to set up Bonsen, or when another Bonsen skill says to run /setup.
+description: Set up Bonsen one step at a time, with short prompts and clickable action links. Choose invoice capture, invoice extraction, or both; connect only the services each needs. Use when the user asks to set up Bonsen, or when another Bonsen skill says to run /setup.
 ---
 
-Set up the finance workflows the user picks. Keep replies short. Ask with your question tool when you have one, else with a short numbered list.
+Treat the entire setup as a checklist, completing one item before asking for the next. Reuse the workflow the user has already named. Otherwise ask: "What would you like to set up?" Offer **Invoice capture**, **Invoice extraction**, or **Both**, with brief context: capture gathers invoices into cloud folders; extraction reads stored invoices for review and Zoho Books.
 
-1. **Ask which workflows to set up** (multi-select), even while there is only one:
+For capture, follow [Invoice capture setup](references/invoice-capture.md) and its checklist. For extraction, use the checklist and steps below. If both are chosen, set up capture first, reuse confirmed company/folder details for extraction, and check extraction's extra permissions separately. Ask about linking the workflows before setting a shared destination; capture alone does not change the extraction folder. Do not repeat verified connector checks for the same account in this setup. Do not activate extraction automatically as part of capture.
 
-   | Workflow | What it does |
-   | --- | --- |
-   | Invoice extraction | Reads a month's vendor invoices from SharePoint for review, then pushes them to Zoho Books |
+## Conversation style
 
-2. Run the section below for each one picked, in the table's order. A section that stops with a fix doesn't stop the others.
-3. Reply with one line per workflow: ready, or what to fix.
+- At the beginning, show the chosen workflow's short checklist, then start the first incomplete item in the same reply. Keep its progress in this conversation: pending, current, complete, blocked, or skipped (optional items only). Mark an item complete only after its check or save succeeds; a user saying "done" triggers verification. Do not show a status table or pass/fail grid.
+- Each prompt has a short step label, one sentence explaining what the item is and why it is needed, and **one question or action**. Usually two or three short sentences are enough. Do not bundle questions, including in a question tool. Wait for the user's answer or action result before continuing.
+- Use a question tool when available, with concise choices for the current question only; otherwise ask directly in chat. Put clickable links in the chat even when using a question tool.
+- Make every URL the user needs to visit a descriptive Markdown hyperlink, with the main action on its own line in bold: **[Connect Microsoft 365](<URL returned by the tool>)**. Use the actual URL returned by a tool, already supplied by the user, or documented below. Never show a bare URL, a URL in a code block, or an invented settings link. If the host has no known settings URL, give its short menu path instead.
+- Check existing settings quietly and skip completed work. Show progress with only the item just completed and the next item, e.g. "✓ Microsoft 365 connected. Next: Zoho Books." Do not repeat the full checklist unless the user asks for progress. Keep tool names, raw responses and diagnostic detail out of normal prompts.
+- If a check fails, explain only that issue and give one next action. Recheck after the user acts. Do not continue to unrelated checks or collect a list of failures. If an admin is needed, say who must act and pause there; resume at the blocked step when resolved.
+- Keep confirmed choices during this conversation. When resuming, recheck the blocked item and any dependent state that may have changed; do not restart the questionnaire.
+
+Invoice extraction opening checklist (capture has its own checklist in the linked reference):
+
+> We'll work through this checklist, one item at a time:
+>
+> - [ ] Bonsen account
+> - [ ] Microsoft 365 connection
+> - [ ] Zoho Books connection
+> - [ ] Invoice storage connection
+> - [ ] Company GSTIN
+> - [ ] Zoho Books link (optional)
+> - [ ] Invoice folder and layout
+> - [ ] Folder access and invoice check
+>
+> I'll check what's already connected and guide you through anything missing.
+
+Follow this with the first needed action, or keep checking quietly if no user input is needed yet. Ask only about the current checklist item. Offer scheduling as an optional follow-on checklist after the required setup works; track its frequency and notification separately, and mark it skipped if declined or unavailable.
 
 ## Invoice extraction
 
-Requires a Bonsen account (invite only, sign in at platform.bonsen.ai), the `invoice` connector (comes with this plugin), your company's storage connected to Bonsen (this setup does it for you, once, with an owner or admin), and the **Zoho Books** and **Microsoft 365** connectors from your AI tool's connector list (in Claude: Settings → Connectors → Browse connectors).
+During invoice extraction setup, never write to Zoho Books or SharePoint. Capture setup has its own confirmed cloud write checks in the linked reference. The Zoho connection is checked by reading vendors only. Do not start extraction. Saving Bonsen settings, connecting storage and confirming the company-wide folder are part of setup.
 
-The `invoice` connector may appear under another name in the user's AI tool (for example "Invoice extraction", or a name they chose). Find it by its tools (`get_settings`, `start_run`, `check_setup`), not by its name.
+The `invoice` connector comes with this plugin and uses an invite-only Bonsen account. It may appear under another name (such as "Invoice extraction"); identify it by its tools (`get_settings`, `start_run`, `check_setup`). Microsoft 365 and Zoho Books come from the AI tool's connector list.
 
-Run every check, even after one fails, so the user sees everything at once. Never write to Zoho or SharePoint here.
+Run these steps in order. Resolve each failed check before moving to the next step. Use the relevant recovery below when needed.
 
-1. **Connections.** Try each and note pass or fail:
-   - `invoice`: `get_settings`.
-   - Microsoft 365: `get_me`.
-   - Zoho Books: `ZohoBooks_list_vendors` (one page).
-   - **1a. Connect storage.** `get_settings` also returns `storage` (`connected`, `provider`, `account`, `available_providers`) and `our_gstin`. If `storage.connected` is false:
-     - If `available_providers` is empty, say Bonsen has not set up storage connections on this server yet, to tell Bonsen, and stop this section.
-     - Otherwise call `connect_storage` with `provider` `microsoft`. Show the user the link and its `steps` in plain words, say the link works for `expires_in_minutes` minutes, and ask them to reply "done" once the page says Microsoft 365 is connected. They sign in with the Microsoft account that can open the invoice folder. If the page asks them to sign in to Bonsen first, they do, and it finishes by itself. Then call `get_settings` again, confirm `storage.connected` and say which `storage.account`.
-     - Only an owner or admin of the Bonsen org can connect. If the tool says so, tell the user to ask an owner or admin to run `/setup`.
-     - If `storage.connected` is already true, say which account it is and keep it. Call `connect_storage` again only if the user wants a different account or a tool said the connection lapsed.
-   - **1b. Company details.** If `our_gstin` is empty, ask for the company's GSTIN (15 characters) and call `set_settings` with `our_gstin`. If it refuses, show the message and ask again. Ask once for the Zoho Books address (optional, it lets the review page link each bill, for example `https://books.zoho.in/app/<organisation id>`) and, if given, call `set_settings` with `zoho_books_url`. Only an owner or admin can save these: otherwise say who can.
-2. **Folder.** If `invoice` answered: say which folder is set (`sharepoint_folder_name`) and ask: keep it, or use another. The choice applies to everyone at the company.
-   - **Another:** ask for the folder's SharePoint link (Share → Copy link, or the browser's address). Go to step 3 with that link.
-   - **Keep:** if `sharepoint_folder_layout` is set, go to step 5. Otherwise go to step 3 with `sharepoint_folder`.
-3. **Learn the layout.** A folder can be laid out any way: month folders, year or financial-year folders with months inside, vendor folders, or every file in one place. With Microsoft 365 `read_resource`, list the folder and enough sub-folders to see how one month's invoices are told apart. For a new link, first find the folder's `file:///` URI with `sharepoint_folder_search` (if you can't, skip the listing and ask the user how the folder is laid out). Write the layout in two or three plain sentences with a real example, e.g. "Financial-year folders (`FY 2026-27`), then one folder per month (`08 - Nov`). Invoices sit in vendor sub-folders." If nothing in the names tells the month (one flat folder), ask the user how to tell, and write their answer.
-4. **Confirm, then save.** Show the folder name and the layout and ask: "Use `<name>` for invoice extraction, for everyone?" On yes, call `invoice` `set_sharepoint_folder` with the link (or URI) and the layout.
-5. **Prove the folder works.**
-   - Backend: `invoice` `check_setup` (the backend reads the folder through the connected Microsoft account from 1a, separate from the user's own Microsoft 365 connector).
-   - User: list `sharepoint_folder` with Microsoft 365 `read_resource`.
-   - Dry run: following the layout as `invoice-sop` step 3 does, find the most recent month that has files and count its PDFs. Start no run.
-6. **Report.** One table, a row per check, with ✅ or ❌ and what you saw (folder name, month found and PDF count, vendor count, GSTIN):
+### 1. Bonsen account
 
-   | Check | Proves |
-   | --- | --- |
-   | Invoice backend | `get_settings` answered |
-   | Storage connection | `storage.connected`, and which account |
-   | Company details | The GSTIN is set |
-   | Microsoft 365 | `get_me` answered |
-   | Zoho Books | Vendors can be read |
-   | Folder, backend | `check_setup` passed |
-   | Folder, you | You can list the folder |
-   | A month's invoices | The dry run found a month with PDFs |
+Call `invoice` `get_settings`. Keep its settings for the following steps.
 
-   All ✅: "Invoice extraction ready. Next: `/run-invoice-extraction <YYYY-MM>`, review at https://platform.bonsen.ai/invoice, then `/push-to-zoho <YYYY-MM>`."
-   Any ❌: walk the user through its fix below, one at a time, and run that check again when they say it's done. Say plainly which fixes need their Bonsen admin.
-7. **Offer a schedule** (only when everything is ✅; skip otherwise). Ask, one question each, and let them say no:
-   - "Run invoice extraction automatically, so invoices are ready to review?" **Weekly**, **every 2 weeks**, **monthly**, or **no**.
-   - If not no: "Tell you when it's done?" Offer only what this AI tool has: a **push notification**, an **email to yourself** (Gmail or Outlook connector), or **none**.
+If the connector is missing or needs sign-in, explain: "Bonsen connects this chat to your company's invoice workflow." Give the host's connector action or settings path, then wait and retry `get_settings`. For a Bonsen sign-in page, use **[Sign in to Bonsen](https://platform.bonsen.ai)**. If sign-in is refused because there is no account, explain that accounts are invite only and ask the user to get an invite from their company's Bonsen admin. Do not ask for passwords or tokens.
 
-   On a schedule, use the AI tool's own scheduler (in Claude Code: the `schedule` skill). The scheduled task runs `/run-invoice-extraction` for the current month (already-extracted files are skipped, so repeats are safe) and, when it finishes, sends the chosen notification: "N invoices ready to review at https://platform.bonsen.ai/invoice". It never runs `/push-to-zoho`. If the tool has no scheduler, say so and move on. Add one line to the reply: the schedule and the notification, or "no schedule".
+### 2. Microsoft 365, then Zoho Books
 
-### Fixes
+These are two separate checks and, when needed, separate prompts:
 
-| Failed | What to tell the user |
-| --- | --- |
-| A connector isn't there or asks to sign in | "Open your AI tool's connector settings (in Claude: Settings → Connectors), connect `<name>` and sign in." `invoice` comes with this plugin and signs in with your Bonsen account. `Zoho Books` and `Microsoft 365` are added from the connector list. If `invoice` refuses the sign-in, you have no Bonsen account yet: accounts are invite only, so ask your company's Bonsen admin for an invite. |
-| The tools answer "not enabled" (403), or the sign-in worked but nothing is allowed | Your org does not have invoice extraction turned on, or its settings are invalid. Ask your company's Bonsen admin to contact Bonsen to enable it for the org. |
-| "This account is suspended or deleted", or "not an active member of that organisation" | The Bonsen account or org was suspended, or you picked an org you do not belong to. Sign in again and pick your company's org; if it persists, ask your Bonsen admin. |
-| "Pick an organisation when you sign in" | Disconnect and reconnect the `invoice` connector, and choose your company's org on the sign-in page. |
-| A tool says the monthly quota is used up | The org reached its documents-per-month quota. Ask your company's Bonsen admin to contact Bonsen to raise it. |
-| `get_settings` errors with "Missing or invalid settings" | Admin: the named settings are wrong. Run step 1b (`set_settings`) as an owner or admin, or fix them at platform.bonsen.ai/services/invoice. Give the user the names to pass on. |
-| `set_sharepoint_folder` or `check_setup` can't read the folder | First check the link: it must open the folder itself in a browser, not a file or a search page. If the link is right and the message says to connect storage, or that the connection lapsed, run step 1a again (`connect_storage`, an owner or admin; the fallback is platform.bonsen.ai/services/invoice → **Connect Microsoft 365**). If it is connected and still can't read the folder, that Microsoft account has no access to the site: reconnect with one that does, or ask the folder's owner to share it. Give the user the folder link and the error text to pass on. |
-| The link points at a file | Ask for the link of the folder that holds it. |
-| The user can't list the folder, the backend can | The user's own account has no access. Ask the folder's owner to share it with them. |
-| Zoho reads fail after sign-in | The wrong Zoho organisation or a role without Bills access. Ask the admin for the company's Zoho Books organisation with access to vendors and bills. |
-| No month with PDFs | Show what you listed. Ask where one month's invoices are, correct the layout, and save it again (step 4). An empty folder is fine: say invoices must be uploaded before a run. |
+1. Microsoft 365: call `get_me`. If unavailable, explain: "Microsoft 365 lets this chat find and read your SharePoint invoice folder." Ask the user to connect **Microsoft 365** from the host's connector list and sign in with an account that can open the invoice folder. Wait and retry.
+2. Zoho Books: call `ZohoBooks_list_vendors` (one page). If unavailable, explain: "Zoho Books lets Bonsen match invoices to your company's vendors. Setup only reads data." Ask the user to connect **Zoho Books** and select the company's organisation. Wait and retry.
+
+For hosts without a known settings URL, use the menu path (in Claude: Settings → Connectors → Browse connectors). Do not send the user to several connector settings at once.
+
+### 3. Invoice storage
+
+`get_settings` returns `storage` (`connected`, `provider`, `account`, `available_providers`). This is Bonsen's access to the folder, separate from the chat's Microsoft 365 connector.
+
+- If `storage.connected` is true, briefly say which `storage.account` is connected and keep it. Reconnect only if the user requests another account or a tool reports that the connection has lapsed.
+- If disconnected and `available_providers` is empty, explain that Bonsen has not enabled storage connections on this server. Ask the user to contact Bonsen and pause.
+- Otherwise call `connect_storage` with `provider` `microsoft`. Explain: "This lets Bonsen read invoices from SharePoint using your Microsoft account." Put the returned URL on its own line as **[Connect invoice storage](<returned URL>)**. Give only the immediate sign-in instruction from its `steps`, the `expires_in_minutes` expiry, and ask the user to reply "done" when the page says Microsoft 365 is connected. They must use an account that can open the invoice folder; mention signing in to Bonsen first only if the returned steps require it or the user encounters it.
+- After "done", call `get_settings` again. Continue only when `storage.connected` is true; confirm the account in one line. If the link expired, generate a new one for this same step.
+- Only a Bonsen organisation owner or admin can connect storage. If the tool denies permission, ask the user to have an owner or admin run `/setup` and pause.
+
+### 4. Company details
+
+Check each setting separately; only an owner or admin can save these.
+
+1. If `our_gstin` is empty, ask: "Your company's GSTIN identifies it for GST checks on invoices. What is its 15-character GSTIN?" Call `set_settings` with `our_gstin`. If refused, explain the returned validation issue briefly and ask for the corrected GSTIN. If already set, do not ask again.
+2. If `zoho_books_url` is missing, ask once: "Your Zoho Books organisation link lets the review page open each bill. Would you like to add it?" Offer **Add link** or **Skip**. If adding, ask for the organisation's link in a separate prompt, then save it with `set_settings` using `zoho_books_url`. Do not invent a link or render an example with a fake organisation ID as a destination. If skipped or already set, continue.
+
+If a required setting needs an admin, explain and pause. If the optional Zoho link cannot be saved because of permissions, explain and continue without it.
+
+### 5. Invoice folder
+
+1. If `sharepoint_folder` is configured, show `sharepoint_folder_name` as a clickable link to the folder when an HTTPS link is available. Ask: "This is where Bonsen looks for invoices. Keep this folder for everyone at your company?" Offer **Keep** or **Change**. Do not render an internal `file:///` URI as a browser link.
+   - **Keep:** if `sharepoint_folder_layout` is set, proceed to verification. Otherwise learn its layout below.
+   - **Change**, or no folder configured: ask for the SharePoint folder link: "Bonsen needs the folder containing your invoices. Open it in SharePoint, choose Share → Copy link, and paste the link here." Do not also ask about its layout yet.
+2. **Learn the layout.** For a new link, resolve its `file:///` URI with `sharepoint_folder_search`. Use Microsoft 365 `read_resource` to list the folder and enough sub-folders to see how one month's invoices are identified. Layouts may use months, years or financial years, vendors, or one flat folder. If the folder cannot be resolved, or names do not identify months, ask one focused question about how to find a month's invoices. Record the answer as the layout.
+3. **Confirm, then save.** Describe the layout in one or two short sentences with a real example from the listing, e.g. "Year folders, then month folders such as ‘Nov 2026’. Invoices sit inside vendor folders." Show the folder as a clickable link when available. Ask: "Use this folder and layout for invoice extraction for everyone at your company?" Only on yes, call `set_sharepoint_folder` with the link (or URI) and layout. If declined, ask what to change before saving.
+4. **Verify in sequence.** Resolve any failure before the next check:
+   - Call `invoice` `check_setup` to prove Bonsen can read the folder through its connected storage account.
+   - List `sharepoint_folder` with Microsoft 365 `read_resource` to prove the user's chat can read it.
+   - Following the layout as `invoice-sop` step 3 does, find the most recent month with files and count its PDFs. Start no run. If none are found, use the recovery below; do not claim a successful invoice check.
+
+### Finish and optional schedule
+
+When the required checks pass, reply briefly: "Invoice extraction is ready. Found N PDFs for <month>. Next: `/run-invoice-extraction <YYYY-MM>`." Add **[Open invoice review](https://platform.bonsen.ai/invoice)** on its own line. Do not repeat completed checks in a table. If the folder is confirmed empty, say "The folder is connected. Upload invoices before running extraction" instead of claiming invoices were found.
+
+Only after all required checks pass and a month with PDFs is found, offer scheduling one question at a time; let the user decline:
+
+1. "Run extraction automatically so invoices are ready to review?" Offer **Weekly**, **Every 2 weeks**, **Monthly**, or **No**.
+2. If scheduling: "How should I tell you when it's done?" Offer only what the host supports: a push notification, an email to yourself (Gmail or Outlook connector), or none.
+
+Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction` for the current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
+
+## Recovery for the current step
+
+Apply only the relevant recovery, keeping the same short, single-action format. These are instructions for the assistant, not a list to show the user.
+
+- **Connector missing or sign-in required:** use the corresponding connection step above. The `invoice` connector uses Bonsen; Microsoft 365 and Zoho Books are added from the host's connector list.
+- **"Not enabled" (403), or signed in but nothing allowed:** ask the company's Bonsen admin to contact Bonsen to enable invoice extraction or correct the organisation settings.
+- **Account suspended/deleted or not an active member:** ask the user to sign in again and select their company's organisation. If it persists, ask them to contact their Bonsen admin.
+- **"Pick an organisation when you sign in":** ask the user to reconnect the `invoice` connector and select their company's organisation.
+- **Monthly quota exhausted:** ask the Bonsen admin to contact Bonsen to raise the documents-per-month quota.
+- **"Missing or invalid settings":** name only the settings that need fixing. Guide an owner or admin through the relevant company detail one at a time using `set_settings`, or link to **[Open invoice settings](https://platform.bonsen.ai/services/invoice)**.
+- **Folder cannot be read by Bonsen:** first ask the user to open the folder link and confirm it opens a folder, not a file or search page. If the tool reports disconnected or expired storage, return to the storage step; fallback: **[Open invoice settings](https://platform.bonsen.ai/services/invoice)**, then **Connect Microsoft 365**. If storage is connected but access is denied, ask for access from the folder owner or reconnect with an account that has access, one action at a time. If an admin must help, give the clickable folder link and relevant error to pass on.
+- **Link points to a file:** ask for the containing folder's link.
+- **User cannot list the folder but Bonsen can:** ask the folder owner to share it with the user's Microsoft account.
+- **Zoho reads fail after sign-in:** ask the user to select the company's Zoho Books organisation. If access still fails, ask their admin for access to vendors and bills.
+- **No month with PDFs:** briefly describe what was found and ask where one month's invoices are. Correct the layout and confirm before saving again. A confirmed empty folder is allowed; explain that invoices must be uploaded before a run, without repeatedly asking for files.
