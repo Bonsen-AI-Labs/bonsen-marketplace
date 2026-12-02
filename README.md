@@ -1,16 +1,13 @@
 # bonsen-marketplace
-Bonsen AI plugins for Claude, ChatGPT and Devin: invoice capture and invoice extraction.
+Bonsen invoice extraction for Claude, ChatGPT and Devin.
 
 ## What's here
 
-`bonsen-finance` has two workflows. Run `/setup` to choose either or both, then complete its checklist one item at a time.
+`bonsen-finance` uses `/setup` to connect the required services and verify access to your SharePoint invoice folder, one checklist item at a time.
 
-- **Invoice capture** (`/run-invoice-capture`): gathers original invoices from your chosen email inboxes, drive folders, Slack channels, Notion pages or other connected sources into cloud folders. Setup confirms company names, source scope, existing folder structure, source file access and destination uploads. It suggests weekly collection, with your choice of cadence and notification. Uncertain files stay in a durable suspense list until you reply in chat to transfer or reject them. Originals remain at their sources.
-- **Invoice extraction** (`/run-invoice-extraction`, then `/push-to-zoho`): reads a month's vendor invoices from SharePoint for review at [Bonsen invoice review](https://platform.bonsen.ai/invoice), then pushes approved bills to Zoho Books (India GST), only after your confirmation.
+Run `/run-invoice-extraction` to extract a month's vendor invoices from SharePoint. Once you've reviewed them, use `/push-to-zoho` to send approved bills to Zoho Books (India GST). The plugin asks for your confirmation before sending. [Open Bonsen invoice review](https://platform.bonsen.ai/invoice).
 
-Capture uses the connectors you choose; they must support downloading original files and uploading to the destination. A read-only search connector is not enough. The capture plan and run history live in a `.bonsen-capture` folder under the agreed cloud destination, outside the invoice folders. Scheduling requires a host scheduler with connector access and a persistent task result for chat replies; otherwise capture remains manual. Setup checks and reports those limitations before enabling automation. Capture does not write into the Bonsen database or create dashboard review records. [Open the existing Bonsen dashboard](https://platform.bonsen.ai); suspense decisions happen in the capture result's chat.
-
-Extraction requires an invite-only Bonsen account plus the Zoho Books and Microsoft 365 connectors. Ask your company's Bonsen admin for an invite, then [sign in to Bonsen](https://platform.bonsen.ai). Capture alone does not need the invoice backend or Zoho Books.
+Extraction requires an invite-only Bonsen account plus the Zoho Books and Microsoft 365 connectors. Ask your company's Bonsen admin for an invite. [Sign in to Bonsen](https://platform.bonsen.ai).
 
 ## Install
 
@@ -35,11 +32,9 @@ Then install `bonsen-finance` from the plugin directory in Codex or the ChatGPT 
 devin plugins install Bonsen-AI-Labs/bonsen-marketplace#plugins/bonsen-finance
 ```
 
-After installing, run `/setup` and choose your workflow. For extraction, sign in to the `invoice` connector with your Bonsen account. Capture connects only the selected sources and destination.
+After installing, run `/setup` and sign in to the `invoice` connector with your Bonsen account.
 
 ## How long files are kept
-
-Capture keeps original copies in your chosen cloud storage under your provider's retention rules; its plan and history remain there for subsequent runs and suspense decisions.
 
 Bonsen keeps each invoice's PDF for 7 days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After 7 days an invoice can still be pushed, but its page images are gone from the review page.
 

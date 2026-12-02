@@ -1,7 +1,7 @@
 {
   "name": "bonsen-finance",
-  "version": "1.2.1",
-  "description": "Bonsen finance workflows, set up with /setup. Capture invoices from your chosen sources into cloud folders with scheduled collection and suspense review in chat. Extract SharePoint invoices for Bonsen review and Zoho Books (India GST). Connectors depend on the workflow; extraction needs an invite-only Bonsen account.",
+  "version": "2.0.0",
+  "description": "Extract SharePoint invoices for Bonsen review and Zoho Books (India GST). Run /setup to connect the required services and verify your invoice folder. Requires an invite-only Bonsen account.",
   "author": {
     "name": "Bonsen AI Labs"
   },
@@ -11,7 +11,6 @@
   "keywords": [
     "finance",
     "invoices",
-    "invoice-capture",
     "zoho-books",
     "sharepoint",
     "gst"
