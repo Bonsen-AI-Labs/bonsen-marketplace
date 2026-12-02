@@ -1,15 +1,13 @@
 ---
 name: setup
-description: Set up Bonsen one step at a time, with short prompts and clickable action links. Choose invoice capture, invoice extraction, or both; connect only the services each needs. Use when the user asks to set up Bonsen, or when another Bonsen skill says to run /setup.
+description: Set up Bonsen invoice extraction one step at a time, with short prompts and clickable action links. Use when the user asks to set up Bonsen, or when another Bonsen skill says to run /setup.
 ---
 
-Treat the entire setup as a checklist, completing one item before asking for the next. Reuse the workflow the user has already named. Otherwise ask: "What would you like to set up?" Offer **Invoice capture**, **Invoice extraction**, or **Both**, with brief context: capture gathers invoices into cloud folders; extraction reads stored invoices for review and Zoho Books.
-
-For capture, follow [Invoice capture setup](references/invoice-capture.md) and its checklist. For extraction, use the checklist and steps below. If both are chosen, set up capture first, reuse confirmed company/folder details for extraction, and check extraction's extra permissions separately. Ask about linking the workflows before setting a shared destination; capture alone does not change the extraction folder. Do not repeat verified connector checks for the same account in this setup. Do not activate extraction automatically as part of capture.
+Set up invoice extraction using the checklist below. Complete one item before asking about the next.
 
 ## Conversation style
 
-- At the beginning, show the chosen workflow's short checklist, then start the first incomplete item in the same reply. Keep its progress in this conversation: pending, current, complete, blocked, or skipped (optional items only). Mark an item complete only after its check or save succeeds; a user saying "done" triggers verification. Do not show a status table or pass/fail grid.
+- At the beginning, show the short checklist, then start the first incomplete item in the same reply. Keep its progress in this conversation: pending, current, complete, blocked, or skipped (optional items only). Mark an item complete only after its check or save succeeds; a user saying "done" triggers verification. Do not show a status table or pass/fail grid.
 - Each prompt has a short step label, one sentence explaining what the item is and why it is needed, and **one question or action**. Usually two or three short sentences are enough. Do not bundle questions, including in a question tool. Wait for the user's answer or action result before continuing.
 - Use a question tool when available, with concise choices for the current question only; otherwise ask directly in chat. Put clickable links in the chat even when using a question tool.
 - Make every URL the user needs to visit a descriptive Markdown hyperlink, with the main action on its own line in bold: **[Connect Microsoft 365](<URL returned by the tool>)**. Use the actual URL returned by a tool, already supplied by the user, or documented below. Never show a bare URL, a URL in a code block, or an invented settings link. If the host has no known settings URL, give its short menu path instead.
@@ -17,7 +15,7 @@ For capture, follow [Invoice capture setup](references/invoice-capture.md) and i
 - If a check fails, explain only that issue and give one next action. Recheck after the user acts. Do not continue to unrelated checks or collect a list of failures. If an admin is needed, say who must act and pause there; resume at the blocked step when resolved.
 - Keep confirmed choices during this conversation. When resuming, recheck the blocked item and any dependent state that may have changed; do not restart the questionnaire.
 
-Invoice extraction opening checklist (capture has its own checklist in the linked reference):
+## Opening checklist
 
 > We'll work through this checklist, one item at a time:
 >
@@ -36,7 +34,7 @@ Follow this with the first needed action, or keep checking quietly if no user in
 
 ## Invoice extraction
 
-During invoice extraction setup, never write to Zoho Books or SharePoint. Capture setup has its own confirmed cloud write checks in the linked reference. The Zoho connection is checked by reading vendors only. Do not start extraction. Saving Bonsen settings, connecting storage and confirming the company-wide folder are part of setup.
+During invoice extraction setup, never write to Zoho Books or SharePoint. Check the Zoho connection by reading vendors only. Do not start extraction. Saving Bonsen settings, connecting storage and confirming the company-wide folder are part of setup.
 
 The `invoice` connector comes with this plugin and uses an invite-only Bonsen account. It may appear under another name (such as "Invoice extraction"); identify it by its tools (`get_settings`, `start_run`, `check_setup`). Microsoft 365 and Zoho Books come from the AI tool's connector list.
 
