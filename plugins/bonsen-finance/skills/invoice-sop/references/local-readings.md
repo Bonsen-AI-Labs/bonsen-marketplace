@@ -1,4 +1,4 @@
-# Read a PDF for local review
+# Read a PDF with the structured invoice schema
 
 Use [the v2 schema](local-bundle.schema.json) for exact fields and allowed values. The schema's extraction and verification definitions are separate. Read all pages of the same original. Use the document's printed text as evidence and check it visually when that view is available.
 
@@ -14,4 +14,4 @@ Record each printed tax component with its kind, rate, amount and evidence. Pres
 
 Read the original pages independently. You receive the PDF and these verification instructions. Do not read any extraction result, prior draft or combined bundle. Return only the v2 verification fields, with evidence for each populated value.
 
-Check the seller's tax ID, bill number, bill date, currency, subtotal, transaction-tax total and total payable. If transaction-tax total is not printed and every transaction-tax component is legible, sum those components and quote the components as evidence. Leave other unprinted or unreadable values null with a reason. Keep withholding separate. The browser compares these readings after hand-off.
+Check the seller's tax ID, bill number, bill date, currency, subtotal, transaction-tax total and total payable. If transaction-tax total is not printed and every transaction-tax component is legible, sum those components and quote the components as evidence. Leave other unprinted or unreadable values null with a reason. Keep withholding separate. The review compares these independent readings when they are both available.

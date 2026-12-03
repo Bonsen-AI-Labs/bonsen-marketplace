@@ -3,11 +3,13 @@ name: setup
 description: Choose local review or set up invoice extraction for a Bonsen workspace. Use for /setup and invoice setup requests.
 ---
 
-Apply [the mode choice](../invoice-sop/references/mode.md) first. Accept `/setup connected` and `/setup local` as explicit choices.
+Apply [the mode choice](../invoice-sop/references/mode.md) first. Accept `/setup connected`, `/setup connected-v2` and `/setup local` as explicit choices.
 
 For **local review**, explain that the person supplies the PDFs and opens a JSON bundle in their browser. Ask for the PDF source if it is not already clear. Verify only that the host can access the selected originals, including exact filenames and byte counts. Do not connect Bonsen, ask for company settings, offer a schedule or start extraction. Once the source is ready, point to `/run-invoice-extraction local <YYYY-MM>` and [the local review page](https://platform.bonsen.ai/invoice/local).
 
 For a **connected workspace**, use the checklist below. Complete one item before asking about the next.
+
+For `connected-v2`, apply [the schema check](../invoice-sop/references/connected-v2.md) after the Bonsen account check. Skip Zoho Books and legacy GSTIN steps in the checklist. If `tax_profile` is unset, optionally offer to set the organisation's two-letter country code and typed tax ID. An owner or admin saves the confirmed values with `set_settings` using `tax_profile: {country, tax_id}`. The tax ID object has `kind` and `value`; send `null` for an unknown ID. This profile is optional. Never clear or overwrite an existing profile without confirmation. Use `connected-v2` in the finish instructions and any new schedule when this is the chosen workflow.
 
 ## Conversation style
 
@@ -57,7 +59,7 @@ These are two separate checks and, when needed, separate prompts:
 1. Microsoft 365: call `get_me`. If unavailable, explain: "Microsoft 365 lets this chat find and read your SharePoint invoice folder." Ask the user to connect **Microsoft 365** from the host's connector list and sign in with an account that can open the invoice folder. Wait and retry.
 2. Zoho Books: call `ZohoBooks_list_vendors` (one page). If unavailable, explain: "Zoho Books lets Bonsen match invoices to your company's vendors. Setup only reads data." Ask the user to connect **Zoho Books** and select the company's organisation. Wait and retry.
 
-For hosts without a known settings URL, use the menu path (in Claude: Settings → Connectors → Browse connectors). Do not send the user to several connector settings at once.
+In structured v2, stop after the Microsoft 365 check and proceed to invoice storage. For hosts without a known settings URL, use the menu path (in Claude: Settings → Connectors → Browse connectors). Do not send the user to several connector settings at once.
 
 ### 3. Invoice storage
 
@@ -99,7 +101,7 @@ Only after all required checks pass and a month with PDFs is found, offer schedu
 1. "Run extraction automatically so invoices are ready to review?" Offer **Weekly**, **Every 2 weeks**, **Monthly**, or **No**.
 2. If scheduling: "How should I tell you when it's done?" Offer only what the host supports: a push notification, an email to yourself (Gmail or Outlook connector), or none.
 
-Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction connected` for the current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
+Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction connected` or `/run-invoice-extraction connected-v2` for the chosen workflow and current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
 
 ## Recovery for the current step
 

@@ -6,6 +6,7 @@ Bonsen invoice extraction for Claude, ChatGPT and Devin.
 Run `/setup` to choose a workflow.
 
 - **Connected workspace.** Use `/run-invoice-extraction connected 2026-11` with an invite-only Bonsen account, Microsoft 365 and Zoho Books. Review the month's SharePoint invoices together. Use `/push-to-zoho` to send approved bills to Zoho Books (India GST) after confirmation. [Open connected invoice review](https://platform.bonsen.ai/invoice).
+- **Connected structured review.** Use `/setup connected-v2` and `/run-invoice-extraction connected-v2 2026-11` with a compatible Bonsen workspace and SharePoint. Review international tax details and download accounting files from the review page. This option requires the matching platform rollout.
 - **Local review.** Supply PDFs the AI host can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into the browser, then attach the same PDFs. The review page needs no Bonsen account. Account-free plugin setup, PDF access and downloadable JSON depend on the host and workspace. [Open local invoice review](https://platform.bonsen.ai/invoice/local).
 
 ## Install
@@ -31,7 +32,7 @@ Then install `bonsen-finance` from the plugin directory in Codex or the ChatGPT 
 devin plugins install Bonsen-AI-Labs/bonsen-marketplace#plugins/bonsen-finance
 ```
 
-After installing, run `/setup connected` or `/setup local`. Connect the `invoice` connector for connected workspace use.
+After installing, choose `/setup connected`, `/setup connected-v2` or `/setup local`. Connect the `invoice` connector for either connected workflow.
 
 ## Export invoice results
 

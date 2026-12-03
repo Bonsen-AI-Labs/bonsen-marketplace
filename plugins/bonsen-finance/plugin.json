@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bonsen-finance",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Extract invoices in a connected Bonsen workspace or prepare a browser-local review bundle from PDFs. Run /setup to choose.",
   "author": {
     "name": "Bonsen AI Labs",
