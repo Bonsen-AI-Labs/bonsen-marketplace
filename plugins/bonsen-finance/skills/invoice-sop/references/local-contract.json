@@ -1,10 +1,10 @@
 {
-  "platform_revision": "9b2e58ceba3141a764ef04240874f1c840c11f4b",
+  "platform_revision": "07f1f95658a94dee26b495f9097d8defa949a4d5",
   "sha256": {
-    "references/local-bundle.schema.json": "bfb236262433405ff33ada39bf824b0a41ae6792c8687a070b484391b2767071",
-    "scripts/local-validator.generated.mjs": "3f2b4eb25ae1cb888388ddd76bf29cde2ad32dbf3d12e5b2b005cfc04837b5ae",
+    "references/local-bundle.schema.json": "7d47fd65e5755e120009ac3443ffc308459e528b13ec83613d3b14b8bc20d407",
+    "scripts/local-validator.generated.mjs": "d17e56ad0ffb26d0d35e989821f306395870d374fc1c6c60dcd70b9056b3dd0e",
     "scripts/local-validator.LICENSE.txt": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
-    "scripts/local-results.generated.mjs": "edab904550e28b7a30d8f1cdb56ff2c58096aa9418cff15fe283d58b47535190",
+    "scripts/local-results.generated.mjs": "e38fbc31ae7fa461ca7ad2eeae8ed703ffc56db8f111bf45c60817caeb977a4b",
     "scripts/local-results.LICENSE.txt": "372bdc42d3032161bd1c7036a939aa41005a8f720f090ed97436e51f5350e15b"
   }
 }

@@ -39,6 +39,13 @@ test("the installed exporter creates safe CSV and a native Excel workbook withou
   assert.ok(csvData.startsWith("\uFEFFDocument ID"));
   assert.match(csvData, /Needs review,Disagrees,Text: =1\+1,51824753556,au_abn,000007,other/);
 
+  const legacy = join(folder, "older review.json");
+  const legacyCsv = join(folder, "older results.csv");
+  writeFileSync(legacy, JSON.stringify({ ...bundle, format: "bonsen.invoice.bundle/v1" }));
+  const legacyResult = run("csv", legacy, legacyCsv);
+  assert.equal(legacyResult.status, 0, legacyResult.stderr);
+  assert.equal(readFileSync(legacyCsv, "utf8"), csvData);
+
   const xlsxResult = run("xlsx", input, xlsx);
   assert.equal(xlsxResult.status, 0, xlsxResult.stderr);
   const xml = (name) => execFileSync("unzip", ["-p", xlsx, name], { encoding: "utf8" });
@@ -62,6 +69,7 @@ test("invalid and incompatible bundles produce no output, and retries cannot ove
   assert.equal(existsSync(output), false);
 
   const bundle = JSON.parse(readFileSync(fixture, "utf8"));
+  bundle.format = "bonsen.invoice.bundle/v1";
   bundle.context = { country: "AU" };
   writeFileSync(input, JSON.stringify(bundle));
   assert.equal(run("csv", input, output).status, 1);

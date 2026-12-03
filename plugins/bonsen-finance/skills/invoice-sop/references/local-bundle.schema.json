@@ -25,7 +25,11 @@
   "$defs": {
     "__schema0": {
       "type": "string",
-      "const": "bonsen.invoice.bundle/v1"
+      "enum": [
+        "bonsen.invoice.bundle/v2",
+        "bonsen.invoice.bundle/v1"
+      ],
+      "description": "Write bonsen.invoice.bundle/v2. The earlier Bonsen browser-local shape can still be read with its original tag."
     },
     "__schema1": {
       "type": "string",

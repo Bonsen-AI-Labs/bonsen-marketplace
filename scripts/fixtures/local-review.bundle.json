@@ -1,5 +1,5 @@
 {
-  "format": "bonsen.invoice.bundle/v1",
+  "format": "bonsen.invoice.bundle/v2",
   "schema_version": "2",
   "month": "2026-11",
   "invoices": [
