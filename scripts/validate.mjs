@@ -206,7 +206,9 @@ function checkMarketplaces(plugins) {
       const label = `${openaiRel} ${p.name}`;
       requireKeys(label, p, ["name", "source", "policy", "category"]);
       if (!names.has(p.name)) fail(`${openaiRel}: unknown plugin "${p.name}"`);
-      if (!p.policy?.installation || !p.policy?.authentication) fail(`${label}: policy.installation and policy.authentication are required`);
+      if (!p.policy?.installation || !["ON_INSTALL", "ON_USE"].includes(p.policy?.authentication)) {
+        fail(`${label}: policy.installation and a recognised policy.authentication are required`);
+      }
       const path = p.source?.path;
       if (p.source?.source !== "local" || !path?.startsWith("./") || !existsSync(join(ROOT, path, "plugin.json")))
         fail(`${label}: source must be a local "./" path to a folder with plugin.json`);

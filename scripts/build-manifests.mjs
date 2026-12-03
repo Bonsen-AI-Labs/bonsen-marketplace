@@ -9,7 +9,7 @@
 // Build stamp: for the plugin's `build.skill`, this script writes plugin_version and sop_hash
 // into the GENERATED block of skills/<skill>/SKILL.md. The skill reads its meta from there.
 // sop_hash is sha256 over, in order: skills/<skill>/SKILL.md with the GENERATED block emptied
-// (markers kept), then skills/<skill>/references/*.md sorted, then agents/*.md sorted. Each file
+// (markers kept), then skills/<skill>/references/*.md sorted, agents/*.md sorted, then extraInputs sorted. Each file
 // is fed as "<path relative to the plugin root>\n<content>\n". Any edit to the SOP, its
 // references or a subagent changes the hash, and the backend stores it with every extraction.
 
@@ -23,7 +23,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MARKETPLACE = {
   name: "bonsen",
   displayName: "Bonsen AI",
-  description: "Bonsen AI plugins for Claude, ChatGPT and Devin: finance workflows like invoice extraction, run through your Bonsen account.",
+  description: "Bonsen AI plugins for Claude, ChatGPT and Devin: connected and browser-local invoice workflows.",
   owner: { name: "Bonsen AI Labs", url: "https://bonsen.ai" },
   repository: "https://github.com/Bonsen-AI-Labs/bonsen-marketplace",
 };
@@ -80,13 +80,18 @@ export const STAMP = /(<!-- BEGIN GENERATED[^\n]*-->\n)[\s\S]*?(<!-- END GENERAT
 const markdownIn = (pluginDir, rel) =>
   existsSync(join(pluginDir, rel)) ? readdirSync(join(pluginDir, rel)).filter((f) => f.endsWith(".md")).sort().map((f) => `${rel}/${f}`) : [];
 
-function stampSkill(pluginDir, skill, version) {
+function stampSkill(pluginDir, { skill, extraInputs = [] }, version) {
   const skillRel = `skills/${skill}/SKILL.md`;
   const text = readFileSync(join(pluginDir, skillRel), "utf8");
   if (!STAMP.test(text)) throw new Error(`${skillRel}: missing the <!-- BEGIN GENERATED ... --> / <!-- END GENERATED --> markers`);
   const hash = createHash("sha256");
   hash.update(`${skillRel}\n${text.replace(STAMP, "$1$2")}\n`);
-  for (const rel of [...markdownIn(pluginDir, `skills/${skill}/references`), ...markdownIn(pluginDir, "agents")]) {
+  const inputs = [
+    ...markdownIn(pluginDir, `skills/${skill}/references`),
+    ...markdownIn(pluginDir, "agents"),
+    ...[...extraInputs].sort(),
+  ];
+  for (const rel of inputs) {
     hash.update(`${rel}\n${readFileSync(join(pluginDir, rel), "utf8")}\n`);
   }
   const line = `**Build.** plugin_version \`${version}\`, sop_hash \`${hash.digest("hex")}\`.\n`;
@@ -118,7 +123,7 @@ function marketplaceOutputs(plugins) {
       plugins: plugins.map(({ dir, src }) => ({
         name: src.name,
         source: { source: "local", path: `./${dir}` },
-        policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" },
+        policy: { installation: "AVAILABLE", authentication: src.marketplaceAuthentication ?? "ON_INSTALL" },
         category: src.category,
       })),
     },
@@ -149,7 +154,7 @@ export function buildOutputs() {
   const files = Object.assign({}, ...plugins.map(({ dir, src }) => pluginOutputs(dir, src)), marketplaceOutputs(plugins));
   const out = Object.fromEntries(Object.entries(files).map(([path, json]) => [path, JSON.stringify(json, null, 2) + "\n"]));
   for (const { dir, src } of plugins) {
-    if (src.build) out[`${dir}/skills/${src.build.skill}/SKILL.md`] = stampSkill(join(ROOT, dir), src.build.skill, src.version);
+    if (src.build) out[`${dir}/skills/${src.build.skill}/SKILL.md`] = stampSkill(join(ROOT, dir), src.build, src.version);
   }
   return out;
 }

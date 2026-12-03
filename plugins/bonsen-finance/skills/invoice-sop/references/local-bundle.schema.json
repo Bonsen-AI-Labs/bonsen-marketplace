@@ -1,0 +1,1915 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "schema_version": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "month": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "invoices": {
+      "$ref": "#/$defs/__schema3"
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "month",
+    "invoices"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "type": "string",
+      "const": "bonsen.invoice.bundle/v1"
+    },
+    "__schema1": {
+      "type": "string",
+      "const": "2"
+    },
+    "__schema2": {
+      "type": "string",
+      "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+    },
+    "__schema3": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema4"
+      }
+    },
+    "__schema4": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$"
+        },
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "maxLength": 255,
+              "$ref": "#/$defs/__schema5"
+            },
+            "size": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100000000
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "name",
+            "size"
+          ],
+          "additionalProperties": false
+        },
+        "page_count": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "extraction": {
+          "type": "object",
+          "properties": {
+            "vendor_tax_id": {
+              "$ref": "#/$defs/__schema6"
+            },
+            "bill_number": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "bill_date": {
+              "$ref": "#/$defs/__schema12"
+            },
+            "currency_code": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "subtotal": {
+              "$ref": "#/$defs/__schema15"
+            },
+            "tax_total": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "total": {
+              "$ref": "#/$defs/__schema17"
+            },
+            "vendor_name": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "vendor_registration_id": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema18"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "vendor_address": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "vendor_state": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "vendor_country": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema19"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "customer_name": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "customer_tax_id": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema7"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "customer_registration_id": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema18"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "customer_country": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema19"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "order_number": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema13"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "place_of_supply": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "place_of_supply_code": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "tax_lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema20"
+              }
+            },
+            "tax_rate": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema21"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "round_off": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/__schema9"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/__schema10"
+                    },
+                    "null_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "confidence": {
+                      "$ref": "#/$defs/__schema8"
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema10"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "null_reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "confidence",
+                    "evidence",
+                    "null_reason"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "line_items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "$ref": "#/$defs/__schema5"
+                  },
+                  "classification_code": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema5"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quantity": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema9"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rate": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema9"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "amount": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema9"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tax_rate": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema21"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tax_lines": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema20"
+                    }
+                  },
+                  "confidence": {
+                    "$ref": "#/$defs/__schema8"
+                  },
+                  "evidence": {
+                    "$ref": "#/$defs/__schema10"
+                  }
+                },
+                "required": [
+                  "description",
+                  "classification_code",
+                  "quantity",
+                  "rate",
+                  "amount",
+                  "tax_rate",
+                  "tax_lines",
+                  "confidence",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "vendor_tax_id",
+            "bill_number",
+            "bill_date",
+            "currency_code",
+            "subtotal",
+            "tax_total",
+            "total",
+            "vendor_name",
+            "vendor_registration_id",
+            "vendor_address",
+            "vendor_state",
+            "vendor_country",
+            "customer_name",
+            "customer_tax_id",
+            "customer_registration_id",
+            "customer_country",
+            "order_number",
+            "due_date",
+            "place_of_supply",
+            "place_of_supply_code",
+            "tax_lines",
+            "tax_rate",
+            "round_off",
+            "line_items"
+          ],
+          "additionalProperties": false
+        },
+        "verification": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "vendor_tax_id": {
+                  "$ref": "#/$defs/__schema6"
+                },
+                "bill_number": {
+                  "$ref": "#/$defs/__schema11"
+                },
+                "bill_date": {
+                  "$ref": "#/$defs/__schema12"
+                },
+                "currency_code": {
+                  "$ref": "#/$defs/__schema14"
+                },
+                "subtotal": {
+                  "$ref": "#/$defs/__schema15"
+                },
+                "tax_total": {
+                  "$ref": "#/$defs/__schema16"
+                },
+                "total": {
+                  "$ref": "#/$defs/__schema17"
+                }
+              },
+              "required": [
+                "vendor_tax_id",
+                "bill_number",
+                "bill_date",
+                "currency_code",
+                "subtotal",
+                "tax_total",
+                "total"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "file",
+        "page_count",
+        "extraction",
+        "verification"
+      ],
+      "additionalProperties": false
+    },
+    "__schema5": {
+      "type": "string",
+      "minLength": 1
+    },
+    "__schema6": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/__schema7"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema7": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "in_gstin",
+            "eu_vat",
+            "gb_vat",
+            "au_abn",
+            "nz_gst",
+            "ca_bn",
+            "sg_gst",
+            "ae_trn",
+            "sa_vat",
+            "other"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/__schema5"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema8": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "$ref": "#/$defs/__schema9"
+    },
+    "__schema9": {
+      "type": "number"
+    },
+    "__schema10": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "page",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "__schema11": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/__schema5"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema12": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/__schema13"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema13": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+    },
+    "__schema14": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema15": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema16": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema17": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "null_reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "confidence": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "null_reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "value",
+            "confidence",
+            "evidence",
+            "null_reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema18": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "in_pan",
+            "in_cin",
+            "gb_crn",
+            "us_ein",
+            "sg_uen",
+            "other"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/__schema5"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema19": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "__schema20": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "cgst",
+            "sgst",
+            "utgst",
+            "igst",
+            "cess",
+            "gst",
+            "vat",
+            "hst",
+            "pst",
+            "qst",
+            "sales_tax",
+            "withholding",
+            "other"
+          ]
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema21"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "amount": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema9"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema5"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/__schema10"
+        }
+      },
+      "required": [
+        "kind",
+        "rate",
+        "amount",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "__schema21": {
+      "minimum": 0,
+      "$ref": "#/$defs/__schema9"
+    }
+  }
+}

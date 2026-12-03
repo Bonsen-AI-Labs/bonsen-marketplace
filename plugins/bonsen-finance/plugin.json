@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bonsen-finance",
-  "version": "2.0.0",
-  "description": "Extract SharePoint invoices for Bonsen review and Zoho Books (India GST). Run /setup to connect the required services and verify your invoice folder. Requires an invite-only Bonsen account.",
+  "version": "2.1.0",
+  "description": "Extract invoices in a connected Bonsen workspace or prepare a browser-local review bundle from PDFs. Run /setup to choose.",
   "author": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"

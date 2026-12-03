@@ -1,0 +1,8 @@
+{
+  "platform_revision": "a27aedf3bb951c475ca0a8028a10477e1730cdbf",
+  "sha256": {
+    "references/local-bundle.schema.json": "bfb236262433405ff33ada39bf824b0a41ae6792c8687a070b484391b2767071",
+    "scripts/local-validator.generated.mjs": "437e4fcbf2459f7580a1a6ed1cf34b69032288ba3e6c1d15efac2a4132843c06",
+    "scripts/local-validator.LICENSE.txt": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
+  }
+}

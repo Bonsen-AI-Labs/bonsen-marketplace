@@ -1,9 +1,13 @@
 ---
 name: setup
-description: Set up Bonsen invoice extraction one step at a time, with short prompts and clickable action links. Use when the user asks to set up Bonsen, or when another Bonsen skill says to run /setup.
+description: Choose local review or set up invoice extraction for a Bonsen workspace. Use for /setup and invoice setup requests.
 ---
 
-Set up invoice extraction using the checklist below. Complete one item before asking about the next.
+Apply [the mode choice](../invoice-sop/references/mode.md) first. Accept `/setup connected` and `/setup local` as explicit choices.
+
+For **local review**, explain that the person supplies the PDFs and opens a JSON bundle in their browser. Ask for the PDF source if it is not already clear. Verify only that the host can access the selected originals, including exact filenames and byte counts. Do not connect Bonsen, ask for company settings, offer a schedule or start extraction. Once the source is ready, point to `/run-invoice-extraction local <YYYY-MM>` and [the local review page](https://platform.bonsen.ai/invoice/local).
+
+For a **connected workspace**, use the checklist below. Complete one item before asking about the next.
 
 ## Conversation style
 
@@ -88,14 +92,14 @@ If a required setting needs an admin, explain and pause. If the optional Zoho li
 
 ### Finish and optional schedule
 
-When the required checks pass, reply briefly: "Invoice extraction is ready. Found N PDFs for <month>. Next: `/run-invoice-extraction <YYYY-MM>`." Add **[Open invoice review](https://platform.bonsen.ai/invoice)** on its own line. Do not repeat completed checks in a table. If the folder is confirmed empty, say "The folder is connected. Upload invoices before running extraction" instead of claiming invoices were found.
+When the required checks pass, reply briefly: "Invoice extraction is ready. Found N PDFs for <month>. Next: `/run-invoice-extraction connected <YYYY-MM>`." Add **[Open invoice review](https://platform.bonsen.ai/invoice)** on its own line. Do not repeat completed checks in a table. If the folder is confirmed empty, say "The folder is connected. Upload invoices before running extraction" instead of claiming invoices were found.
 
 Only after all required checks pass and a month with PDFs is found, offer scheduling one question at a time; let the user decline:
 
 1. "Run extraction automatically so invoices are ready to review?" Offer **Weekly**, **Every 2 weeks**, **Monthly**, or **No**.
 2. If scheduling: "How should I tell you when it's done?" Offer only what the host supports: a push notification, an email to yourself (Gmail or Outlook connector), or none.
 
-Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction` for the current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
+Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction connected` for the current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
 
 ## Recovery for the current step
 
