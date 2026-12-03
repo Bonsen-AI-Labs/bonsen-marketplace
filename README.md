@@ -7,7 +7,7 @@ Bonsen invoice extraction for Claude, ChatGPT and Devin.
 
 Run `/run-invoice-extraction` to extract a month's vendor invoices. It works two ways:
 
-- **Without an account:** Claude reads invoices from your files or your own Microsoft 365 or Google Drive connector, and you review them in your browser at [platform.bonsen.ai/invoice/local](https://platform.bonsen.ai/invoice/local). Nothing is stored by Bonsen. Up to 50 invoices per run.
+- **Without an account:** Claude reads invoices from your files or your own Microsoft 365 or Google Drive connector, and you review them in your browser at [platform.bonsen.ai/invoice/try](https://platform.bonsen.ai/invoice/try). Nothing is stored by Bonsen. Up to 50 invoices per run.
 - **With a Bonsen account** (invite only; ask your company's Bonsen admin): Bonsen reads your SharePoint folder, your team reviews at [platform.bonsen.ai/invoice](https://platform.bonsen.ai/invoice), and `/push-to-zoho` sends approved bills to Zoho Books after asking.
 
 Either way, `/export-invoices` or the review page's **Export** menu gives import files for Zoho Books, Xero or QuickBooks, or a CSV or Excel file. Tax and registration ids from any country work (GSTIN, VAT, ABN, EIN…).

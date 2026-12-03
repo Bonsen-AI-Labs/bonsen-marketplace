@@ -21,7 +21,7 @@ Show this checklist instead, one item at a time:
 2. **Invoices.** Ask where a month's invoices are: attached here, a folder on this computer, or the user's own Microsoft 365 or Google Drive connector. Open it once and count the PDFs of the most recent month to prove it works.
 3. **Accounting (optional).** If a Zoho Books, Xero or QuickBooks connector answers a read, say vendor matching and duplicate checks will use it (read-only). Otherwise say they're skipped; nothing else changes.
 
-Finish: "Ready. Run `/run-invoice-extraction <YYYY-MM>`; you'll review in your browser at [platform.bonsen.ai/invoice/local](https://platform.bonsen.ai/invoice/local) and export to Zoho Books, Xero, QuickBooks, CSV or Excel." Up to 50 invoices per run; larger runs need a Bonsen account. Skip the rest of this file.
+Finish: "Ready. Run `/run-invoice-extraction <YYYY-MM>`; you'll review in your browser at [platform.bonsen.ai/invoice/try](https://platform.bonsen.ai/invoice/try) and export to Zoho Books, Xero, QuickBooks, CSV or Excel." Up to 50 invoices per run; larger runs need a Bonsen account. Skip the rest of this file.
 
 ## Connected setup
 

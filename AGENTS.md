@@ -1,6 +1,6 @@
 # Bonsen AI plugins
 
-The `bonsen-finance` plugin extracts vendor invoices for review. With a Bonsen account they come from SharePoint, are reviewed at platform.bonsen.ai/invoice and can be pushed to Zoho Books. Without one they come from the user's own files, are reviewed in the browser at platform.bonsen.ai/invoice/local, and nothing is stored by Bonsen. Either way they export as Zoho Books, Xero, QuickBooks, CSV or Excel files.
+The `bonsen-finance` plugin extracts vendor invoices for review. With a Bonsen account they come from SharePoint, are reviewed at platform.bonsen.ai/invoice and can be pushed to Zoho Books. Without one they come from the user's own files, are reviewed in the browser at platform.bonsen.ai/invoice/try, and nothing is stored by Bonsen. Either way they export as Zoho Books, Xero, QuickBooks, CSV or Excel files.
 
 - Start with the `setup` skill. It asks whether the user has a Bonsen account, then completes one checklist item at a time.
 - A Bonsen account is optional and invite only. If the `invoice` connector refuses the sign-in, offer local mode, or an invite from their company's Bonsen admin.
