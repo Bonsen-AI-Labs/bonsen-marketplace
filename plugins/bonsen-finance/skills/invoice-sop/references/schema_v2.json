@@ -1,0 +1,1656 @@
+{
+  "schema_version": "2",
+  "extraction": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "vendor_name": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The registered legal name of the vendor that issued this invoice, usually ending in Private Limited, Pvt Ltd, LLP, Ltd, GmbH, Pty Ltd or Inc, often printed beside its tax or registration id or in the footer. Not a brand or trading name (e.g. not \"myHQ\" when the legal entity is \"Upflex Anarock India Pvt Ltd\"), not the buyer, and not a payment gateway that processed the payment."
+      },
+      "vendor_tax_id": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The vendor's indirect-tax registration number, upper case without spaces: an Indian GSTIN (15 characters), an EU or UK VAT number, an Australian ABN, a New Zealand or Singapore GST number, a Canadian GST/HST business number, a UAE TRN or a Saudi VAT number. An invoice can show several vendor-side GSTINs (a brand and its legal entity): prefer the one whose middle 10 characters equal the PAN printed elsewhere on the invoice. Never the buyer's id or a payment platform's. Null with a reason when none is printed."
+      },
+      "vendor_tax_id_type": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_gstin",
+                  "in_pan",
+                  "in_cin",
+                  "eu_vat",
+                  "gb_vat",
+                  "gb_crn",
+                  "au_abn",
+                  "nz_gst",
+                  "ca_bn",
+                  "us_ein",
+                  "sg_uen",
+                  "sg_gst",
+                  "ae_trn",
+                  "sa_vat",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "What vendor_tax_id is, one of in_gstin, in_pan, in_cin, eu_vat, gb_vat, gb_crn, au_abn, nz_gst, ca_bn, us_ein, sg_uen, sg_gst, ae_trn, sa_vat, other: in_gstin an Indian GSTIN, eu_vat an EU VAT number with its country prefix, gb_vat a UK VAT number, au_abn an Australian ABN, other when none fits. Null only when vendor_tax_id is null."
+      },
+      "vendor_registration_id": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The vendor's business or income-tax identification number exactly as printed: an Indian PAN or CIN, a US EIN, a UK company registration number, a Singapore UEN. Never the tax id (GSTIN, VAT number, ABN). When it is a PAN it is the cross-check for choosing vendor_tax_id."
+      },
+      "vendor_registration_id_type": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_gstin",
+                  "in_pan",
+                  "in_cin",
+                  "eu_vat",
+                  "gb_vat",
+                  "gb_crn",
+                  "au_abn",
+                  "nz_gst",
+                  "ca_bn",
+                  "us_ein",
+                  "sg_uen",
+                  "sg_gst",
+                  "ae_trn",
+                  "sa_vat",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "What vendor_registration_id is, one of in_gstin, in_pan, in_cin, eu_vat, gb_vat, gb_crn, au_abn, nz_gst, ca_bn, us_ein, sg_uen, sg_gst, ae_trn, sa_vat, other: in_pan an Indian PAN, in_cin an Indian CIN, us_ein a US EIN, gb_crn a UK company number, sg_uen a Singapore UEN, other when none fits. Null only when vendor_registration_id is null."
+      },
+      "vendor_address": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The vendor's street, building and locality line (keep area names such as \"HSR Layout\"), without the final city, state and PIN or postal code. Never the buyer's billing or shipping address."
+      },
+      "vendor_state": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The state, province or region in the vendor's address, as printed. Not the buyer's state and not the place of supply."
+      },
+      "vendor_country": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The country in the vendor's address as its ISO 3166-1 alpha-2 code, e.g. IN, GB, US, AU. Null when the invoice doesn't print one."
+      },
+      "customer_name": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The legal name in the Bill To / Buyer / Customer section (e.g. \"Bonsen Technologies Private Limited\"). Never the vendor."
+      },
+      "customer_tax_id": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The buyer's GSTIN, VAT number or other tax registration printed in the Bill To / Buyer section, upper case without spaces. Never the vendor's."
+      },
+      "customer_tax_id_type": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_gstin",
+                  "in_pan",
+                  "in_cin",
+                  "eu_vat",
+                  "gb_vat",
+                  "gb_crn",
+                  "au_abn",
+                  "nz_gst",
+                  "ca_bn",
+                  "us_ein",
+                  "sg_uen",
+                  "sg_gst",
+                  "ae_trn",
+                  "sa_vat",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "What customer_tax_id is, one of in_gstin, in_pan, in_cin, eu_vat, gb_vat, gb_crn, au_abn, nz_gst, ca_bn, us_ein, sg_uen, sg_gst, ae_trn, sa_vat, other. Null only when customer_tax_id is null."
+      },
+      "bill_number": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The vendor's own invoice or bill number exactly as printed (e.g. \"INVK-2526-28531\"). Not an order, PO or reference number."
+      },
+      "order_number": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The purchase order, PO or order number exactly as printed (labelled PO No, Order No, Purchase Order). Not the invoice number. Null when not printed."
+      },
+      "bill_date": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice issue date as ISO YYYY-MM-DD. Copy the date as printed into evidence.text. Not the due date, payment date or delivery date. Numeric dates are day first outside the US."
+      },
+      "due_date": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The payment due date as ISO YYYY-MM-DD, only when printed. Never computed from payment terms."
+      },
+      "currency_code": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The ISO 4217 code of the currency the invoice amounts are in, from the symbol or code printed next to the totals. Never null: when no currency is printed, the currency of the vendor's country (INR for an Indian vendor), with the totals line as evidence. Never from an unrelated mention elsewhere on the page."
+      },
+      "place_of_supply": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The place of supply printed on the invoice. On an Indian invoice, the Indian state name and its 2-digit GST state code, e.g. \"Karnataka (29)\": always an Indian state or union territory. Elsewhere, the state, province or country as printed. Null with a reason when not printed: for an Indian business the review page then defaults it to our state."
+      },
+      "subtotal": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The taxable value: the total of the lines before tax, labelled Subtotal, Taxable Value, Net or similar. The printed numeral only, never the amount in words."
+      },
+      "tax_type": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gst",
+                  "vat",
+                  "sales_tax",
+                  "hst",
+                  "pst",
+                  "qst",
+                  "consumption",
+                  "none",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The kind of indirect tax the invoice charges: gst (India, Australia, New Zealand, Singapore, Canada's GST), vat (EU, UK, UAE, Saudi Arabia), sales_tax (US), hst, pst or qst (Canada), consumption (Japan), none when it charges no tax, other."
+      },
+      "cgst": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice-level amount labelled CGST, Indian GST only. Null when not printed."
+      },
+      "sgst": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice-level amount labelled SGST or UTGST, Indian GST only. Null when not printed."
+      },
+      "igst": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice-level amount labelled IGST, Indian GST only. Null when not printed."
+      },
+      "cess": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice-level amount labelled CESS, Indian GST only. Null when not printed."
+      },
+      "tax_amount": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The total indirect tax of any kind (GST, VAT, sales tax) only when printed as one combined figure (Total Tax, Total GST, VAT). Null when the invoice only prints the components; the check script adds them up."
+      },
+      "tax_rate": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice's combined tax rate in percent only when printed as one rate for the whole invoice (\"GST @ 18%\", \"VAT 20%\", or CGST 9% + SGST 9% → 18). A number, not an amount. Null with a reason when the invoice doesn't print a single rate: the backend then calculates it from the tax amount and a person checks it."
+      },
+      "round_off": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The amount labelled Round Off or Rounding, negative when printed as a deduction. Null when not printed."
+      },
+      "total": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The final amount payable after tax and rounding, labelled Total, Grand Total or Amount Due. The printed numeral only, never the amount in words."
+      },
+      "line_items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "hsn_sac": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "quantity": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "rate": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "amount": {
+              "description": "Taxable amount of the line, before tax",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "tax_rate": {
+              "description": "Combined tax rate in percent: CGST 9% + SGST 9% is 18",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "cgst": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "sgst": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "igst": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "evidence": {
+              "$ref": "#/$defs/evidence"
+            }
+          },
+          "required": [
+            "description",
+            "hsn_sac",
+            "quantity",
+            "rate",
+            "amount",
+            "tax_rate",
+            "cgst",
+            "sgst",
+            "igst",
+            "confidence",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        "description": "One row per billed line, in printed order"
+      }
+    },
+    "required": [
+      "vendor_name",
+      "vendor_tax_id",
+      "vendor_tax_id_type",
+      "vendor_registration_id",
+      "vendor_registration_id_type",
+      "vendor_address",
+      "vendor_state",
+      "vendor_country",
+      "customer_name",
+      "customer_tax_id",
+      "customer_tax_id_type",
+      "bill_number",
+      "order_number",
+      "bill_date",
+      "due_date",
+      "currency_code",
+      "place_of_supply",
+      "subtotal",
+      "tax_type",
+      "cgst",
+      "sgst",
+      "igst",
+      "cess",
+      "tax_amount",
+      "tax_rate",
+      "round_off",
+      "total",
+      "line_items"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "evidence": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "1-based page number"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The value exactly as printed, including its original format"
+          }
+        },
+        "required": [
+          "page",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "verification": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "vendor_tax_id": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The vendor's indirect-tax registration number, upper case without spaces: an Indian GSTIN (15 characters), an EU or UK VAT number, an Australian ABN, a New Zealand or Singapore GST number, a Canadian GST/HST business number, a UAE TRN or a Saudi VAT number. An invoice can show several vendor-side GSTINs (a brand and its legal entity): prefer the one whose middle 10 characters equal the PAN printed elsewhere on the invoice. Never the buyer's id or a payment platform's. Null with a reason when none is printed."
+      },
+      "bill_number": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The vendor's own invoice or bill number exactly as printed (e.g. \"INVK-2526-28531\"). Not an order, PO or reference number."
+      },
+      "bill_date": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The invoice issue date as ISO YYYY-MM-DD. Copy the date as printed into evidence.text. Not the due date, payment date or delivery date. Numeric dates are day first outside the US."
+      },
+      "currency_code": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The ISO 4217 code of the currency the invoice amounts are in, from the symbol or code printed next to the totals. Never null: when no currency is printed, the currency of the vendor's country (INR for an Indian vendor), with the totals line as evidence. Never from an unrelated mention elsewhere on the page."
+      },
+      "subtotal": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The taxable value: the total of the lines before tax, labelled Subtotal, Taxable Value, Net or similar. The printed numeral only, never the amount in words."
+      },
+      "tax_amount": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The total tax: the printed combined figure, or the sum of the printed CGST, SGST, IGST and CESS when no combined figure is printed (evidence.text then quotes the components). Null only when the invoice charges no tax."
+      },
+      "total": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "null_reason": {
+            "description": "Why the value is null: not printed, unreadable, …",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "description": "The final amount payable after tax and rounding, labelled Total, Grand Total or Amount Due. The printed numeral only, never the amount in words."
+      }
+    },
+    "required": [
+      "vendor_tax_id",
+      "bill_number",
+      "bill_date",
+      "currency_code",
+      "subtotal",
+      "tax_amount",
+      "total"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "evidence": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "1-based page number"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The value exactly as printed, including its original format"
+          }
+        },
+        "required": [
+          "page",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

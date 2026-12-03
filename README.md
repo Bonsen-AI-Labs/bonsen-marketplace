@@ -3,11 +3,14 @@ Bonsen invoice extraction for Claude, ChatGPT and Devin.
 
 ## What's here
 
-`bonsen-finance` uses `/setup` to connect the required services and verify access to your SharePoint invoice folder, one checklist item at a time.
+`bonsen-finance` uses `/setup` to get you started, one checklist item at a time, with or without a Bonsen account.
 
-Run `/run-invoice-extraction` to extract a month's vendor invoices from SharePoint. Once you've reviewed them, use `/push-to-zoho` to send approved bills to Zoho Books (India GST). The plugin asks for your confirmation before sending. [Open Bonsen invoice review](https://platform.bonsen.ai/invoice).
+Run `/run-invoice-extraction` to extract a month's vendor invoices. It works two ways:
 
-Extraction requires an invite-only Bonsen account plus the Zoho Books and Microsoft 365 connectors. Ask your company's Bonsen admin for an invite. [Sign in to Bonsen](https://platform.bonsen.ai).
+- **Without an account:** Claude reads invoices from your files or your own Microsoft 365 or Google Drive connector, and you review them in your browser at [platform.bonsen.ai/invoice/local](https://platform.bonsen.ai/invoice/local). Nothing is stored by Bonsen. Up to 50 invoices per run.
+- **With a Bonsen account** (invite only; ask your company's Bonsen admin): Bonsen reads your SharePoint folder, your team reviews at [platform.bonsen.ai/invoice](https://platform.bonsen.ai/invoice), and `/push-to-zoho` sends approved bills to Zoho Books after asking.
+
+Either way, `/export-invoices` or the review page's **Export** menu gives import files for Zoho Books, Xero or QuickBooks, or a CSV or Excel file. Tax and registration ids from any country work (GSTIN, VAT, ABN, EIN…).
 
 ## Install
 
@@ -32,11 +35,11 @@ Then install `bonsen-finance` from the plugin directory in Codex or the ChatGPT 
 devin plugins install Bonsen-AI-Labs/bonsen-marketplace#plugins/bonsen-finance
 ```
 
-After installing, run `/setup` and sign in to the `invoice` connector with your Bonsen account.
+After installing, run `/setup`. It asks whether you have a Bonsen account and sets up either way.
 
 ## How long files are kept
 
-Bonsen keeps each invoice's PDF for 7 days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After 7 days an invoice can still be pushed, but its page images are gone from the review page.
+Without an account, nothing reaches Bonsen: the review page keeps your invoices in your browser for 7 days, or until you clear them. With an account, Bonsen keeps each invoice's PDF for 7 days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After 7 days an invoice can still be pushed, but its page images are gone from the review page.
 
 ## Your data and model training
 

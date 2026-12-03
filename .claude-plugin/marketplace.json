@@ -9,7 +9,7 @@
     {
       "name": "bonsen-finance",
       "source": "./plugins/bonsen-finance",
-      "description": "Extract SharePoint invoices for Bonsen review and Zoho Books (India GST). Run /setup to connect the required services and verify your invoice folder. Requires an invite-only Bonsen account."
+      "description": "Extract vendor invoices for review and export to Zoho Books, Xero, QuickBooks, CSV or Excel. Works without an account (review in your browser); with a Bonsen account, adds SharePoint, team review and push to Zoho Books. Run /setup to start."
     }
   ]
 }
