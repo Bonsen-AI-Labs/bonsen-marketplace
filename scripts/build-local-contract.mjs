@@ -2,15 +2,17 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const plugin = new URL("../plugins/bonsen-finance/skills/invoice-sop/", import.meta.url);
 const schemaPath = "references/local-bundle.schema.json";
 const validatorPath = "scripts/local-validator.generated.mjs";
 const licencePath = "scripts/local-validator.LICENSE.txt";
+const resultsPath = "scripts/local-results.generated.mjs";
+const resultsLicencePath = "scripts/local-results.LICENSE.txt";
 const manifestPath = "references/local-contract.json";
-const artifacts = [schemaPath, validatorPath, licencePath];
+const artifacts = [schemaPath, validatorPath, licencePath, resultsPath, resultsLicencePath];
 const sha256 = (contents) => createHash("sha256").update(contents).digest("hex");
 const file = (path) => new URL(path, plugin);
 
@@ -29,36 +31,64 @@ async function generate(platform, revision) {
   const web = join(platform, "web");
   const require = createRequire(join(web, "package.json"));
   const esbuild = require("esbuild");
-  const zodPackage = require.resolve("zod/package.json");
   const lock = JSON.parse(readFileSync(join(web, "package-lock.json"), "utf8"));
-  const zodVersion = JSON.parse(readFileSync(zodPackage, "utf8")).version;
-  if (lock.packages["node_modules/esbuild"].version !== esbuild.version ||
-      lock.packages["node_modules/zod"].version !== zodVersion) {
-    throw new Error("Run npm ci in the platform web workspace before generating the local contract.");
+  const packages = ["zod", "write-excel-file", "fflate"];
+  const dependencies = packages.map((name) => {
+    const packagePath = `node_modules/${name}`;
+    const root = join(web, packagePath);
+    const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    if (lock.packages[packagePath]?.version !== version) {
+      throw new Error(`Run npm ci in the platform web workspace to install the locked ${name} version.`);
+    }
+    return { name, version, licence: readFileSync(join(root, "LICENSE"), "utf8") };
+  });
+  if (lock.packages["node_modules/esbuild"]?.version !== esbuild.version) {
+    throw new Error("Run npm ci in the platform web workspace to install the locked esbuild version.");
   }
   const schema = execFileSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", `
     import { z } from "zod";
     import { reviewBundle } from "./shared/src/invoice/local-bundle.ts";
     process.stdout.write(JSON.stringify(z.toJSONSchema(reviewBundle, { reused: "ref" }), null, 2) + "\\n");
   `], { cwd: web });
-  const result = await esbuild.build({
-    stdin: {
-      contents: 'export { LOCAL_LIMITS, parseReviewBundle } from "./shared/src/invoice/local-bundle.ts";',
-      resolveDir: web,
-    },
-    bundle: true,
-    write: false,
-    minify: true,
-    format: "esm",
-    platform: "node",
-    target: "node22",
-    legalComments: "none",
-    banner: { js: `// Generated from bonsen-platform ${revision}. Bundled Zod licence in local-validator.LICENSE.txt.` },
-  });
+  const bundle = async (contents, licence, allowedPackages) => {
+    const result = await esbuild.build({
+      absWorkingDir: web,
+      stdin: { contents, resolveDir: web },
+      bundle: true,
+      write: false,
+      minify: true,
+      format: "esm",
+      platform: "node",
+      target: "node22",
+      metafile: true,
+      legalComments: "none",
+      banner: { js: `// Generated from bonsen-platform ${revision}. Bundled licences in ${licence}.` },
+    });
+    const installed = Object.keys(result.metafile.inputs)
+      .map((source) => /^node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(source)?.[1])
+      .filter(Boolean);
+    for (const name of new Set(installed)) {
+      if (!allowedPackages.includes(name)) throw new Error(`Missing bundled licence for ${name}.`);
+    }
+    return result.outputFiles[0].contents;
+  };
+  const validator = await bundle(
+    'export { LOCAL_LIMITS, parseReviewBundle } from "./shared/src/invoice/local-bundle.ts";',
+    "local-validator.LICENSE.txt",
+    ["zod"],
+  );
+  const results = await bundle(
+    'import "./shared/src/invoice/export/cli.ts";',
+    "local-results.LICENSE.txt",
+    packages,
+  );
   return {
     [schemaPath]: schema,
-    [validatorPath]: result.outputFiles[0].contents,
-    [licencePath]: readFileSync(join(dirname(zodPackage), "LICENSE")),
+    [validatorPath]: validator,
+    [licencePath]: dependencies[0].licence,
+    [resultsPath]: results,
+    [resultsLicencePath]: dependencies.map(({ name, version, licence }) =>
+      `${name} ${version}\n\n${licence.replace(/\r\n/g, "\n").trimEnd()}\n`).join("\n"),
   };
 }
 
@@ -75,7 +105,9 @@ async function main(args) {
   }
   const platform = resolve(checkout);
   const revision = execFileSync("git", ["-C", platform, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  execFileSync("git", ["-C", platform, "diff", "--quiet", "HEAD", "--", "web/shared/src/invoice/local-bundle.ts", "web/package-lock.json"]);
+  const changes = execFileSync("git", ["-C", platform, "status", "--porcelain", "--untracked-files=all", "--",
+    "web/shared/src/invoice", "web/package-lock.json", "web/shared/package.json"], { encoding: "utf8" });
+  if (changes) throw new Error("Use a clean platform invoice source and dependency lockfile to pin the local contract.");
   if (existing && revision !== existing.platform_revision) {
     throw new Error(`Use the pinned platform revision ${existing.platform_revision}.`);
   }

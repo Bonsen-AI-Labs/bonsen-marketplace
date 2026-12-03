@@ -12,4 +12,4 @@ The `bonsen-finance` plugin prepares invoices for connected Bonsen review and Zo
 - `plugins/<name>/plugin.src.json` is the only manifest you edit. Run `node scripts/build-manifests.mjs` to regenerate every other manifest and the build stamp in `invoice-sop/SKILL.md`, then `node scripts/validate.mjs`.
 - Bump the version in `plugin.src.json` whenever anything under `plugins/<name>/` changes. CI fails otherwise.
 - No symlinks. GitHub-based installers don't reliably follow them.
-- Regenerate the pinned local JSON schema and validator with `node scripts/build-local-contract.mjs <platform-checkout>` before rebuilding manifests when the platform contract changes. Run the validator tests described in the README.
+- Regenerate the pinned local JSON schema, validator and results CLI with `node scripts/build-local-contract.mjs <platform-checkout>` before rebuilding manifests when the platform contract changes. Run the validator tests described in the README.

@@ -22,10 +22,10 @@ jobs:
       - name: Generated files are up to date
         run: node scripts/build-manifests.mjs --check
 
-      - name: Local review contract and bundle validation
+      - name: Local review contract, bundle validation and results exports
         run: |
           node scripts/build-local-contract.mjs --check
-          node --test scripts/local-bundle.test.mjs
+          node --test scripts/*.test.mjs
 
       - name: Manifests, skills and paths
         run: node scripts/validate.mjs
