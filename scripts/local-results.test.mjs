@@ -157,7 +157,8 @@ test("the shared exporter reads released scalar variants that validated in Finan
     assert.equal(result.status, 0, result.stderr);
     const csv = readFileSync(output, "utf8");
     assert.match(csv, /blank\.pdf,2026-10,Failed/);
-    assert.match(csv, /,500,50,10,,550,/);
+    assert.match(csv, /,Subtotal,Tax total value,Tax total %,GST value,GST %,Round-off,Total,/);
+    assert.match(csv, /,500,50,10,50,10,,550,/);
     if (name === "verifier") assert.match(csv, /invoice\.pdf,2026-10,Needs review,Unavailable/);
     if (name === "duplicate") assert.match(csv, /matches the accounting records/);
   }

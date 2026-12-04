@@ -1,10 +1,10 @@
 {
-  "platform_revision": "ac8d62b166f2d5db4dbcc5b592d18c48bb0551a4",
+  "platform_revision": "fd8eb1991b054750e1dae2a9e36a60115cc2ad26",
   "sha256": {
     "references/local-bundle.schema.json": "7d47fd65e5755e120009ac3443ffc308459e528b13ec83613d3b14b8bc20d407",
-    "scripts/local-validator.generated.mjs": "d5c428880a38f7891dfeda5583024eab191d1e63599ac315e21e72cd243029a7",
+    "scripts/local-validator.generated.mjs": "6085ef283bd475d3e84942e93d55c591d9a25eb4bb563b0bd81b473a9f305f11",
     "scripts/local-validator.LICENSE.txt": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
-    "scripts/local-results.generated.mjs": "370d3470fb72f9ccb035c19ad947faf38b8dd4a4820ebab9699c0dcb73ebb8f2",
+    "scripts/local-results.generated.mjs": "65d8d0dafe467712872813fcb94614dc9dc06868cfb9449fbe58f8509d27aec6",
     "scripts/local-results.LICENSE.txt": "372bdc42d3032161bd1c7036a939aa41005a8f720f090ed97436e51f5350e15b"
   }
 }
