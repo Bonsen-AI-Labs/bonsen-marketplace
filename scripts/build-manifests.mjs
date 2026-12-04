@@ -35,10 +35,10 @@ const metadata = (src) => ({
   keywords: src.keywords,
 });
 
-// Every request to the Bonsen platform carries the plugin version, so the platform can log it on failures.
+// No custom headers: Claude keys saved MCP sign-ins by type, url and headers, so a version header would
+// make every connected user sign in again on each release.
 const servers = (src, shape) =>
-  Object.fromEntries(Object.entries(src.mcpServers ?? {}).map(([name, s]) =>
-    [name, { ...shape(s), headers: { "X-Bonsen-Plugin-Version": src.version } }]));
+  Object.fromEntries(Object.entries(src.mcpServers ?? {}).map(([name, s]) => [name, shape(s)]));
 
 // Claude Code and GitHub Copilot CLI: .claude-plugin/plugin.json. skills/ and agents/ load from their default
 // locations. The MCP server is declared inline so no .mcp.json is needed.
@@ -100,6 +100,7 @@ const installDoc = (hosts) => {
     "| --- | --- | --- | --- | --- |",
     ...rows,
     "",
+    ...(hosts.notice ? [`> ${hosts.notice}`, ""] : []),
     "The skills in `skills/`, the bundle validator, the exporter and the review link are the same for every host. Each host only adds the manifest files listed above.",
     "",
     ...sections,

@@ -102,7 +102,8 @@ test("the Finance 2.1 command handles released bundles and historical reviewed f
   assert.match(csv, /blank\.pdf,2026-10,Failed/);
   const accounting = run("--to", "xero", released);
   assert.equal(accounting.status, 1);
-  assert.match(accounting.stderr, /confirm the provider mappings/);
+  assert.match(accounting.stderr, /local review/i);
+  assert.match(accounting.stderr, /platform\.bonsen\.ai\/invoice\/try/);
   assert.equal(existsSync(join(folder, "xero-bills-2026-10.csv")), false);
 
   const historical = join(folder, "reviewed.json");

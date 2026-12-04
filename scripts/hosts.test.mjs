@@ -49,19 +49,39 @@ test("the shared core is host-neutral", () => {
   }
 });
 
-test("every host manifest sends X-Bonsen-Plugin-Version with the plugin version to the Bonsen MCP server", () => {
-  const { version } = JSON.parse(read("plugin.src.json"));
-  const servers = [
-    [".claude-plugin/plugin.json", "mcpServers"],
-    ["mcp.json", "mcpServers"],
-    [".devin-plugin/plugin.json", "mcpServers"],
-    ["gemini-extension.json", "mcpServers"],
-  ];
-  for (const [file, key] of servers) {
-    const list = Object.values(JSON.parse(read(file))[key]);
+test("no manifest sends custom headers: Claude keys saved MCP sign-ins by type, url and headers, so a version header forces re-login on every release", () => {
+  for (const file of [".claude-plugin/plugin.json", "mcp.json", ".devin-plugin/plugin.json", "gemini-extension.json"]) {
+    const list = Object.values(JSON.parse(read(file)).mcpServers);
     assert.ok(list.length, file);
-    for (const s of list) assert.equal(s.headers?.["X-Bonsen-Plugin-Version"], version, file);
+    for (const s of list) assert.equal(s.headers, undefined, file);
   }
+});
+
+test("local, no-account review leads the README and the mode choice; connected is secondary", () => {
+  const readme = read("README.md");
+  assert.doesNotMatch(readme, /Claude Code is the (only )?tested|tested installation path/i);
+  const what = readme.slice(readme.indexOf("## What it does"));
+  assert.ok(what.search(/\*\*Local review/) !== -1 && what.search(/\*\*Local review/) < what.search(/\*\*Connected/), "README order");
+  assert.match(what, /invite-only/);
+  const mode = read("skills/invoice-sop/references/mode.md");
+  assert.ok(mode.indexOf("**Local review") < mode.indexOf("**Connected workspace"), "mode order");
+  for (const f of ["README.md", "skills/setup/SKILL.md", "skills/invoice-sop/references/mode.md"]) {
+    assert.doesNotMatch(read(f).replace(/Zoho Books, Xero and QuickBooks are supported only through exported[^.]*\./g, ""), /zoho/i, f);
+  }
+});
+
+test("a bare scheduled run with no mode never stops on a question: it uses connected when get_settings works", () => {
+  const mode = read("skills/invoice-sop/references/mode.md");
+  assert.match(mode, /No one to answer/);
+  assert.match(mode, /never stops on the question/i);
+  assert.match(mode, /call `invoice` `get_settings` once\. If it succeeds, continue as `connected`/);
+  assert.match(mode, /Never fall back to local mode/);
+  const run = read("skills/run-invoice-extraction/SKILL.md");
+  assert.match(run, /no mode|mode choice/i);
+});
+
+test("install docs warn that the prompts need the plugin on the default branch", () => {
+  assert.match(read("docs/install.md"), /does not exist on the default branch yet|404 until/i);
 });
 
 test("the plugin's own scripts make no network calls, so the MCP server is the only request path", () => {

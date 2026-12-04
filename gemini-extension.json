@@ -1,14 +1,11 @@
 {
   "name": "bonsen-finance",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
   "contextFileName": "GEMINI.md",
   "mcpServers": {
     "invoice": {
-      "httpUrl": "https://api.bonsen.ai/mcp/invoice",
-      "headers": {
-        "X-Bonsen-Plugin-Version": "3.0.1"
-      }
+      "httpUrl": "https://api.bonsen.ai/mcp/invoice"
     }
   }
 }

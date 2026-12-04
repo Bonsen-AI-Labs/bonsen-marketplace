@@ -1,6 +1,6 @@
 # Bonsen Finance plugin
 
-Review vendor invoices from PDFs and export them for Zoho Books, Xero or QuickBooks. The Bonsen Finance plugin installs in one paste on Claude, Codex, Gemini CLI, GitHub Copilot CLI and Devin. In ChatGPT, Grok, the Gemini app or any other AI chat, paste the instructions instead.
+Review vendor invoices from PDFs in your browser with no account, then export CSV or Excel files for your accounting system. The Bonsen Finance plugin installs in one paste on Claude, Codex, Gemini CLI, GitHub Copilot CLI and Devin. In ChatGPT, Grok, the Gemini app or any other AI chat, paste the instructions instead.
 
 ## Install
 
@@ -18,6 +18,8 @@ Copy the prompt for your AI tool from [docs/install.md](docs/install.md) and pas
 | Grok | No verified plugin install; paste instructions | Paste instructions (below) | `skills/invoice-sop/references/local.md` | No for paste instructions; Grok custom connectors are reported to need a paid plan |
 | Gemini app and any other AI chat | Paste instructions | Paste instructions (below) | `skills/invoice-sop/references/local.md` | No |
 
+These prompts install from the default branch and link to files on it. That code does not exist there yet, so they return 404 until plugin pull requests #6 and #7 are merged. Until then, install from a local checkout of the pull request commit.
+
 The full prompts, official documentation links and what was tested are in [docs/install.md](docs/install.md). Paste instructions for ChatGPT, Grok, the Gemini app and other chats:
 
 ```text
@@ -26,12 +28,12 @@ I want to use the Bonsen Finance plugin to review vendor invoices. Open https://
 
 ## What it does
 
-Say "set up Bonsen Finance" to choose a workflow.
+Say "set up Bonsen Finance" to start. Local review is the default and needs no account.
 
-- **Local review (the launch path).** Supply PDFs the AI tool can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into [local review](https://platform.bonsen.ai/invoice/try), then attach the same PDFs. No Bonsen account is needed. PDF access and file downloads depend on the AI tool.
-- **Connected review.** With an invite-only Bonsen account and SharePoint, use `/setup connected-v2` and `/run-invoice-extraction connected-v2 2026-11`. Review international tax details, with tax value and tax percentage, and download accounting files from [the review page](https://platform.bonsen.ai/invoice). This needs the matching platform release. `connected` is the earlier India GST workflow.
+- **Local review.** Supply PDFs the AI tool can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into [local review](https://platform.bonsen.ai/invoice/try), then attach the same PDFs. No Bonsen account is needed. PDF access and file downloads depend on the AI tool.
+- **Connected review (secondary, invite-only).** With an invite-only Bonsen account and SharePoint, use `/setup connected` and `/run-invoice-extraction connected 2026-11` for the India GST workflow, with [shared review](https://platform.bonsen.ai/invoice). `connected-v2` adds international tax details and file downloads; it is a preview for workspaces where structured writes are enabled. A scheduled run with no mode uses connected when the Bonsen connection works.
 
-Zoho Books, Xero and QuickBooks are supported only through exported CSV or Excel files (bills and vendors). Nothing is pushed to them and there is no Zoho connector.
+Zoho Books, Xero and QuickBooks are supported only through exported CSV or Excel files (bills and vendors).
 
 ## Export invoice results
 
@@ -41,7 +43,7 @@ Run `/export-invoices` with a month or a local bundle. In connected review, choo
 
 For connected review, Bonsen keeps each invoice's PDF for seven days after extraction, so you can review it. Your SharePoint folder stays the home of the original. After seven days the page images are gone from the review page.
 
-Local reviews, edits and attached PDFs stay in the browser and expire after seven days. Keep the original PDFs and the bundle if you need to open it again.
+Local reviews, edits and attached PDFs stay in the browser. Access expires after seven days and the next visit clears expired data. Keep the original PDFs and the bundle if you need to open it again.
 
 ## Your data and model training
 
@@ -54,7 +56,7 @@ One shared core, a thin adapter per host:
 - **Core, the same for every host:** `skills/` (plain Markdown invoice skills and the generated local validator), `scripts/bonsen-export.mjs` and the review link.
 - **Adapters, one per host:** the manifest files listed in the table above, all generated from `plugin.src.json` and `hosts.json`. `agents/` holds optional Claude subagents.
 
-Every request to the Bonsen platform carries `X-Bonsen-Plugin-Version` (the plugin version), set in the Claude, Codex, Gemini and Devin manifests. The plugin's own scripts make no network calls. The paste-instructions chats cannot set headers, so those requests omit it. Copilot CLI reads the Claude manifest and is expected to send it; that is untested.
+The plugin sends no custom headers to Bonsen, so saved sign-ins survive plugin updates. The plugin's own scripts make no network calls.
 
 Edit `plugin.src.json` or `hosts.json`, never the generated files. Run `node scripts/build-manifests.mjs`, then `node scripts/validate.mjs` and `node --test scripts/*.test.mjs`. See [AGENTS.md](AGENTS.md). The GitHub repository keeps its name; the user-facing name is the Bonsen Finance plugin.
 
