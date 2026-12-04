@@ -219,21 +219,24 @@ function checkMarketplaces([{ src }]) {
 }
 
 function git(...args) {
-  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
+  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
 // Everything a host installs. Docs, tests and build scripts are not part of the plugin.
-const PLUGIN_PATHS = ["skills", "agents", ".claude-plugin", ".agents", ".devin-plugin", "plugin.json", "mcp.json", "gemini-extension.json", "GEMINI.md", "plugin.src.json", "scripts/bonsen-export.mjs"];
+// "plugins" is where the plugin lived before it moved to the repo root.
+const PLUGIN_PATHS = ["plugins", "skills", "agents", ".claude-plugin", ".agents", ".devin-plugin", "plugin.json", "mcp.json", "gemini-extension.json", "GEMINI.md", "plugin.src.json", "scripts/bonsen-export.mjs"];
 
 function checkVersionBumps([{ src }], base) {
   const changed = git("diff", "--name-only", `${base}...HEAD`, "--", ...PLUGIN_PATHS).trim();
   if (!changed) return;
   let before;
-  try {
-    before = JSON.parse(git("show", `${base}:plugin.src.json`)).version;
-  } catch {
-    return; // the plugin is at a different path on the base branch, or new
+  for (const path of ["plugin.src.json", "plugins/bonsen-finance/plugin.src.json"]) {
+    try {
+      before = JSON.parse(git("show", `${base}:${path}`)).version;
+      break;
+    } catch {}
   }
+  if (!before) return; // the plugin is new on this branch
   if (before === src.version) fail(`plugin files changed since ${base} but plugin.src.json version is still ${src.version}. Bump it.`);
 }
 
