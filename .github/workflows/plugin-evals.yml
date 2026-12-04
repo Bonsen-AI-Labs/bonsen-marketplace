@@ -1,0 +1,63 @@
+name: Bonsen Finance plugin evals
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  claude-local:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'run-plugin-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: candidate
+          persist-credentials: false
+
+      # Temporary dependency on PR #8 until its scorer is available in the candidate.
+      - uses: actions/checkout@v4
+        with:
+          ref: 5895a7bd7044b51e619e173389dc2704420133c3
+          sparse-checkout: evals/invoice-acceptance
+          path: a4
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the pinned Claude Code CLI
+        run: npm install --global @anthropic-ai/claude-code@2.1.335
+
+      - name: Check the runner's scoring gate
+        run: node --test candidate/scripts/ci/*.test.mjs
+
+      - name: Run local setup, extraction and accuracy gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          node candidate/scripts/ci/run-plugin-e2e.mjs \
+            --scorer a4/evals/invoice-acceptance/score.mjs \
+            --threshold 0.90 --field-threshold 0.80 \
+            --out "$RUNNER_TEMP/plugin-eval"
+      - name: Publish synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-local-eval
+          path: ${{ runner.temp }}/plugin-eval
+          if-no-files-found: ignore
+          retention-days: 7
