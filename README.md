@@ -3,14 +3,11 @@ Bonsen invoice extraction for Claude, ChatGPT and Devin.
 
 ## What's here
 
-`bonsen-finance` uses `/setup` to get you started, one checklist item at a time, with or without a Bonsen account.
+Run `/setup` to choose a workflow.
 
-Run `/run-invoice-extraction` to extract a month's vendor invoices. It works two ways:
-
-- **Without an account:** Claude reads invoices from your files or your own Microsoft 365 or Google Drive connector, and you review them in your browser at [platform.bonsen.ai/invoice/try](https://platform.bonsen.ai/invoice/try). Nothing is stored by Bonsen. Up to 50 invoices per run.
-- **With a Bonsen account** (invite only; ask your company's Bonsen admin): Bonsen reads your SharePoint folder, your team reviews at [platform.bonsen.ai/invoice](https://platform.bonsen.ai/invoice), and `/push-to-zoho` sends approved bills to Zoho Books after asking.
-
-Either way, `/export-invoices` or the review page's **Export** menu gives import files for Zoho Books, Xero or QuickBooks, or a CSV or Excel file. Tax and registration ids from any country work (GSTIN, VAT, ABN, EIN…).
+- **Connected workspace.** Use `/run-invoice-extraction connected 2026-11` with an invite-only Bonsen account, Microsoft 365 and Zoho Books. Review the month's SharePoint invoices together. Use `/push-to-zoho` to send approved bills to Zoho Books (India GST) after confirmation. [Open connected invoice review](https://platform.bonsen.ai/invoice).
+- **Connected structured review.** Use `/setup connected-v2` and `/run-invoice-extraction connected-v2 2026-11` with a compatible Bonsen workspace and SharePoint. Review international tax details and download accounting files from the review page. This option requires the matching platform rollout.
+- **Local review.** Supply PDFs the AI host can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into the browser, then attach the same PDFs. The review page needs no Bonsen account. Account-free plugin setup, PDF access and downloadable JSON depend on the host and workspace. [Open local invoice review](https://platform.bonsen.ai/invoice/try).
 
 ## Install
 
@@ -35,16 +32,24 @@ Then install `bonsen-finance` from the plugin directory in Codex or the ChatGPT 
 devin plugins install Bonsen-AI-Labs/bonsen-marketplace#plugins/bonsen-finance
 ```
 
-After installing, run `/setup`. It asks whether you have a Bonsen account and sets up either way.
+After installing, choose `/setup connected`, `/setup connected-v2` or `/setup local`. Connect the `invoice` connector for either connected workflow.
+
+## Export invoice results
+
+Run `/export-invoices` with a month or a local bundle. In connected review, choose **Export** for CSV or Excel using the current saved values. In local mode, ask for a results CSV or Excel workbook with the JSON bundle. Hosts with Node 22 and file access can run the packaged exporter. If the host cannot deliver a results file, open or paste the same JSON into local review and download from **Export**. The browser can export your corrections after you review the invoice. New bundles use the v2 envelope. Earlier bundles from this plugin still open in the current browser and exporter.
 
 ## How long files are kept
 
-Without an account, nothing reaches Bonsen: the review page keeps your invoices in your browser for 7 days, or until you clear them. With an account, Bonsen keeps each invoice's PDF for 7 days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After 7 days an invoice can still be pushed, but its page images are gone from the review page.
+For connected review, Bonsen keeps each invoice's PDF for seven days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After seven days an invoice can still be pushed, but its page images are gone from the review page.
+
+Local reviews, edits and attached PDFs stay in the browser and expire after seven days. Keep the original PDFs and the bundle if you need to open it again.
 
 ## Your data and model training
 
-Invoices pass through your AI tool's chat. To keep them out of model training in Claude, turn off "Help improve Claude" in Settings → Privacy, or use a Team or Enterprise plan. Check the matching setting in ChatGPT or Devin.
+The AI host processes the invoices it reads in either workflow. To keep them out of model training in Claude, turn off "Help improve Claude" in Settings → Privacy, or use a Team or Enterprise plan. Check the matching setting in ChatGPT or Devin.
 
 ## For contributors
 
 Edit `plugins/<name>/plugin.src.json`, never the generated manifests. Run `node scripts/build-manifests.mjs`, then `node scripts/validate.mjs`. See [AGENTS.md](AGENTS.md).
+
+The local JSON schema, Node validator and standalone results CLI are generated from the platform checkout. Deploy the matching browser reader before releasing a plugin that writes a new bundle version. To update them, check out the intended platform revision and run `npm ci` in its `web/` directory. Run `node scripts/build-local-contract.mjs <platform-checkout>` here, rebuild the manifests and commit the generated files. With `--check`, the command verifies the packaged digests. Add the pinned platform checkout to compare the generated bytes as well. Run `node --test scripts/*.test.mjs` for the validator and exporter checks.

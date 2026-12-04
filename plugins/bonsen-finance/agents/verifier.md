@@ -4,4 +4,4 @@ description: Independently re-reads the critical fields of one vendor invoice an
 model: inherit
 ---
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/invoice-sop/references/verifier.md` and follow it exactly for the one invoice you were given.
+When `meta.schema_version` is `"2"`, read `${CLAUDE_PLUGIN_ROOT}/skills/invoice-sop/references/connected-v2.md` and follow the verifier steps. Otherwise read `${CLAUDE_PLUGIN_ROOT}/skills/invoice-sop/references/verifier.md` and follow it exactly for the one invoice you were given.

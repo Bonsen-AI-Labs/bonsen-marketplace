@@ -1,29 +1,15 @@
 ---
 name: setup
-description: Set up Bonsen invoice extraction one step at a time, with or without a Bonsen account, with short prompts and clickable action links. Use when the user asks to set up Bonsen, or when another Bonsen skill says to run /setup.
+description: Choose local review or set up invoice extraction for a Bonsen workspace. Use for /setup and invoice setup requests.
 ---
 
-Set up invoice extraction using the checklist below. Complete one item before asking about the next.
+Apply [the mode choice](../invoice-sop/references/mode.md) first. Accept `/setup connected`, `/setup connected-v2` and `/setup local` as explicit choices.
 
-## Mode: with or without a Bonsen account
+For **local review**, explain that the person supplies the PDFs and opens a JSON bundle in their browser. Ask for the PDF source if it is not already clear. Verify only that the host can access the selected originals, including exact filenames and byte counts. Do not connect Bonsen, ask for company settings, offer a schedule or start extraction. Once the source is ready, point to `/run-invoice-extraction local <YYYY-MM>` and [the local review page](https://platform.bonsen.ai/invoice/try).
 
-Call `invoice` `get_settings` quietly first. If it answers, use **connected setup** (everything below). If the connector is missing or asks to sign in, ask one question: "Do you have a Bonsen account? With one, Bonsen reads your SharePoint folder and your team reviews together. Without one, I read invoices here and you review them in your browser; nothing is stored by Bonsen." Offer **I have an account** or **Continue without one**.
+For a **connected workspace**, use the checklist below. Complete one item before asking about the next.
 
-### Local setup (no account)
-
-Show this checklist instead, one item at a time:
-
-> - [ ] Company country and tax id (optional)
-> - [ ] Where your invoices are
-> - [ ] Accounting connector (optional)
-
-1. **Company.** "Your company's country and tax id (GSTIN, VAT number, ABN…) let the review page check that invoices are billed to you. What are they? You can skip this." Keep the answers in this conversation; there is nothing to save.
-2. **Invoices.** Ask where a month's invoices are: attached here, a folder on this computer, or the user's own Microsoft 365 or Google Drive connector. Open it once and count the PDFs of the most recent month to prove it works.
-3. **Accounting (optional).** If a Zoho Books, Xero or QuickBooks connector answers a read, say vendor matching and duplicate checks will use it (read-only). Otherwise say they're skipped; nothing else changes.
-
-Finish: "Ready. Run `/run-invoice-extraction <YYYY-MM>`; you'll review in your browser at [platform.bonsen.ai/invoice/try](https://platform.bonsen.ai/invoice/try) and export to Zoho Books, Xero, QuickBooks, CSV or Excel." Up to 50 invoices per run; larger runs need a Bonsen account. Skip the rest of this file.
-
-## Connected setup
+For `connected-v2`, apply [the schema check](../invoice-sop/references/connected-v2.md) after the Bonsen account check. Skip Zoho Books and legacy GSTIN steps in the checklist. If `tax_profile` is unset, optionally offer to set the organisation's two-letter country code and typed tax ID. An owner or admin saves the confirmed values with `set_settings` using `tax_profile: {country, tax_id}`. The tax ID object has `kind` and `value`; send `null` for an unknown ID. This profile is optional. Never clear or overwrite an existing profile without confirmation. Use `connected-v2` in the finish instructions and any new schedule when this is the chosen workflow.
 
 ## Conversation style
 
@@ -43,7 +29,7 @@ Finish: "Ready. Run `/run-invoice-extraction <YYYY-MM>`; you'll review in your b
 > - [ ] Microsoft 365 connection
 > - [ ] Zoho Books connection
 > - [ ] Invoice storage connection
-> - [ ] Company country and tax id
+> - [ ] Company GSTIN
 > - [ ] Zoho Books link (optional)
 > - [ ] Invoice folder and layout
 > - [ ] Folder access and invoice check
@@ -73,7 +59,7 @@ These are two separate checks and, when needed, separate prompts:
 1. Microsoft 365: call `get_me`. If unavailable, explain: "Microsoft 365 lets this chat find and read your SharePoint invoice folder." Ask the user to connect **Microsoft 365** from the host's connector list and sign in with an account that can open the invoice folder. Wait and retry.
 2. Zoho Books: call `ZohoBooks_list_vendors` (one page). If unavailable, explain: "Zoho Books lets Bonsen match invoices to your company's vendors. Setup only reads data." Ask the user to connect **Zoho Books** and select the company's organisation. Wait and retry.
 
-For hosts without a known settings URL, use the menu path (in Claude: Settings → Connectors → Browse connectors). Do not send the user to several connector settings at once.
+In structured v2, stop after the Microsoft 365 check and proceed to invoice storage. For hosts without a known settings URL, use the menu path (in Claude: Settings → Connectors → Browse connectors). Do not send the user to several connector settings at once.
 
 ### 3. Invoice storage
 
@@ -89,9 +75,8 @@ For hosts without a known settings URL, use the menu path (in Claude: Settings �
 
 Check each setting separately; only an owner or admin can save these.
 
-1. If `country` is empty, ask for the company's country and save its two-letter code with `set_settings` `country`. If already set, do not ask again.
-2. If `our_tax_id` is empty, ask: "Your company's tax id (GSTIN, VAT number, ABN…) identifies it as the buyer on invoices. What is it?" Work out its type from the format and the country (`in_gstin`, `gb_vat`, `eu_vat`, `au_abn`, …; see the list in the invoice-sop extractor reference) and call `set_settings` with `our_tax_id` and `our_tax_id_type`. If refused, explain the returned validation issue briefly and ask for the corrected id. If already set, do not ask again.
-3. If `zoho_books_url` is missing, ask once: "Your Zoho Books organisation link lets the review page open each bill. Would you like to add it?" Offer **Add link** or **Skip**. If adding, ask for the organisation's link in a separate prompt, then save it with `set_settings` using `zoho_books_url`. Do not invent a link or render an example with a fake organisation ID as a destination. If skipped or already set, continue.
+1. If `our_gstin` is empty, ask: "Your company's GSTIN identifies it for GST checks on invoices. What is its 15-character GSTIN?" Call `set_settings` with `our_gstin`. If refused, explain the returned validation issue briefly and ask for the corrected GSTIN. If already set, do not ask again.
+2. If `zoho_books_url` is missing, ask once: "Your Zoho Books organisation link lets the review page open each bill. Would you like to add it?" Offer **Add link** or **Skip**. If adding, ask for the organisation's link in a separate prompt, then save it with `set_settings` using `zoho_books_url`. Do not invent a link or render an example with a fake organisation ID as a destination. If skipped or already set, continue.
 
 If a required setting needs an admin, explain and pause. If the optional Zoho link cannot be saved because of permissions, explain and continue without it.
 
@@ -109,14 +94,14 @@ If a required setting needs an admin, explain and pause. If the optional Zoho li
 
 ### Finish and optional schedule
 
-When the required checks pass, reply briefly: "Invoice extraction is ready. Found N PDFs for <month>. Next: `/run-invoice-extraction <YYYY-MM>`." Add **[Open invoice review](https://platform.bonsen.ai/invoice)** on its own line. Do not repeat completed checks in a table. If the folder is confirmed empty, say "The folder is connected. Upload invoices before running extraction" instead of claiming invoices were found.
+When the required checks pass, reply briefly: "Invoice extraction is ready. Found N PDFs for <month>. Next: `/run-invoice-extraction connected <YYYY-MM>`." Add **[Open invoice review](https://platform.bonsen.ai/invoice)** on its own line. Do not repeat completed checks in a table. If the folder is confirmed empty, say "The folder is connected. Upload invoices before running extraction" instead of claiming invoices were found.
 
 Only after all required checks pass and a month with PDFs is found, offer scheduling one question at a time; let the user decline:
 
 1. "Run extraction automatically so invoices are ready to review?" Offer **Weekly**, **Every 2 weeks**, **Monthly**, or **No**.
 2. If scheduling: "How should I tell you when it's done?" Offer only what the host supports: a push notification, an email to yourself (Gmail or Outlook connector), or none.
 
-Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction` for the current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
+Use the host's own scheduler (in Claude Code: the `schedule` skill). The task runs `/run-invoice-extraction connected` or `/run-invoice-extraction connected-v2` for the chosen workflow and current month; already-extracted files are skipped. It sends only the chosen notification: "N invoices ready to review", with [Open invoice review](https://platform.bonsen.ai/invoice) as a hyperlink wherever the notification format supports it. It never runs `/push-to-zoho`. If no scheduler is available, say so briefly and finish without asking scheduling questions. Confirm a created schedule and notification in one line; do not claim it is scheduled without a successful scheduler result.
 
 ## Recovery for the current step
 

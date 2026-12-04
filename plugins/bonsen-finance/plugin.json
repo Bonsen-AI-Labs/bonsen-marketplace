@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bonsen-finance",
-  "version": "2.1.0",
-  "description": "Extract vendor invoices for review and export to Zoho Books, Xero, QuickBooks, CSV or Excel. Works without an account (review in your browser); with a Bonsen account, adds SharePoint, team review and push to Zoho Books. Run /setup to start.",
+  "version": "2.5.0",
+  "description": "Extract invoices in a connected Bonsen workspace or prepare a browser-local review bundle from PDFs. Run /setup to choose.",
   "author": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"
@@ -14,11 +14,8 @@
     "finance",
     "invoices",
     "zoho-books",
-    "xero",
-    "quickbooks",
     "sharepoint",
-    "gst",
-    "vat"
+    "gst"
   ],
   "extensions": {
     "com.openai": {
