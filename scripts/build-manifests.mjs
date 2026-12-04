@@ -35,8 +35,10 @@ const metadata = (src) => ({
   keywords: src.keywords,
 });
 
+// Every request to the Bonsen platform carries the plugin version, so the platform can log it on failures.
 const servers = (src, shape) =>
-  Object.fromEntries(Object.entries(src.mcpServers ?? {}).map(([name, s]) => [name, shape(s)]));
+  Object.fromEntries(Object.entries(src.mcpServers ?? {}).map(([name, s]) =>
+    [name, { ...shape(s), headers: { "X-Bonsen-Plugin-Version": src.version } }]));
 
 // Claude Code and GitHub Copilot CLI: .claude-plugin/plugin.json. skills/ and agents/ load from their default
 // locations. The MCP server is declared inline so no .mcp.json is needed.

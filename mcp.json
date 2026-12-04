@@ -3,7 +3,10 @@
   "mcpServers": {
     "invoice": {
       "type": "streamable-http",
-      "url": "https://api.bonsen.ai/mcp/invoice"
+      "url": "https://api.bonsen.ai/mcp/invoice",
+      "headers": {
+        "X-Bonsen-Plugin-Version": "3.0.1"
+      }
     }
   }
 }

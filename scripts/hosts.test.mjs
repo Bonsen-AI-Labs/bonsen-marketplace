@@ -48,3 +48,24 @@ test("the shared core is host-neutral", () => {
     assert.doesNotMatch(read(f), /Claude|CLAUDE_PLUGIN_ROOT|\/plugin\b/, f);
   }
 });
+
+test("every host manifest sends X-Bonsen-Plugin-Version with the plugin version to the Bonsen MCP server", () => {
+  const { version } = JSON.parse(read("plugin.src.json"));
+  const servers = [
+    [".claude-plugin/plugin.json", "mcpServers"],
+    ["mcp.json", "mcpServers"],
+    [".devin-plugin/plugin.json", "mcpServers"],
+    ["gemini-extension.json", "mcpServers"],
+  ];
+  for (const [file, key] of servers) {
+    const list = Object.values(JSON.parse(read(file))[key]);
+    assert.ok(list.length, file);
+    for (const s of list) assert.equal(s.headers?.["X-Bonsen-Plugin-Version"], version, file);
+  }
+});
+
+test("the plugin's own scripts make no network calls, so the MCP server is the only request path", () => {
+  for (const f of ["scripts/bonsen-export.mjs", "skills/invoice-sop/scripts/local-bundle.mjs"]) {
+    assert.doesNotMatch(read(f), /\bfetch\(|node:https?|XMLHttpRequest/, f);
+  }
+});
