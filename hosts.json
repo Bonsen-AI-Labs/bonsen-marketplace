@@ -1,0 +1,100 @@
+{
+  "repo": "Bonsen-AI-Labs/bonsen-marketplace",
+  "groups": {
+    "paste": {
+      "prompt": "I want to use the Bonsen Finance plugin to review vendor invoices. Open https://raw.githubusercontent.com/Bonsen-AI-Labs/bonsen-marketplace/main/skills/invoice-sop/references/local.md and follow it for local review, with the schema at https://raw.githubusercontent.com/Bonsen-AI-Labs/bonsen-marketplace/main/skills/invoice-sop/references/local-bundle.schema.json. If you cannot open links, tell me and I will upload both files. Then ask me for the invoice PDFs."
+    }
+  },
+  "hosts": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "mechanism": "Plugin",
+      "prompt": "Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and run /setup.",
+      "adapter": [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "agents/extractor.md", "agents/verifier.md"],
+      "plan": "Yes: Claude Pro, Max, Team or Enterprise, or API credits",
+      "docs": ["https://code.claude.com/docs/en/discover-plugins"],
+      "tested": "Yes: claude plugin validate, then add and install from a local checkout"
+    },
+    {
+      "id": "claude-desktop",
+      "name": "Claude desktop and claude.ai (Cowork)",
+      "mechanism": "Plugin, added in the app",
+      "prompt": "In Claude, open Customize, then Plugins, choose Add marketplace, enter Bonsen-AI-Labs/bonsen-marketplace, and install Bonsen Finance. Then say \"set up Bonsen Finance\".",
+      "adapter": [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"],
+      "plan": "Yes: a paid Claude plan; Team and Enterprise owners can also install it for everyone",
+      "docs": ["https://support.claude.com/en/articles/13837440-use-plugins-in-claude-cowork", "https://support.claude.com/en/articles/13837433-manage-plugins-for-your-organization"],
+      "tested": "No: needs the Claude app; it reads the same files as Claude Code"
+    },
+    {
+      "id": "codex",
+      "name": "Codex (CLI, app and IDE)",
+      "mechanism": "Plugin",
+      "prompt": "Install the Bonsen Finance plugin: run `codex plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `codex plugin add bonsen-finance@bonsen`. Then tell me to start a new Codex thread and say \"set up Bonsen Finance\".",
+      "adapter": [".agents/plugins/marketplace.json", "plugin.json", "mcp.json"],
+      "plan": "Yes: a ChatGPT plan that includes Codex, or an API key",
+      "docs": ["https://developers.openai.com/plugins/build/plugins", "https://developers.openai.com/codex/cli/reference"],
+      "tested": "Yes: Codex add and install from a local checkout"
+    },
+    {
+      "id": "gemini-cli",
+      "name": "Gemini CLI",
+      "mechanism": "Extension",
+      "prompt": "Install the Bonsen Finance plugin: run `gemini extensions install https://github.com/Bonsen-AI-Labs/bonsen-marketplace`. Then tell me to restart Gemini CLI and say \"set up Bonsen Finance\".",
+      "adapter": ["gemini-extension.json", "GEMINI.md"],
+      "plan": "No: works on the free Google sign-in tier, with lower limits",
+      "docs": ["https://geminicli.com/docs/extensions/reference/", "https://geminicli.com/docs/resources/quota-and-pricing"],
+      "tested": "Yes: gemini extensions validate, then install from a local checkout; skills, context file and the invoice server all loaded"
+    },
+    {
+      "id": "copilot-cli",
+      "name": "GitHub Copilot CLI",
+      "mechanism": "Plugin",
+      "prompt": "Install the Bonsen Finance plugin: run `copilot plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `copilot plugin install bonsen-finance@bonsen`. Then tell me to restart Copilot CLI and say \"set up Bonsen Finance\".",
+      "adapter": [".claude-plugin/marketplace.json", ".claude-plugin/plugin.json"],
+      "plan": "Yes: a GitHub Copilot plan",
+      "docs": ["https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing", "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"],
+      "tested": "No: the copilot CLI is not installed here; GitHub documents reading .claude-plugin/ manifests"
+    },
+    {
+      "id": "devin",
+      "name": "Devin",
+      "mechanism": "Plugin",
+      "prompt": "Install the Bonsen Finance plugin: run `devin plugins install Bonsen-AI-Labs/bonsen-marketplace`. Then tell me to start a new session and say \"set up Bonsen Finance\".",
+      "adapter": [".devin-plugin/plugin.json"],
+      "plan": "Yes: a Devin account (plugins may need access from Cognition)",
+      "docs": ["https://docs.devin.ai/cli/extensibility/plugins/overview"],
+      "tested": "No: the installed devin CLI needs devin auth login to install; the manifest follows the Devin plugin docs"
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT (web and apps)",
+      "mechanism": "Skills upload, else paste instructions",
+      "prompt": "@paste",
+      "adapter": ["skills/"],
+      "plan": "Skills upload: Business, Enterprise, Edu or Healthcare as documented; paste instructions work on any plan",
+      "docs": ["https://help.openai.com/en/articles/20001066-skills-in-chatgpt", "https://help.openai.com/en/articles/20001256-plugins-in-chatgpt"],
+      "tested": "No: needs the ChatGPT app"
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "mechanism": "No verified plugin install; paste instructions",
+      "prompt": "@paste",
+      "adapter": ["skills/invoice-sop/references/local.md"],
+      "plan": "No for paste instructions; Grok custom connectors are reported to need a paid plan",
+      "docs": ["https://docs.x.ai/grok/connectors"],
+      "tested": "No: needs the Grok app"
+    },
+    {
+      "id": "gemini-app",
+      "name": "Gemini app and any other AI chat",
+      "mechanism": "Paste instructions",
+      "prompt": "@paste",
+      "adapter": ["skills/invoice-sop/references/local.md"],
+      "plan": "No",
+      "docs": [],
+      "tested": "No: needs the app"
+    }
+  ]
+}

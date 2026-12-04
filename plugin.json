@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bonsen-finance",
-  "version": "2.5.0",
-  "description": "Extract invoices in a connected Bonsen workspace or prepare a browser-local review bundle from PDFs. Run /setup to choose.",
+  "version": "3.0.0",
+  "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
   "author": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"
@@ -13,15 +13,15 @@
   "keywords": [
     "finance",
     "invoices",
-    "zoho-books",
     "sharepoint",
-    "gst"
+    "gst",
+    "accounting-export"
   ],
   "extensions": {
     "com.openai": {
       "onboardingSkill": "./skills/setup/SKILL.md",
       "interface": {
-        "displayName": "Bonsen Finance",
+        "displayName": "Bonsen Finance plugin",
         "category": "Productivity"
       }
     }

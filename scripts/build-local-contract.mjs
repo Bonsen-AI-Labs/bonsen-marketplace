@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const plugin = new URL("../plugins/bonsen-finance/skills/invoice-sop/", import.meta.url);
+const plugin = new URL("../skills/invoice-sop/", import.meta.url);
 const schemaPath = "references/local-bundle.schema.json";
 const validatorPath = "scripts/local-validator.generated.mjs";
 const licencePath = "scripts/local-validator.LICENSE.txt";

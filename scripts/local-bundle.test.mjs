@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const cli = fileURLToPath(new URL("../plugins/bonsen-finance/skills/invoice-sop/scripts/local-bundle.mjs", import.meta.url));
+const cli = fileURLToPath(new URL("../skills/invoice-sop/scripts/local-bundle.mjs", import.meta.url));
 const fixture = fileURLToPath(new URL("./fixtures/local-review.bundle.json", import.meta.url));
 const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
 

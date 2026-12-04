@@ -6,7 +6,7 @@ Use these instructions when the user chooses `connected-v2` in a preview workspa
 
 Call `get_schema` with `schema_version: "2"`. Continue only when the response reports version `"2"`, the extraction defines `vendor_tax_id` as a reading of a typed object and has a `tax_lines` array, and the verification defines `tax_total`. If the tool refuses the argument or the shape differs, say that this workspace does not yet offer the structured connected workflow. Wait for the user's direction before using the legacy connected workflow or local review.
 
-Use schema version `"2"` in `start_run` and both submissions. Send `zoho: null` and omit all Zoho connector calls.
+Use schema version `"2"` in `start_run` and both submissions. Send `zoho: null`.
 
 ## Read and submit one invoice
 

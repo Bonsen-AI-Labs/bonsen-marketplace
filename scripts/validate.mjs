@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { STAMP, readPlugins } from "./build-manifests.mjs";
+import { STAMP, readPlugin } from "./build-manifests.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const errors = [];
@@ -111,7 +111,6 @@ function checkPlugin({ dir, src }) {
   const label = `${dir}/plugin.src.json`;
   requireKeys(label, src, ["name", "version", "description", "author"]);
   if (!KEBAB.test(src.name ?? "")) fail(`${label}: name must be kebab-case`);
-  if (`plugins/${src.name}` !== dir) fail(`${label}: name "${src.name}" must match its folder`);
   if (!SEMVER.test(src.version ?? "")) fail(`${label}: version "${src.version}" is not semver`);
   if (!src.author?.name) fail(`${label}: author.name is required`);
   for (const [name, s] of Object.entries(src.mcpServers ?? {})) {
@@ -121,7 +120,6 @@ function checkPlugin({ dir, src }) {
   const claude = readJson(`${dir}/.claude-plugin/plugin.json`);
   const agent = readJson(`${dir}/plugin.json`);
   const devin = readJson(`${dir}/.devin-plugin/plugin.json`);
-  const claudeMcp = readJson(`${dir}/.mcp.json`);
   const agentMcp = readJson(`${dir}/mcp.json`);
 
   for (const [rel, m] of [
@@ -157,13 +155,18 @@ function checkPlugin({ dir, src }) {
     }
   }
 
-  if (claudeMcp) {
-    const rel = `${dir}/.mcp.json`;
-    if (!isObject(claudeMcp.mcpServers)) fail(`${rel}: mcpServers must be an object`);
-    for (const [name, s] of Object.entries(claudeMcp.mcpServers ?? {})) {
-      if (s.type !== "http") fail(`${rel}: ${name}.type must be "http" for Claude`);
-      if (!s.url) fail(`${rel}: ${name}.url is required`);
+  if (claude) {
+    const rel = `${dir}/.claude-plugin/plugin.json`;
+    for (const [name, m] of Object.entries(claude.mcpServers ?? {})) {
+      if (m.type !== "http") fail(`${rel}: ${name}.type must be "http" for Claude`);
+      if (!m.url) fail(`${rel}: ${name}.url is required`);
     }
+  }
+
+  const gemini = readJson(`${dir}/gemini-extension.json`);
+  if (gemini) {
+    if (gemini.name !== src.name || gemini.version !== src.version) fail(`${dir}/gemini-extension.json: name or version differs from plugin.src.json`);
+    if (gemini.contextFileName && !existsSync(join(ROOT, dir, gemini.contextFileName))) fail(`${dir}/gemini-extension.json: ${gemini.contextFileName} is missing`);
   }
 
   if (devin && devin.mcpServers !== undefined && !isObject(devin.mcpServers)) fail(`${dir}/.devin-plugin/plugin.json: mcpServers must be an object`);
@@ -181,10 +184,7 @@ function checkPlugin({ dir, src }) {
   checkAgents(dir);
 }
 
-function checkMarketplaces(plugins) {
-  const dirs = new Set(plugins.map((p) => p.dir));
-  const names = new Set(plugins.map((p) => p.src.name));
-
+function checkMarketplaces([{ src }]) {
   const claudeRel = ".claude-plugin/marketplace.json";
   const claude = readJson(claudeRel);
   if (claude) {
@@ -192,7 +192,7 @@ function checkMarketplaces(plugins) {
     if (!claude.owner?.name) fail(`${claudeRel}: owner.name is required`);
     for (const p of claude.plugins ?? []) {
       requireKeys(`${claudeRel} ${p.name}`, p, ["name", "source"]);
-      if (!names.has(p.name)) fail(`${claudeRel}: unknown plugin "${p.name}"`);
+      if (p.name !== src.name) fail(`${claudeRel}: unknown plugin "${p.name}"`);
       if (typeof p.source !== "string" || !existsSync(join(ROOT, p.source, ".claude-plugin/plugin.json")))
         fail(`${claudeRel}: ${p.name} source "${p.source}" has no .claude-plugin/plugin.json`);
     }
@@ -205,7 +205,7 @@ function checkMarketplaces(plugins) {
     for (const p of openai.plugins ?? []) {
       const label = `${openaiRel} ${p.name}`;
       requireKeys(label, p, ["name", "source", "policy", "category"]);
-      if (!names.has(p.name)) fail(`${openaiRel}: unknown plugin "${p.name}"`);
+      if (p.name !== src.name) fail(`${openaiRel}: unknown plugin "${p.name}"`);
       if (!p.policy?.installation || !["ON_INSTALL", "ON_USE"].includes(p.policy?.authentication)) {
         fail(`${label}: policy.installation and a recognised policy.authentication are required`);
       }
@@ -215,23 +215,6 @@ function checkMarketplaces(plugins) {
     }
   }
 
-  const devinRel = ".devin-plugin/plugin.json";
-  const devin = readJson(devinRel);
-  if (devin) {
-    if (!KEBAB.test(devin.name ?? "")) fail(`${devinRel}: name must be kebab-case`);
-    if (!Array.isArray(devin.requiredPlugins)) fail(`${devinRel}: requiredPlugins must be an array`);
-    const required = new Set();
-    for (const ref of devin.requiredPlugins ?? []) {
-      if (ref.source !== "git-subdir" || !ref.url || !ref.path) {
-        fail(`${devinRel}: each requiredPlugins entry must be a git-subdir with url and path`);
-        continue;
-      }
-      required.add(ref.path);
-      if (!existsSync(join(ROOT, ref.path, ".devin-plugin/plugin.json"))) fail(`${devinRel}: ${ref.path} has no .devin-plugin/plugin.json`);
-    }
-    for (const d of dirs) if (!required.has(d)) fail(`${devinRel}: ${d} is not in requiredPlugins`);
-  }
-
   if (!existsSync(join(ROOT, "AGENTS.md"))) fail("AGENTS.md: missing");
 }
 
@@ -239,22 +222,22 @@ function git(...args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
 }
 
-function checkVersionBumps(plugins, base) {
-  for (const { dir, src } of plugins) {
-    const changed = git("diff", "--name-only", `${base}...HEAD`, "--", dir).trim();
-    if (!changed) continue;
-    let before;
-    try {
-      before = JSON.parse(git("show", `${base}:${dir}/plugin.src.json`)).version;
-    } catch {
-      continue; // the plugin is new on this branch
-    }
-    if (before === src.version) fail(`${dir}: files changed since ${base} but plugin.src.json version is still ${src.version}. Bump it.`);
+// Everything a host installs. Docs, tests and build scripts are not part of the plugin.
+const PLUGIN_PATHS = ["skills", "agents", ".claude-plugin", ".agents", ".devin-plugin", "plugin.json", "mcp.json", "gemini-extension.json", "GEMINI.md", "plugin.src.json", "scripts/bonsen-export.mjs"];
+
+function checkVersionBumps([{ src }], base) {
+  const changed = git("diff", "--name-only", `${base}...HEAD`, "--", ...PLUGIN_PATHS).trim();
+  if (!changed) return;
+  let before;
+  try {
+    before = JSON.parse(git("show", `${base}:plugin.src.json`)).version;
+  } catch {
+    return; // the plugin is at a different path on the base branch, or new
   }
+  if (before === src.version) fail(`plugin files changed since ${base} but plugin.src.json version is still ${src.version}. Bump it.`);
 }
 
-const plugins = readPlugins();
-if (plugins.length === 0) fail("plugins/: no plugin with a plugin.src.json");
+const plugins = [{ dir: ".", src: readPlugin() }];
 noSymlinks(ROOT);
 plugins.forEach(checkPlugin);
 checkMarketplaces(plugins);
@@ -266,4 +249,4 @@ if (errors.length) {
   for (const e of errors) console.error(`  - ${e}`);
   process.exit(1);
 }
-console.log(`Validation passed: ${plugins.length} plugin(s), 3 marketplace manifests.`);
+console.log("Validation passed.");
