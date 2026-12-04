@@ -66,7 +66,7 @@ test("local, no-account review leads the README and the mode choice; connected i
   const mode = read("skills/invoice-sop/references/mode.md");
   assert.ok(mode.indexOf("**Local review") < mode.indexOf("**Connected workspace"), "mode order");
   for (const f of ["README.md", "skills/setup/SKILL.md", "skills/invoice-sop/references/mode.md"]) {
-    assert.doesNotMatch(read(f).replace(/Zoho Books, Xero and QuickBooks are supported only through exported[^.]*\./g, ""), /zoho/i, f);
+    assert.doesNotMatch(read(f).replace(/Zoho Books, Xero (and|or) QuickBooks/g, ""), /zoho/i, f);
   }
 });
 
@@ -101,4 +101,61 @@ test("manifests that take an icon or privacy policy URL reference the packaged 5
   assert.equal(ui.logo, "./assets/icon.png");
   assert.equal(ui.composerIcon, "./assets/icon.png");
   assert.equal(ui.privacyPolicyURL, "https://bonsen.ai/privacy");
+});
+
+const section = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
+
+test("setup asks the three profile questions first, saves a profile and reuses it", () => {
+  const setup = read("skills/setup/SKILL.md");
+  for (const q of ["Where do invoices come from?", "Where should results go?", "How do you work?"]) assert.ok(setup.includes(q), q);
+  for (const k of ["Uploaded or attached PDFs", "Google Drive", "Gmail", "Outlook", "SharePoint or OneDrive", "Notion", "Dropbox", "Box", "Other"]) assert.ok(setup.includes(k), k);
+  for (const k of ["CSV or Excel download", "Zoho Books, Xero or QuickBooks"]) assert.ok(setup.includes(k), k);
+  assert.match(setup, /who reviews and approves/i);
+  assert.match(setup, /how often/i);
+  assert.match(setup, /by month folder|by vendor/i);
+  assert.match(setup, /workflow-profile\.mjs/);
+  assert.match(setup, /`\/setup` changes it/);
+  assert.ok(setup.indexOf("Where do invoices come from?") < setup.indexOf("## Connected Bonsen workspace"));
+  const profile = read("skills/invoice-sop/references/profile.md");
+  assert.match(profile, /without asking again/i);
+  assert.match(profile, /short summary/i);
+  for (const h of hosts.hosts) assert.ok(h.profile, `${h.id} needs a profile storage note in hosts.json`);
+});
+
+test("SharePoint, Microsoft and Zoho are never a default in setup, mode, run or local instructions", () => {
+  const only = /Connected Bonsen mode supports SharePoint only[^.]*\./g;
+  const checks = [
+    ["setup", section(read("skills/setup/SKILL.md"), "", "## Connected Bonsen workspace")],
+    ["mode", read("skills/invoice-sop/references/mode.md")],
+    ["run", read("skills/run-invoice-extraction/SKILL.md")],
+    ["local", read("skills/invoice-sop/references/local.md")],
+    ["profile", read("skills/invoice-sop/references/profile.md")],
+    ["sop", section(read("skills/invoice-sop/SKILL.md"), "", "## Before step 1")],
+  ];
+  for (const [name, text] of checks) {
+    const stripped = text.replace(only, "").replace(/SharePoint or OneDrive|sharepoint_onedrive|zoho_books|Zoho Books, Xero (or|and) QuickBooks|Zoho Books, Xero or QuickBooks/g, "");
+    assert.doesNotMatch(stripped, /microsoft|sharepoint|zoho/i, `${name} names a default service`);
+  }
+  assert.match(read("skills/setup/SKILL.md"), /Connected Bonsen mode supports SharePoint only/);
+  assert.match(read("skills/invoice-sop/references/mode.md"), /Connected Bonsen mode supports SharePoint only/);
+});
+
+test("local mode reads through the host's own connectors and sends nothing to Bonsen", () => {
+  const local = read("skills/invoice-sop/references/local.md");
+  assert.match(local, /host's own connector/i);
+  assert.match(local, /how to add|add (one|a connector)/i);
+  assert.match(local, /upload/i);
+  assert.match(local, /nothing (is sent|goes) to Bonsen/i);
+});
+
+test("the unattended get_settings fallback survives and a missing profile never blocks it", () => {
+  const mode = read("skills/invoice-sop/references/mode.md");
+  assert.match(mode, /call `invoice` `get_settings` once/);
+  assert.match(mode, /no profile/i);
+});
+
+test("every host adapter tells the agent to use the workflow profile", () => {
+  assert.match(read("GEMINI.md"), /workflow profile/i);
+  assert.match(read("docs/install.md"), /workflow profile/i);
+  assert.match(read("README.md"), /workflow profile/i);
 });

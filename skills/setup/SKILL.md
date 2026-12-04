@@ -1,27 +1,47 @@
 ---
 name: setup
-description: Choose local review or set up invoice extraction for a Bonsen workspace. Use for /setup and invoice setup requests.
+description: Ask how the person handles invoices (sources, outputs, team workflow), save a workflow profile, and set up local review or a connected Bonsen workspace. Use for /setup and the first run when no profile exists.
 ---
 
-Apply [the mode choice](../invoice-sop/references/mode.md) first. Accept `/setup connected`, `/setup connected-v2` and `/setup local` as explicit choices.
+Set up the Bonsen Finance plugin by asking how this person works. Assume nothing: no storage service, mailbox or accounting system is a default. Follow [the workflow profile instructions](../invoice-sop/references/profile.md) for what is saved and where. Accept `/setup connected`, `/setup connected-v2` and `/setup local` as explicit mode choices. Use the first run's questions too, when no profile exists yet.
 
-For **local review**, explain that the person supplies the PDFs and opens a JSON bundle in their browser. Ask for the PDF source if it is not already clear. Verify only that the host can access the selected originals, including exact filenames and byte counts. Do not connect Bonsen, ask for company settings, offer a schedule or start extraction. Once the source is ready, point to `/run-invoice-extraction local <YYYY-MM>` and [the local review page](https://platform.bonsen.ai/invoice/try).
+If a saved profile exists, show its short summary and ask only what the person wants to change. `/setup` changes it.
 
-For a **connected workspace**, use the checklist below. Complete one item before asking about the next.
+## Workflow questions
 
-For `connected-v2`, apply [the schema check](../invoice-sop/references/connected-v2.md) after the Bonsen account check. Skip the legacy GSTIN step in the checklist. If `tax_profile` is unset, optionally offer to set the organisation's two-letter country code and typed tax ID. An owner or admin saves the confirmed values with `set_settings` using `tax_profile: {country, tax_id}`. The tax ID object has `kind` and `value`; send `null` for an unknown ID. This profile is optional. Never clear or overwrite an existing profile without confirmation. Use `connected-v2` in the finish instructions and any new schedule when this is the chosen workflow.
+Ask these one at a time, using a question tool when the host has one. Offer the listed choices and accept "Other".
+
+1. **Where do invoices come from?** Uploaded or attached PDFs, Google Drive, Gmail, Outlook, SharePoint or OneDrive, Notion, Dropbox, Box, or Other. They may pick several. For a source that is not an upload, ask for the folder, label, search or page to read.
+2. **Where should results go?** CSV or Excel download, Zoho Books, Xero or QuickBooks bills and vendors files, or Other. These are files the person imports; nothing is pushed to an accounting system.
+3. **How do you work?** Ask who reviews and approves, how often they run it (ad hoc, daily, weekly, every two weeks, monthly) and how invoices are organised (by month folder, by vendor, one flat folder, by email label or search).
+
+Then summarise the answers in two or three lines, ask for a yes, write the profile with the person's chosen storage, validate it with `workflow-profile.mjs` and say where it is saved.
+
+## Reading from the source
+
+Read each source with the AI host's own connector (for example the Google Drive, Gmail, Outlook, Notion, Dropbox or Box connector in the host's connector or app list). Check that the host has one and can open the chosen location. If it has no connector for that source, say how to add one from the host's connector or app settings, or offer to upload the PDFs instead. Never route files through Bonsen for this. Verify that the host can read the chosen originals, including exact filenames and byte counts.
+
+## Choose the workflow
+
+Local review is the default path and needs no account: the person supplies or connects the PDFs, the host reads them, and they open a JSON bundle in their browser. Nothing goes to Bonsen. Do not connect Bonsen, ask for company settings, offer a schedule or start extraction. Once the source is ready, point to `/run-invoice-extraction local <YYYY-MM>` and [the local review page](https://platform.bonsen.ai/invoice/try).
+
+Connected Bonsen mode supports SharePoint only today. Offer it only to someone with an invite-only Bonsen account. When they pick it, say plainly that it reads from SharePoint or OneDrive only, and that if their invoices live elsewhere local review is the way. Set `mode` in the profile only after they choose. Then use the checklist in the connected section below.
 
 ## Conversation style
 
 - At the beginning, show the short checklist, then start the first incomplete item in the same reply. Keep its progress in this conversation: pending, current, complete, blocked, or skipped (optional items only). Mark an item complete only after its check or save succeeds; a user saying "done" triggers verification. Do not show a status table or pass/fail grid.
 - Each prompt has a short step label, one sentence explaining what the item is and why it is needed, and **one question or action**. Usually two or three short sentences are enough. Do not bundle questions, including in a question tool. Wait for the user's answer or action result before continuing.
 - Use a question tool when available, with concise choices for the current question only; otherwise ask directly in chat. Put clickable links in the chat even when using a question tool.
-- Make every URL the user needs to visit a descriptive Markdown hyperlink, with the main action on its own line in bold: **[Connect Microsoft 365](<URL returned by the tool>)**. Use the actual URL returned by a tool, already supplied by the user, or documented below. Never show a bare URL, a URL in a code block, or an invented settings link. If the host has no known settings URL, give its short menu path instead.
-- Check existing settings quietly and skip completed work. Show progress with only the item just completed and the next item, e.g. "✓ Microsoft 365 connected. Next: invoice storage." Do not repeat the full checklist unless the user asks for progress. Keep tool names, raw responses and diagnostic detail out of normal prompts.
+- Make every URL the user needs to visit a descriptive Markdown hyperlink, with the main action on its own line in bold: **[Connect <service>](<URL returned by the tool>)**. Use the actual URL returned by a tool, already supplied by the user, or documented below. Never show a bare URL, a URL in a code block, or an invented settings link. If the host has no known settings URL, give its short menu path instead.
+- Check existing settings quietly and skip completed work. Show progress with only the item just completed and the next item, e.g. "✓ <service> connected. Next: the following item." Do not repeat the full checklist unless the user asks for progress. Keep tool names, raw responses and diagnostic detail out of normal prompts.
 - If a check fails, explain only that issue and give one next action. Recheck after the user acts. Do not continue to unrelated checks or collect a list of failures. If an admin is needed, say who must act and pause there; resume at the blocked step when resolved.
 - Keep confirmed choices during this conversation. When resuming, recheck the blocked item and any dependent state that may have changed; do not restart the questionnaire.
 
-## Opening checklist
+## Connected Bonsen workspace (SharePoint only)
+
+Use this section only after the person chose connected mode, which supports SharePoint only. Complete one item before asking about the next. For `connected-v2`, apply [the schema check](../invoice-sop/references/connected-v2.md) after the Bonsen account check, skip the legacy GSTIN step, and if `tax_profile` is unset optionally offer to set the organisation's two-letter country code and typed tax ID. An owner or admin saves the confirmed values with `set_settings` using `tax_profile: {country, tax_id}`; the tax ID object has `kind` and `value`; send `null` for an unknown ID. Never clear or overwrite an existing profile without confirmation. Use `connected-v2` in the finish instructions and any new schedule when this is the chosen workflow.
+
+### Opening checklist
 
 > We'll work through this checklist, one item at a time:
 >

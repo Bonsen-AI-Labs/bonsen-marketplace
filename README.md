@@ -28,12 +28,26 @@ I want to use the Bonsen Finance plugin to review vendor invoices. Open https://
 
 ## What it does
 
-Say "set up Bonsen Finance" to start. Local review is the default and needs no account.
+Say "set up Bonsen Finance" to start. The plugin first asks how you work: where invoices come from (uploaded PDFs, Google Drive, Gmail, Outlook, SharePoint or OneDrive, Notion, Dropbox, Box or another source), where results should go (CSV or Excel, or bills and vendors files for Zoho Books, Xero or QuickBooks) and how your team reviews, how often and how invoices are organised. It saves the answers as a workflow profile and reuses it on every run without asking again. `/setup` changes it. No storage service, mailbox or accounting system is a default, and the plugin reads your invoices through your AI tool's own connectors.
 
-- **Local review.** Supply PDFs the AI tool can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into [local review](https://platform.bonsen.ai/invoice/try), then attach the same PDFs. No Bonsen account is needed. PDF access and file downloads depend on the AI tool.
-- **Connected review (secondary, invite-only).** With an invite-only Bonsen account and SharePoint, use `/setup connected` and `/run-invoice-extraction connected 2026-11` for the India GST workflow, with [shared review](https://platform.bonsen.ai/invoice). `connected-v2` adds international tax details and file downloads; it is a preview for workspaces where structured writes are enabled. A scheduled run with no mode uses connected when the Bonsen connection works.
+- **Local review (default).** Run `/run-invoice-extraction local 2026-11`. The AI tool reads your PDFs from the sources in your profile. Open the JSON bundle or paste it into [local review](https://platform.bonsen.ai/invoice/try), then attach the same PDFs. No Bonsen account is needed and nothing is sent to Bonsen.
+- **Connected review (secondary, invite-only).** With an invite-only Bonsen account use `/setup connected` and `/run-invoice-extraction connected 2026-11` for [shared review](https://platform.bonsen.ai/invoice). Connected Bonsen mode supports SharePoint only today. `connected-v2` adds international tax details and file downloads; it is a preview for workspaces where structured writes are enabled. A scheduled run with no mode uses connected when the Bonsen connection works.
 
 Zoho Books, Xero and QuickBooks are supported only through exported CSV or Excel files (bills and vendors).
+
+### Where the workflow profile is saved
+
+| Host | Profile location |
+| --- | --- |
+| Claude Code | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| Claude desktop and claude.ai (Cowork) | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+| Codex (CLI, app and IDE) | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| Gemini CLI | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| GitHub Copilot CLI | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| Devin | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| ChatGPT (web and apps) | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+| Grok | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+| Gemini app and any other AI chat | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
 
 ## Export invoice results
 
@@ -41,7 +55,7 @@ Run `/export-invoices` with a month or a local bundle. In connected review, choo
 
 ## How long files are kept
 
-For connected review, Bonsen keeps each invoice's PDF for seven days after extraction, so you can review it. Your SharePoint folder stays the home of the original. After seven days the page images are gone from the review page.
+For connected review, Bonsen keeps each invoice's PDF for seven days after extraction, so you can review it. Your own folder stays the home of the original. After seven days the page images are gone from the review page.
 
 Local reviews, edits and attached PDFs stay in the browser. Access expires after seven days and the next visit clears expired data. Keep the original PDFs and the bundle if you need to open it again.
 

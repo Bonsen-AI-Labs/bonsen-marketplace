@@ -17,6 +17,22 @@ Pick your AI tool, copy its prompt and paste it into that tool. One paste instal
 
 > These prompts install from the default branch of the GitHub repository and link to files on it. That code does not exist on the default branch yet, so they return 404 until the plugin pull requests (#6 and #7) are merged. Until then, install from a local checkout of the exact pull request commit.
 
+## Workflow profile
+
+The first time you run the plugin it asks where your invoices come from, where results should go and how your team works, and saves the answers as a workflow profile. Every later run reuses it without asking again, and `/setup` changes it. No storage service, mailbox or accounting system is a default. Where the profile is saved:
+
+| Host | Profile location |
+| --- | --- |
+| Claude Code | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| Claude desktop and claude.ai (Cowork) | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+| Codex (CLI, app and IDE) | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| Gemini CLI | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| GitHub Copilot CLI | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| Devin | A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save). |
+| ChatGPT (web and apps) | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+| Grok | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+| Gemini app and any other AI chat | Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions). |
+
 The skills in `skills/`, the bundle validator, the exporter and the review link are the same for every host. Each host only adds the manifest files listed above.
 
 ### Claude Code

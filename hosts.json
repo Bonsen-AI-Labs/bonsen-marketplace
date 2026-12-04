@@ -22,7 +22,8 @@
       "docs": [
         "https://code.claude.com/docs/en/discover-plugins"
       ],
-      "tested": "Yes: claude plugin validate, then add and install from a local checkout"
+      "tested": "Yes: claude plugin validate, then add and install from a local checkout",
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
     },
     {
       "id": "claude-desktop",
@@ -38,7 +39,8 @@
         "https://support.claude.com/en/articles/13837440-use-plugins-in-claude-cowork",
         "https://support.claude.com/en/articles/13837433-manage-plugins-for-your-organization"
       ],
-      "tested": "No: needs the Claude app; it reads the same files as Claude Code"
+      "tested": "No: needs the Claude app; it reads the same files as Claude Code",
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
     },
     {
       "id": "codex",
@@ -55,7 +57,8 @@
         "https://developers.openai.com/plugins/build/plugins",
         "https://developers.openai.com/codex/cli/reference"
       ],
-      "tested": "Yes: Codex add and install from a local checkout"
+      "tested": "Yes: Codex add and install from a local checkout",
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
     },
     {
       "id": "gemini-cli",
@@ -71,7 +74,8 @@
         "https://geminicli.com/docs/extensions/reference/",
         "https://geminicli.com/docs/resources/quota-and-pricing"
       ],
-      "tested": "Yes: gemini extensions validate, then install from a local checkout; skills, context file and the invoice server all loaded"
+      "tested": "Yes: gemini extensions validate, then install from a local checkout; skills, context file and the invoice server all loaded",
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
     },
     {
       "id": "copilot-cli",
@@ -87,7 +91,8 @@
         "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing",
         "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"
       ],
-      "tested": "No: the copilot CLI is not installed here; GitHub documents reading .claude-plugin/ manifests"
+      "tested": "No: the copilot CLI is not installed here; GitHub documents reading .claude-plugin/ manifests",
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
     },
     {
       "id": "devin",
@@ -101,7 +106,8 @@
       "docs": [
         "https://docs.devin.ai/cli/extensibility/plugins/overview"
       ],
-      "tested": "No: the installed devin CLI needs devin auth login to install; the manifest follows the Devin plugin docs"
+      "tested": "No: the installed devin CLI needs devin auth login to install; the manifest follows the Devin plugin docs",
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
     },
     {
       "id": "chatgpt",
@@ -116,7 +122,8 @@
         "https://help.openai.com/en/articles/20001066-skills-in-chatgpt",
         "https://help.openai.com/en/articles/20001256-plugins-in-chatgpt"
       ],
-      "tested": "No: needs the ChatGPT app"
+      "tested": "No: needs the ChatGPT app",
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
     },
     {
       "id": "grok",
@@ -130,7 +137,8 @@
       "docs": [
         "https://docs.x.ai/grok/connectors"
       ],
-      "tested": "No: needs the Grok app"
+      "tested": "No: needs the Grok app",
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
     },
     {
       "id": "gemini-app",
@@ -142,7 +150,8 @@
       ],
       "plan": "No",
       "docs": [],
-      "tested": "No: needs the app"
+      "tested": "No: needs the app",
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
     }
   ]
 }

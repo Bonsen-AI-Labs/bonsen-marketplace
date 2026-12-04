@@ -1,7 +1,7 @@
 {
   "name": "bonsen-finance",
   "displayName": "Bonsen Finance plugin",
-  "version": "3.1.1",
+  "version": "3.2.0",
   "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
   "author": {
     "name": "Bonsen AI Labs",
@@ -28,6 +28,8 @@
     "skill": "invoice-sop",
     "extraInputs": [
       "skills/invoice-sop/references/local-contract.json",
+      "skills/invoice-sop/references/workflow-profile.schema.json",
+      "skills/invoice-sop/scripts/workflow-profile.mjs",
       "skills/invoice-sop/scripts/local-bundle.mjs",
       "skills/run-invoice-extraction/SKILL.md",
       "skills/setup/SKILL.md",
