@@ -3,6 +3,8 @@ name: setup
 description: Ask how the person handles invoices (sources, outputs, team workflow), save a workflow profile, and set up local review or a connected Bonsen workspace. Use for /setup and the first run when no profile exists.
 ---
 
+Skill names are written here without a prefix. Some hosts prefix them with the plugin name (for example `bonsen-finance:setup`), and plain requests such as "set up Bonsen Finance" work in every host.
+
 Set up the Bonsen Finance plugin by asking how this person works. Assume nothing: no storage service, mailbox or accounting system is a default. Follow [the workflow profile instructions](../invoice-sop/references/profile.md) for what is saved and where. Accept `/setup connected`, `/setup connected-v2` and `/setup local` as explicit mode choices. Use the first run's questions too, when no profile exists yet.
 
 If a saved profile exists, show its short summary and ask only what the person wants to change. `/setup` changes it.

@@ -5,7 +5,7 @@ Pick your AI tool, copy its prompt and paste it into that tool. One paste instal
 
 | Host | How it installs | Prompt | Adapter files | Paid plan needed? |
 | --- | --- | --- | --- | --- |
-| Claude Code | Plugin | Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and run /setup. | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `agents/extractor.md`, `agents/verifier.md` | Yes: Claude Pro, Max, Team or Enterprise, or API credits |
+| Claude Code | Plugin | Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and say "set up Bonsen Finance". | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `agents/extractor.md`, `agents/verifier.md` | Yes: Claude Pro, Max, Team or Enterprise, or API credits |
 | Claude desktop and claude.ai (Cowork) | Plugin, added in the app | In Claude, open Customize, then Plugins, choose Add marketplace, enter Bonsen-AI-Labs/bonsen-marketplace, and install Bonsen Finance. Then say "set up Bonsen Finance". | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` | Yes: a paid Claude plan; Team and Enterprise owners can also install it for everyone |
 | Codex (CLI, app and IDE) | Plugin | Install the Bonsen Finance plugin: run `codex plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `codex plugin add bonsen-finance@bonsen`. Then tell me to start a new Codex thread and say "set up Bonsen Finance". | `.agents/plugins/marketplace.json`, `plugin.json`, `mcp.json` | Yes: a ChatGPT plan that includes Codex, or an API key |
 | Gemini CLI | Extension | Install the Bonsen Finance plugin: run `gemini extensions install https://github.com/Bonsen-AI-Labs/bonsen-marketplace`. Then tell me to restart Gemini CLI and say "set up Bonsen Finance". | `gemini-extension.json`, `GEMINI.md` | No: works on the free Google sign-in tier, with lower limits |
@@ -16,6 +16,22 @@ Pick your AI tool, copy its prompt and paste it into that tool. One paste instal
 | Gemini app and any other AI chat | Paste instructions | I want to use the Bonsen Finance plugin to review vendor invoices. Open https://raw.githubusercontent.com/Bonsen-AI-Labs/bonsen-marketplace/main/skills/invoice-sop/references/local.md and follow it for local review, with the schema at https://raw.githubusercontent.com/Bonsen-AI-Labs/bonsen-marketplace/main/skills/invoice-sop/references/local-bundle.schema.json. If you cannot open links, tell me and I will upload both files. Then ask me for the invoice PDFs. | `skills/invoice-sop/references/local.md` | No |
 
 > These prompts install from the default branch of the GitHub repository and link to files on it. That code does not exist on the default branch yet, so they return 404 until the plugin pull requests (#6 and #7) are merged. Until then, install from a local checkout of the exact pull request commit.
+
+## Starting setup
+
+Say "set up Bonsen Finance" in any host. It works whether or not the host prefixes plugin skills with the plugin name. The explicit form differs by host:
+
+| Host | How to start setup |
+| --- | --- |
+| Claude Code | Say "set up Bonsen Finance". Claude Code prefixes plugin skills with the plugin name, so the explicit command is /bonsen-finance:setup (also /bonsen-finance:run-invoice-extraction and /bonsen-finance:export-invoices). There is no unprefixed setup command. |
+| Claude desktop and claude.ai (Cowork) | Say "set up Bonsen Finance". Claude shows plugin skills with the plugin name, for example bonsen-finance:setup, in its slash menu. |
+| Codex (CLI, app and IDE) | Say "set up Bonsen Finance". To pick the skill explicitly, type $ and choose setup, or run /skills. |
+| Gemini CLI | Say "set up Bonsen Finance". Gemini CLI has no slash command for a skill: it activates the setup skill by itself when your request matches. Run /skills list to confirm it is installed. |
+| GitHub Copilot CLI | Say "set up Bonsen Finance". Copilot CLI may show the skill with the plugin name as a prefix; the plain request works either way. |
+| Devin | Say "set up Bonsen Finance". Devin lists installed skills as /<plugin>:<skill>, so the explicit command is /bonsen-finance:setup. |
+| ChatGPT (web and apps) | Paste the instructions, then say "set up Bonsen Finance". If you uploaded the skills, ChatGPT picks the setup skill when your request matches it. |
+| Grok | Paste the instructions, then say "set up Bonsen Finance". |
+| Gemini app and any other AI chat | Paste the instructions, then say "set up Bonsen Finance". |
 
 ## Workflow profile
 
@@ -40,7 +56,7 @@ The skills in `skills/`, the bundle validator, the exporter and the review link 
 Paste this into the agent:
 
 ```text
-Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and run /setup.
+Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and say "set up Bonsen Finance".
 ```
 
 Tested here: Yes: claude plugin validate, then add and install from a local checkout.

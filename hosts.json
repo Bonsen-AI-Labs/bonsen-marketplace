@@ -11,7 +11,7 @@
       "id": "claude-code",
       "name": "Claude Code",
       "mechanism": "Plugin",
-      "prompt": "Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and run /setup.",
+      "prompt": "Install the Bonsen Finance plugin: run `claude plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace`, then `claude plugin install bonsen-finance@bonsen`. Then tell me to restart Claude Code and say \"set up Bonsen Finance\".",
       "adapter": [
         ".claude-plugin/plugin.json",
         ".claude-plugin/marketplace.json",
@@ -23,7 +23,8 @@
         "https://code.claude.com/docs/en/discover-plugins"
       ],
       "tested": "Yes: claude plugin validate, then add and install from a local checkout",
-      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save).",
+      "start": "Say \"set up Bonsen Finance\". Claude Code prefixes plugin skills with the plugin name, so the explicit command is /bonsen-finance:setup (also /bonsen-finance:run-invoice-extraction and /bonsen-finance:export-invoices). There is no unprefixed setup command."
     },
     {
       "id": "claude-desktop",
@@ -40,7 +41,8 @@
         "https://support.claude.com/en/articles/13837433-manage-plugins-for-your-organization"
       ],
       "tested": "No: needs the Claude app; it reads the same files as Claude Code",
-      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions).",
+      "start": "Say \"set up Bonsen Finance\". Claude shows plugin skills with the plugin name, for example bonsen-finance:setup, in its slash menu."
     },
     {
       "id": "codex",
@@ -58,7 +60,8 @@
         "https://developers.openai.com/codex/cli/reference"
       ],
       "tested": "Yes: Codex add and install from a local checkout",
-      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save).",
+      "start": "Say \"set up Bonsen Finance\". To pick the skill explicitly, type $ and choose setup, or run /skills."
     },
     {
       "id": "gemini-cli",
@@ -75,7 +78,8 @@
         "https://geminicli.com/docs/resources/quota-and-pricing"
       ],
       "tested": "Yes: gemini extensions validate, then install from a local checkout; skills, context file and the invoice server all loaded",
-      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save).",
+      "start": "Say \"set up Bonsen Finance\". Gemini CLI has no slash command for a skill: it activates the setup skill by itself when your request matches. Run /skills list to confirm it is installed."
     },
     {
       "id": "copilot-cli",
@@ -92,7 +96,8 @@
         "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"
       ],
       "tested": "No: the copilot CLI is not installed here; GitHub documents reading .claude-plugin/ manifests",
-      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save).",
+      "start": "Say \"set up Bonsen Finance\". Copilot CLI may show the skill with the plugin name as a prefix; the plain request works either way."
     },
     {
       "id": "devin",
@@ -107,7 +112,8 @@
         "https://docs.devin.ai/cli/extensibility/plugins/overview"
       ],
       "tested": "No: the installed devin CLI needs devin auth login to install; the manifest follows the Devin plugin docs",
-      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save)."
+      "profile": "A file named .bonsen/finance-profile.json in the project or folder you choose (asked before the first save).",
+      "start": "Say \"set up Bonsen Finance\". Devin lists installed skills as /<plugin>:<skill>, so the explicit command is /bonsen-finance:setup."
     },
     {
       "id": "chatgpt",
@@ -123,7 +129,8 @@
         "https://help.openai.com/en/articles/20001256-plugins-in-chatgpt"
       ],
       "tested": "No: needs the ChatGPT app",
-      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions).",
+      "start": "Paste the instructions, then say \"set up Bonsen Finance\". If you uploaded the skills, ChatGPT picks the setup skill when your request matches it."
     },
     {
       "id": "grok",
@@ -138,7 +145,8 @@
         "https://docs.x.ai/grok/connectors"
       ],
       "tested": "No: needs the Grok app",
-      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions).",
+      "start": "Paste the instructions, then say \"set up Bonsen Finance\"."
     },
     {
       "id": "gemini-app",
@@ -151,7 +159,8 @@
       "plan": "No",
       "docs": [],
       "tested": "No: needs the app",
-      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions)."
+      "profile": "Not stored by the host. The plugin shows you the profile JSON to keep, and you paste or attach it at the start of a new chat (or keep it in the tool's project files or custom instructions).",
+      "start": "Paste the instructions, then say \"set up Bonsen Finance\"."
     }
   ]
 }

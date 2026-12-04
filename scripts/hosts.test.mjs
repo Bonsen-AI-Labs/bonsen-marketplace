@@ -159,3 +159,24 @@ test("every host adapter tells the agent to use the workflow profile", () => {
   assert.match(read("docs/install.md"), /workflow profile/i);
   assert.match(read("README.md"), /workflow profile/i);
 });
+
+test("install prompts and docs use the name users actually type for the setup skill", () => {
+  const bare = /(^|[\s`(])\/(setup|run-invoice-extraction|export-invoices)\b/;
+  for (const h of hosts.hosts) {
+    const prompt = h.prompt === "@paste" ? hosts.groups.paste.prompt : h.prompt;
+    assert.doesNotMatch(prompt, bare, `${h.id}: a bare slash command may not exist in this host`);
+    assert.match(prompt, /set up Bonsen Finance|Bonsen Finance plugin/, h.id);
+    assert.ok(h.start, `${h.id} needs a start note in hosts.json`);
+    assert.doesNotMatch(h.start, bare, `${h.id} start`);
+  }
+  const claude = hosts.hosts.find((h) => h.id === "claude-code");
+  assert.match(claude.prompt, /set up Bonsen Finance/);
+  assert.match(claude.start, /\/bonsen-finance:setup/);
+  assert.match(hosts.hosts.find((h) => h.id === "codex").start, /\$/);
+  assert.match(hosts.hosts.find((h) => h.id === "gemini-cli").start, /\/skills list/);
+  const docs = read("docs/install.md");
+  assert.match(docs, /\/bonsen-finance:setup/);
+  assert.match(docs, /set up Bonsen Finance/);
+  assert.match(read("README.md"), /prefix/i);
+  for (const f of ["skills/setup/SKILL.md", "skills/run-invoice-extraction/SKILL.md"]) assert.match(read(f), /bonsen-finance:setup|prefix/i, f);
+});
