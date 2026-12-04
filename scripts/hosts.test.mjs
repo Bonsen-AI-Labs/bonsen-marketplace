@@ -89,3 +89,16 @@ test("the plugin's own scripts make no network calls, so the MCP server is the o
     assert.doesNotMatch(read(f), /\bfetch\(|node:https?|XMLHttpRequest/, f);
   }
 });
+
+test("manifests that take an icon or privacy policy URL reference the packaged 512px PNG and https://bonsen.ai/privacy", () => {
+  const png = readFileSync(join(root, "assets/icon.png"));
+  assert.equal(png.readUInt32BE(16), 512);
+  assert.equal(png.readUInt32BE(20), 512);
+  const claude = JSON.parse(read(".claude-plugin/plugin.json"));
+  assert.equal(claude.icon, "./assets/icon.png");
+  assert.equal(claude.privacyPolicyUrl, "https://bonsen.ai/privacy");
+  const ui = JSON.parse(read("plugin.json")).extensions["com.openai"].interface;
+  assert.equal(ui.logo, "./assets/icon.png");
+  assert.equal(ui.composerIcon, "./assets/icon.png");
+  assert.equal(ui.privacyPolicyURL, "https://bonsen.ai/privacy");
+});

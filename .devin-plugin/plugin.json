@@ -1,6 +1,6 @@
 {
   "name": "bonsen-finance",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
   "author": {
     "name": "Bonsen AI Labs"

@@ -44,6 +44,7 @@ const servers = (src, shape) =>
 // locations. The MCP server is declared inline so no .mcp.json is needed.
 const claudePlugin = (src) => ({
   name: src.name, displayName: src.displayName, ...metadata(src),
+  icon: src.icon, privacyPolicyUrl: src.privacyPolicyUrl,
   mcpServers: servers(src, (s) => ({ type: "http", url: s.url })),
 });
 
@@ -55,7 +56,10 @@ const agentPlugin = (src) => ({
   extensions: {
     "com.openai": {
       ...(src.onboardingSkill && { onboardingSkill: `./skills/${src.onboardingSkill}/SKILL.md` }),
-      interface: { displayName: src.displayName, category: src.category },
+      interface: {
+        displayName: src.displayName, category: src.category,
+        logo: src.icon, composerIcon: src.icon, privacyPolicyURL: src.privacyPolicyUrl,
+      },
     },
   },
 });
