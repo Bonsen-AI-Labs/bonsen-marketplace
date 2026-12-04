@@ -1,6 +1,6 @@
 # Connected review with structured tax details
 
-Use these instructions when the user chooses `connected-v2`. This workflow uses the Bonsen invoice connector and the selected SharePoint folder. Accounting downloads happen in the connected review page.
+Use these instructions when the user chooses `connected-v2` in a preview workspace with structured writes enabled. If the platform accepts only schema v1 writes, stop and tell the user. Keep their chosen workflow until they explicitly select another. This workflow uses the Bonsen invoice connector and the selected SharePoint folder. Accounting downloads happen in the connected review page.
 
 ## Check the server before starting
 

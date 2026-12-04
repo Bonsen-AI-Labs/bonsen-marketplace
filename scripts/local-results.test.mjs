@@ -109,14 +109,54 @@ test("the Finance 2.1 command handles released bundles and historical reviewed f
     format: "bonsen.bills/v1", month: "2026-09", country: "AU", bills: [{
       document_id: "history", file_name: "old.pdf", review_status: "reviewed",
       vendor: { name: "=1+1", tax_id: "000007", tax_id_type: "other", registration_id: null,
-        registration_id_type: null, country: "AU", in_accounting: null },
+        registration_id_type: null, country: "AU", in_accounting: true },
       bill_number: "009", bill_date: "2026-09-09", due_date: null, currency_code: "AUD",
       place_of_supply: null, place_of_supply_code: null, reference_number: null, tax_type: "gst",
       subtotal: 100, tax_total: 10, adjustment: null, total: 110,
       lines: [{ description: "Services", item_code: "010", quantity: 1, rate: 100, amount: 100, tax_rate: 10 }],
     }],
   }));
+  const archive = JSON.parse(readFileSync(historical, "utf8"));
+  archive.bills = Array.from({ length: 51 }, (_, index) => ({
+    ...archive.bills[0], document_id: `history-${index}`,
+    vendor: { ...archive.bills[0].vendor, in_accounting: index === 50 ? null : true },
+  }));
+  writeFileSync(historical, JSON.stringify(archive));
   const historicalResult = run("--to", "csv", historical);
   assert.equal(historicalResult.status, 0, historicalResult.stderr);
-  assert.match(readFileSync(join(folder, "bills-2026-09.csv"), "utf8"), /Approved,Unavailable,Text: =1\+1,000007,other/);
+  const archiveCsv = readFileSync(join(folder, "bills-2026-09.csv"), "utf8");
+  assert.match(archiveCsv, /Approved,Unavailable,Text: =1\+1,000007,other/);
+  assert.match(archiveCsv, /,gst,Yes,/);
+  assert.match(archiveCsv, /history-50[^\n]+,gst,,/);
+  const archivedExcel = run("--to", "xlsx", historical);
+  assert.equal(archivedExcel.status, 0, archivedExcel.stderr);
+  const strings = execFileSync("unzip", ["-p", join(folder, "bills-2026-09.xlsx"), "xl/sharedStrings.xml"], { encoding: "utf8" });
+  assert.match(strings, />gst</);
+  assert.match(strings, />Yes</);
+  assert.match(strings, />000007</);
+});
+
+test("the shared exporter reads released scalar variants that validated in Finance 2.1", (t) => {
+  const { folder, run } = install(t);
+  const base = JSON.parse(readFileSync(new URL("./fixtures/marketplace-2.1-local.bundle.json", import.meta.url), "utf8"));
+  const variants = {
+    amount: (data) => { data.invoices[0].extraction.total.value = "550.00"; },
+    verifier: (data) => { delete data.invoices[0].verification.total; },
+    leftover: (data) => { data.invoices[1].extraction = { partial: true }; },
+    duplicate: (data) => { data.context.bills = [{ vendor_name: null, vendor_tax_id: "51824753556", bill_number: "AU-2001" }]; },
+  };
+  for (const [name, variant] of Object.entries(variants)) {
+    const source = structuredClone(base);
+    variant(source);
+    const input = join(folder, name + ".json");
+    const output = join(folder, name + ".csv");
+    writeFileSync(input, JSON.stringify(source));
+    const result = run("csv", input, output);
+    assert.equal(result.status, 0, result.stderr);
+    const csv = readFileSync(output, "utf8");
+    assert.match(csv, /blank\.pdf,2026-10,Failed/);
+    assert.match(csv, /,500,50,10,,550,/);
+    if (name === "verifier") assert.match(csv, /invoice\.pdf,2026-10,Needs review,Unavailable/);
+    if (name === "duplicate") assert.match(csv, /matches the accounting records/);
+  }
 });

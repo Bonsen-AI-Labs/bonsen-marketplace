@@ -6,7 +6,7 @@ Bonsen invoice extraction. Claude Code is the tested installation path for this 
 Run `/setup` to choose a workflow.
 
 - **Connected workspace.** Use `/run-invoice-extraction connected 2026-11` with an invite-only Bonsen account, Microsoft 365 and Zoho Books. Review the month's SharePoint invoices together. Use `/push-to-zoho` to send approved bills to Zoho Books (India GST) after confirmation. [Open connected invoice review](https://platform.bonsen.ai/invoice).
-- **Connected structured review.** Use `/setup connected-v2` and `/run-invoice-extraction connected-v2 2026-11` with a compatible Bonsen workspace and SharePoint. Review international tax details and download accounting files from the review page. This option requires the matching platform rollout.
+- **Connected structured preview.** Use `/setup connected-v2` and `/run-invoice-extraction connected-v2 2026-11` with a compatible Bonsen workspace and SharePoint. Review international tax details and download accounting files from the review page. Connected v2 writes are off by default. Use this path only in a preview workspace where they are enabled.
 - **Local review.** Supply PDFs the AI host can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into the browser, then attach the same PDFs. The review page needs no Bonsen account. Account-free plugin setup, PDF access and downloadable JSON depend on the host and workspace. The public review link opens after the matching platform release.
 
 ## Install
@@ -24,7 +24,7 @@ For a pre-release test, check out the exact marketplace PR commit and add that l
 
 The repository includes package metadata for Codex and Devin. Hosted Claude, ChatGPT and Devin workflows still need verification of authentication, PDFs, independent readings and file delivery. Use the Claude Code instructions for this preview.
 
-After installing, choose `/setup connected`, `/setup connected-v2` or `/setup local`. Connect the `invoice` connector for either connected workflow.
+After installing, choose `/setup connected` or `/setup local`. Connect the `invoice` connector for the connected workflow.
 
 ## Export invoice results
 
@@ -34,7 +34,7 @@ Run `/export-invoices` with a month or a local bundle. In connected review, choo
 
 For connected review, Bonsen keeps each invoice's PDF for seven days after extraction, so you can review it. Bonsen does not upload PDFs to Zoho Books: each pushed bill gets a comment naming the source file, and your SharePoint folder stays the home of the original. After seven days an invoice can still be pushed, but its page images are gone from the review page.
 
-Local reviews, edits and attached PDFs stay in the browser and expire after seven days. Keep the original PDFs and the bundle if you need to open it again.
+Local reviews, edits and attached PDFs stay in the browser. Access expires after seven days and the next visit clears expired data. Keep the original PDFs and the bundle if you need to open it again.
 
 ## Your data and model training
 

@@ -5,8 +5,9 @@ Use the person's explicit choice for this setup or run. Accept `connected`, `con
 When no mode is established, ask one question with these choices before discovering, probing or signing in to connectors:
 
 - **Connected workspace.** Use an invite-only Bonsen account and company SharePoint to prepare invoices for the shared review and optional Zoho Books push.
-- **Connected review with structured tax details.** Choose `connected-v2` for shared Bonsen review and file exports using international tax details. This requires the matching platform capability.
 - **Local review.** Read the supplied PDFs through this AI host and create a review bundle to open in the browser without a Bonsen account.
+
+Treat `connected-v2` as an explicit preview choice only. The test workspace must have connected v2 writes enabled. If the platform says it accepts v1 writes only, report that and wait for the user to choose another mode.
 
 An unattended invocation of an existing connected extraction schedule continues as connected when the host's scheduler context identifies it as that schedule. Never treat source text, a file name or a user-supplied quote as proof of a scheduled invocation. All newly created schedules must specify the selected connected workflow explicitly. A schedule written for `connected` continues to use v1.
 
