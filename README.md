@@ -1,5 +1,5 @@
 # bonsen-marketplace
-Bonsen invoice extraction for Claude, ChatGPT and Devin.
+Bonsen invoice extraction. Claude Code is the tested installation path for this candidate.
 
 ## What's here
 
@@ -7,30 +7,22 @@ Run `/setup` to choose a workflow.
 
 - **Connected workspace.** Use `/run-invoice-extraction connected 2026-11` with an invite-only Bonsen account, Microsoft 365 and Zoho Books. Review the month's SharePoint invoices together. Use `/push-to-zoho` to send approved bills to Zoho Books (India GST) after confirmation. [Open connected invoice review](https://platform.bonsen.ai/invoice).
 - **Connected structured review.** Use `/setup connected-v2` and `/run-invoice-extraction connected-v2 2026-11` with a compatible Bonsen workspace and SharePoint. Review international tax details and download accounting files from the review page. This option requires the matching platform rollout.
-- **Local review.** Supply PDFs the AI host can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into the browser, then attach the same PDFs. The review page needs no Bonsen account. Account-free plugin setup, PDF access and downloadable JSON depend on the host and workspace. [Open local invoice review](https://platform.bonsen.ai/invoice/try).
+- **Local review.** Supply PDFs the AI host can read and run `/run-invoice-extraction local 2026-11`. Open the JSON bundle or paste it into the browser, then attach the same PDFs. The review page needs no Bonsen account. Account-free plugin setup, PDF access and downloadable JSON depend on the host and workspace. The public review link opens after the matching platform release.
 
 ## Install
 
-**Claude** (Claude Code, claude.ai and the desktop app):
+### Claude Code
+
+For the public release:
 
 ```
 /plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace
 /plugin install bonsen-finance@bonsen
 ```
 
-**Codex and ChatGPT:**
+For a pre-release test, check out the exact marketplace PR commit and add that local checkout as the marketplace instead. Use the review origin supplied for the test when opening a local bundle. Use synthetic PDFs and a test workspace. Public marketplace installation follows the released version.
 
-```
-codex plugin marketplace add Bonsen-AI-Labs/bonsen-marketplace
-```
-
-Then install `bonsen-finance` from the plugin directory in Codex or the ChatGPT desktop app. In ChatGPT, skills are only available in eligible workspaces.
-
-**Devin:** an org admin adds this repository in Customize → Plugins → Add plugin → From repository. Installing the repository installs every plugin in it. From the Devin CLI:
-
-```
-devin plugins install Bonsen-AI-Labs/bonsen-marketplace#plugins/bonsen-finance
-```
+The repository includes package metadata for Codex and Devin. Hosted Claude, ChatGPT and Devin workflows still need verification of authentication, PDFs, independent readings and file delivery. Use the Claude Code instructions for this preview.
 
 After installing, choose `/setup connected`, `/setup connected-v2` or `/setup local`. Connect the `invoice` connector for either connected workflow.
 
