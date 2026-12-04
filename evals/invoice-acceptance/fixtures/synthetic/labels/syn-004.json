@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "file": "syn-004.pdf",
+  "supplier": "Synthetic Supplier Four",
+  "invoice_number": "SYN-004",
+  "date": "2026-11-03",
+  "tax_id": "SYNTH0000004",
+  "subtotal": 1000,
+  "tax_total": 180,
+  "tax_rate": 18,
+  "total": 1180,
+  "tax_components": [
+    {
+      "kind": "cgst",
+      "rate": 9,
+      "amount": 90
+    },
+    {
+      "kind": "sgst",
+      "rate": 9,
+      "amount": 90
+    }
+  ],
+  "expect_unreadable": true,
+  "manual_fallback": "worked"
+}

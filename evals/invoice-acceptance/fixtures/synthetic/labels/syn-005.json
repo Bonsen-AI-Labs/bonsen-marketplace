@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "file": "syn-005.pdf",
+  "supplier": "Synthetic Supplier Five Ltd",
+  "invoice_number": "SYN-005",
+  "date": "2026-11-05",
+  "tax_id": "SYNTH0000005",
+  "subtotal": 1000,
+  "tax_total": 180,
+  "tax_rate": 18,
+  "total": 1180,
+  "tax_components": [
+    {
+      "kind": "cgst",
+      "rate": 9,
+      "amount": 90
+    },
+    {
+      "kind": "sgst",
+      "rate": 9,
+      "amount": 90
+    }
+  ]
+}

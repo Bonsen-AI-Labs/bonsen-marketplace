@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "file": "syn-001.pdf",
+  "supplier": "Synthetic Supplier One Pvt Ltd",
+  "invoice_number": "SYN-001",
+  "date": "2026-11-03",
+  "tax_id": "SYNTH0000001",
+  "subtotal": 1000,
+  "tax_total": 180,
+  "tax_rate": 18,
+  "total": 1180,
+  "tax_components": [
+    {
+      "kind": "cgst",
+      "rate": 9,
+      "amount": 90
+    },
+    {
+      "kind": "sgst",
+      "rate": 9,
+      "amount": 90
+    }
+  ]
+}
