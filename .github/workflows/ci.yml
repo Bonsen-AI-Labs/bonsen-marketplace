@@ -38,7 +38,6 @@ jobs:
         run: |
           if npx -y @anthropic-ai/claude-code --version >/dev/null 2>&1; then
             npx -y @anthropic-ai/claude-code plugin validate --strict .
-            for dir in plugins/*/; do npx -y @anthropic-ai/claude-code plugin validate --strict "$dir"; done
           else
             echo "::warning::claude CLI unavailable from npm, skipped claude plugin validate"
           fi

@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const packaged = new URL("../plugins/bonsen-finance/skills/invoice-sop/scripts/", import.meta.url);
+const packaged = new URL("../skills/invoice-sop/scripts/", import.meta.url);
 const fixture = new URL("./fixtures/local-review.bundle.json", import.meta.url);
 
 function install(t) {
@@ -85,7 +85,8 @@ test("invalid and incompatible bundles produce no output, and retries cannot ove
 test("the Finance 2.1 command handles released bundles and historical reviewed files safely", (t) => {
   const { folder } = install(t);
   const plugin = join(folder, "plugin");
-  cpSync(new URL("../plugins/bonsen-finance/", import.meta.url), plugin, { recursive: true });
+  cpSync(new URL("../skills/", import.meta.url), join(plugin, "skills"), { recursive: true });
+  cpSync(new URL("./bonsen-export.mjs", import.meta.url), join(plugin, "scripts/bonsen-export.mjs"));
   const run = (...args) => spawnSync(process.execPath, [join(plugin, "scripts/bonsen-export.mjs"), ...args], {
     cwd: folder, encoding: "utf8",
   });
@@ -101,7 +102,8 @@ test("the Finance 2.1 command handles released bundles and historical reviewed f
   assert.match(csv, /blank\.pdf,2026-10,Failed/);
   const accounting = run("--to", "xero", released);
   assert.equal(accounting.status, 1);
-  assert.match(accounting.stderr, /confirm the provider mappings/);
+  assert.match(accounting.stderr, /local review/i);
+  assert.match(accounting.stderr, /platform\.bonsen\.ai\/invoice\/try/);
   assert.equal(existsSync(join(folder, "xero-bills-2026-10.csv")), false);
 
   const historical = join(folder, "reviewed.json");

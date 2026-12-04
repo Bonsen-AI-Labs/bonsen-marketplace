@@ -21,7 +21,7 @@ async function run(args) {
   if (!input || extra.length || (!validate && second)) throw new Error(usage);
   const { to: format, out = '.' } = values;
   if (format === 'zoho' || format === 'xero' || format === 'quickbooks' || values['tax-codes']) {
-    throw new Error('Use the Export dialog in your review workspace to confirm the provider mappings for approved bills.');
+    throw new Error('This command writes CSV and Excel results only. For Xero, QuickBooks or Zoho Books files, open the bundle in local review (https://platform.bonsen.ai/invoice/try) and use Export.');
   }
 
   const file = await stat(input);

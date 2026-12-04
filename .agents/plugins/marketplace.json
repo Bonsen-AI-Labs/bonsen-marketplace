@@ -1,14 +1,14 @@
 {
   "name": "bonsen",
   "interface": {
-    "displayName": "Bonsen AI"
+    "displayName": "Bonsen"
   },
   "plugins": [
     {
       "name": "bonsen-finance",
       "source": {
         "source": "local",
-        "path": "./plugins/bonsen-finance"
+        "path": "./"
       },
       "policy": {
         "installation": "AVAILABLE",
