@@ -1,94 +1,132 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { norm, equal, compareField, compareTaxLines, loadLabels, score, report, FIELDS } from "./score.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { norm, equal, score, run, accuracy, automated, loadLabels, FIELDS, OUTCOMES } from "./score.mjs";
 
-const F = (name) => FIELDS.find((f) => f.name === name);
-const r = (value) => ({ value, confidence: 1, evidence: null });
+const FIX = new URL("./fixtures/synthetic/", import.meta.url).pathname;
+const r = (value, confidence = 1) => ({ value, confidence, evidence: null });
+const line = (kind, rate, amount) => ({ kind, rate, amount, label: null, evidence: null });
+const ext = (o = {}) => ({ vendor_name: r("Acme"), bill_number: r("A1"), bill_date: r("2026-11-03"), vendor_tax_id: r({ kind: "other", value: "T1" }), currency_code: r("INR"), subtotal: r(100), tax_total: r(18), tax_rate: r(18), total: r(118), tax_lines: [line("igst", 18, 18)], ...o });
+const ver = (o = {}) => ({ vendor_tax_id: r({ kind: "other", value: "T1" }), bill_number: r("A1"), bill_date: r("2026-11-03"), currency_code: r("INR"), subtotal: r(100), tax_total: r(18), total: r(118), ...o });
+const exp = (o = {}) => ({ vendor_name: "Acme", bill_number: "A1", bill_date: "2026-11-03", vendor_tax_id: "T1", currency_code: "INR", subtotal: 100, tax_total: 18, tax_rate: 18, total: 118, tax_lines: [{ kind: "igst", rate: 18, amount: 18 }], ...o });
+// score one invoice and return its cells by field
+const one = (e, x, v, opts) => {
+  const s = score([{ file: "a.pdf", expected: e }], { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: x, verification: v }] }, opts);
+  return Object.fromEntries(s.results[0].cells.map((c) => [c.field, c]));
+};
 
-test("text: case, legal suffix, punctuation and ampersand are ignored; a typo is not", () => {
+test("matching: supplier ignores case, legal suffix, punctuation; invoice number keeps leading zeros; a typo is wrong", () => {
   assert.equal(norm.text("Acme & Sons Pvt. Ltd."), norm.text("ACME AND SONS PRIVATE LIMITED"));
   assert.notEqual(norm.text("Acme Sons"), norm.text("Acme Son"));
-});
-
-test("invoice number: separators and case ignored, leading zeros are not", () => {
   assert.equal(norm.id("inv-001"), norm.id("INV 001"));
   assert.notEqual(norm.id("INV-001"), norm.id("INV-0001"));
 });
 
-test("amounts: half a minor unit tolerated, a cent is not", () => {
+test("amount tolerance follows Luca: under 0.01 matches; label strings with commas parse", () => {
   assert.ok(equal("amount", 100.004, 100));
   assert.ok(!equal("amount", 100.01, 100));
-  assert.ok(equal("amount", 100.01, 100, 0.01));
-  assert.equal(norm.amount("100"), undefined); // a string is not a number
+  assert.equal(norm.amount("1,234.50"), 1234.5);
+  assert.equal(norm.amount("abc"), undefined);
 });
 
-test("dates: ISO, ISO datetime and '3 Nov 2026' agree; ambiguous or impossible dates are refused; no day tolerance", () => {
+test("dates: ISO, datetime and '3 Nov 2026' agree; ambiguous numeric and impossible dates are refused; no day tolerance", () => {
   assert.equal(norm.date("2026-11-03T00:00:00Z"), "2026-11-03");
   assert.equal(norm.date("3 Nov 2026"), "2026-11-03");
   assert.equal(norm.date("03/11/2026"), undefined);
   assert.equal(norm.date("2026-02-30"), undefined);
-  assert.notEqual(norm.date("2026-11-04"), norm.date("2026-11-03"));
+  assert.equal(one(exp(), ext({ bill_date: r("2026-11-04") }), null).date.outcome, "flagged");
 });
 
-test("missing fields: null extraction is MISSING and flagged; null label with a value is EXTRA; both null is fine; unlabelled is skipped", () => {
-  const e = { bill_number: r(null) };
-  assert.equal(compareField(F("invoice number"), { invoice_number: "A1" }, e, null).issue, "MISSING");
-  assert.equal(compareField(F("invoice number"), { invoice_number: "A1" }, e, null).flagged, true);
-  assert.equal(compareField(F("invoice number"), { invoice_number: null }, { bill_number: r("A1") }, null).issue, "EXTRA");
-  assert.equal(compareField(F("invoice number"), { invoice_number: null }, e, null), null);
-  assert.equal(compareField(F("invoice number"), {}, e, null), null);
+test("outcomes: tp, tn, fn, fp for every critical field present", () => {
+  const c = one(exp({ vendor_tax_id: null, tax_lines: [] }), ext({ vendor_tax_id: r(null), bill_number: r(null), vendor_name: r("Other"), tax_lines: [] }), ver());
+  assert.equal(c["tax ID"].outcome, "tn");
+  assert.equal(c["invoice number"].outcome, "fn");
+  assert.equal(c.supplier.outcome, "fp");
+  assert.equal(c.total.outcome, "tp");
+  assert.equal(c["tax component"].outcome, "tn");
+  assert.equal(Object.keys(c).length, FIELDS.length + 1);
 });
 
-test("flagging: wrong value is flagged only when the verifier is absent or disagrees", () => {
-  const e = { total: r(99) };
-  const row = (v) => compareField(F("total"), { total: 100 }, e, v);
-  assert.equal(row(null).flagged, true);
-  assert.equal(row({ total: r(100) }).flagged, true);
-  assert.equal(row({ total: r(null) }).flagged, true);
-  assert.equal(row({ total: r(99) }).flagged, false); // verifier repeats the wrong value
-  // supplier and tax % are never read by the verifier
-  assert.equal(compareField(F("supplier"), { supplier: "A" }, { vendor_name: r("B") }, {}).flagged, false);
-  assert.equal(compareField(F("tax %"), { tax_rate: 18 }, { tax_rate: r(12) }, {}).flagged, false);
+test("an unlabelled key is not counted; an unusable label throws", () => {
+  assert.equal(one({ total: 118 }, ext(), null).supplier, undefined);
+  assert.throws(() => one({ bill_date: "03/11/2026" }, ext(), null), /not a usable date/);
 });
 
-test("tax ID is read from the typed object", () => {
-  const e = { vendor_tax_id: r({ kind: "in_gstin", value: "27 AAAA-0000A1Z5" }) };
-  assert.equal(compareField(F("tax ID"), { tax_id: "27AAAA0000A1Z5" }, e, null), null);
+test("flagging: only verifier absence or disagreement, or low confidence when asked, catches a wrong value", () => {
+  const wrong = ext({ total: r(99) });
+  assert.equal(one(exp(), wrong, null).total.outcome, "flagged");
+  assert.equal(one(exp(), wrong, ver({ total: r(100) })).total.outcome, "flagged");
+  assert.equal(one(exp(), wrong, ver({ total: r(99) })).total.outcome, "fp"); // verifier repeats it
+  assert.equal(one(exp(), ext({ vendor_name: r("B") }), ver()).supplier.outcome, "fp"); // never verified
+  const low = ext({ vendor_name: r("B", 0.5) });
+  assert.equal(one(exp(), low, ver()).supplier.outcome, "fp"); // confidence is ignored by default
+  assert.equal(one(exp(), low, ver(), { minConfidence: 0.9 }).supplier.outcome, "flagged");
 });
 
-test("tax components: order-free match; wrong rate, missing and extra components are reported", () => {
-  const line = (kind, rate, amount) => ({ kind, rate, amount });
-  const label = { tax_components: [line("cgst", 9, 90), line("sgst", 9, 90)] };
-  assert.deepEqual(compareTaxLines(label, { tax_lines: [line("sgst", 9, 90), line("cgst", 9, 90)] }), []);
-  assert.equal(compareTaxLines(label, { tax_lines: [line("sgst", 9, 90), line("cgst", 6, 90)] })[0].issue, "WRONG");
-  assert.equal(compareTaxLines(label, { tax_lines: [line("sgst", 9, 90)] })[0].issue, "MISSING");
-  assert.equal(compareTaxLines(label, { tax_lines: [line("sgst", 9, 90), line("cgst", 9, 90), line("cess", 1, 1)] })[0].issue, "EXTRA");
-  assert.deepEqual(compareTaxLines({}, { tax_lines: [line("igst", 18, 5)] }), []); // not labelled
+test("tax ID is read from the typed object, ignoring spaces and dashes", () => {
+  const e = ext({ vendor_tax_id: r({ kind: "in_gstin", value: "27 AAAA-0000A1Z5" }) });
+  assert.equal(one(exp({ vendor_tax_id: "27AAAA0000A1Z5" }), e, null)["tax ID"].outcome, "tp");
 });
 
-test("synthetic fixture: exact expected findings", () => {
-  const dir = new URL("./fixtures/synthetic/", import.meta.url);
-  const labels = loadLabels(new URL("labels", dir).pathname);
-  const bundle = JSON.parse(readFileSync(new URL("bundle.json", dir), "utf8"));
-  const s = score(labels, bundle);
-  const got = s.results.flatMap((x) => x.rows.map((m) => `${x.file}|${m.field}|${m.issue}|${m.flagged}`)).sort();
+test("tax components: order-free; wrong rate is fp; missing is fn; extra is fp; never flagged", () => {
+  const e2 = exp({ tax_lines: [{ kind: "cgst", rate: 9, amount: 9 }, { kind: "sgst", rate: 9, amount: 9 }] });
+  const cells = (lines, label = e2) => score([{ file: "a.pdf", expected: label }], { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: ext({ tax_lines: lines }), verification: ver() }] }).results[0].cells.filter((c) => c.field === "tax component").map((c) => c.outcome).sort();
+  assert.deepEqual(cells([line("sgst", 9, 9), line("cgst", 9, 9)]), ["tp", "tp"]);
+  assert.deepEqual(cells([line("sgst", 9, 9), line("cgst", 6, 9)]), ["fp", "tp"]);
+  assert.deepEqual(cells([line("sgst", 9, 9)]), ["fn", "tp"]);
+  assert.deepEqual(cells([line("sgst", 9, 9), line("cgst", 9, 9), line("cess", 1, 1)]), ["fp", "tp", "tp"]);
+});
+
+test("classification: right value under the wrong kind is reported; identical CGST/SGST values can swap", () => {
+  const cls = (lines, tax_lines) => score([{ file: "a.pdf", expected: exp({ tax_lines }) }], { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: ext({ tax_lines: lines }), verification: null }] }).classification;
+  assert.deepEqual(cls([line("cgst", 18, 18)], [{ kind: "igst", rate: 18, amount: 18 }]).wrong.map((w) => w.got), ["cgst"]);
+  assert.equal(cls([line("sgst", 9, 9), line("cgst", 9, 9)], [{ kind: "cgst", rate: 9, amount: 9 }, { kind: "sgst", rate: 9, amount: 9 }]).wrong.length, 0);
+});
+
+test("accuracy and automated follow Luca: flagged counts as correct only for accuracy", () => {
+  const c = { tp: 6, fp: 1, fn: 1, tn: 1, flagged: 1 };
+  assert.equal(accuracy(c), 0.8);
+  assert.equal(automated(c), 0.7);
+  assert.equal(accuracy({ tp: 0, fp: 0, fn: 0, tn: 0, flagged: 0 }), 1);
+});
+
+test("failed and unreadable: not in bundle, no extraction, missing PDF are listed with the fallback result", () => {
+  const s = score([{ file: "a.pdf", expected: {}, manual_fallback: "worked" }, { file: "b.pdf", expected: {} }], { invoices: [{ id: "b", file: { name: "b.pdf" }, extraction: null, verification: null }] });
+  assert.deepEqual(s.failed.map((x) => [x.file, x.status, x.fallback]), [["a.pdf", "NOT IN BUNDLE", "worked"], ["b.pdf", "FAILED", "not tested"]]);
+});
+
+test("synthetic fixture: exact findings, labelled synthetic, 4 wrong values nothing catches", () => {
+  const { summary, markdown } = run({ bundle: FIX + "bundle.json", labels: FIX + "labels.jsonl" });
+  const got = summary.all.filter((c) => c.outcome !== "tp" && c.outcome !== "tn").map((c) => `${c.file}|${c.field}|${c.outcome}`).sort();
   assert.deepEqual(got, [
-    "syn-002.pdf|supplier|WRONG|false",
-    "syn-002.pdf|tax component|WRONG|false",
-    "syn-002.pdf|total|WRONG|true",
-    "syn-003.pdf|invoice number|WRONG|false",
-    "syn-005.pdf|date|WRONG|true",
-    "syn-005.pdf|tax ID|MISSING|true",
+    "syn-002.pdf|supplier|fp", "syn-002.pdf|tax component|fp", "syn-002.pdf|total|flagged",
+    "syn-003.pdf|invoice number|fp", "syn-005.pdf|date|flagged", "syn-005.pdf|tax ID|fn",
+    "syn-007.pdf|tax component|fn", "syn-007.pdf|tax component|fp",
   ]);
-  assert.equal(s.results.find((x) => x.file === "syn-004.pdf").status, "NOT IN BUNDLE");
-  assert.deepEqual(s.unlabelled, ["syn-006.pdf"]);
-  const out = report(s, { synthetic: true });
-  assert.equal(out.unflagged, 3);
-  assert.match(out.markdown, /SYNTHETIC SAMPLE/);
+  assert.equal(summary.unflagged, 4);
+  assert.deepEqual(summary.unlabelled, ["syn-006.pdf"]);
+  assert.match(markdown, /SYNTHETIC SAMPLE/);
+  assert.deepEqual(loadLabels(FIX + "labels.jsonl").every((l) => l.synthetic), true);
 });
 
-test("a bundle invoice with no extraction is FAILED, not silently scored", () => {
-  const s = score([{ file: "a.pdf", total: 1 }], { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: null, verification: null }] });
-  assert.equal(s.results[0].status, "FAILED");
+test("CLI: writes markdown, xlsx and json; --strict and --fail-under exit 1; bad input exits 2", () => {
+  const d = mkdtempSync(join(tmpdir(), "acc-"));
+  const base = ["score.mjs", "--bundle", FIX + "bundle.json", "--labels", FIX + "labels.jsonl"];
+  const cwd = new URL(".", import.meta.url).pathname;
+  execFileSync("node", [...base, "--out", d + "/r.md", "--xlsx", d + "/r.xlsx", "--json", d + "/r.json"], { cwd });
+  assert.match(readFileSync(d + "/r.md", "utf8"), /Accuracy per field/);
+  assert.equal(readFileSync(d + "/r.xlsx").subarray(0, 2).toString(), "PK");
+  const j = JSON.parse(readFileSync(d + "/r.json", "utf8"));
+  assert.equal(j.unflagged, 4);
+  assert.deepEqual(OUTCOMES.map((o) => typeof j.total[o]), OUTCOMES.map(() => "number"));
+  const code = (extra) => spawnSync("node", [...base, ...extra], { cwd }).status;
+  assert.equal(code([]), 0);
+  assert.equal(code(["--strict"]), 1);
+  assert.equal(code(["--fail-under", "99"]), 1);
+  assert.equal(code(["--fail-under", "50"]), 0);
+  writeFileSync(d + "/bad.jsonl", "{nope\n");
+  assert.equal(spawnSync("node", ["score.mjs", "--bundle", FIX + "bundle.json", "--labels", d + "/bad.jsonl"], { cwd }).status, 2);
 });

@@ -611,6 +611,301 @@
       "verification": null
     },
     {
+      "id": "syn-007",
+      "file": {
+        "name": "syn-007.pdf",
+        "size": 1007
+      },
+      "page_count": 1,
+      "extraction": {
+        "vendor_name": {
+          "value": "Synthetic Supplier Seven",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_number": {
+          "value": "SYN-007",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_date": {
+          "value": "2026-11-03",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "vendor_tax_id": {
+          "value": {
+            "kind": "other",
+            "value": "SYNTH0000007"
+          },
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "subtotal": {
+          "value": 1000,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_total": {
+          "value": 180,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_rate": {
+          "value": 18,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "total": {
+          "value": 1180,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "currency_code": {
+          "value": "INR",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_lines": [
+          {
+            "kind": "cgst",
+            "rate": 18,
+            "amount": 180,
+            "label": null,
+            "evidence": {
+              "page": 1,
+              "text": "synthetic"
+            }
+          }
+        ]
+      },
+      "verification": {
+        "vendor_tax_id": {
+          "value": {
+            "kind": "other",
+            "value": "SYNTH0000007"
+          },
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_number": {
+          "value": "SYN-007",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_date": {
+          "value": "2026-11-03",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "currency_code": {
+          "value": "INR",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "subtotal": {
+          "value": 1000,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_total": {
+          "value": 180,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "total": {
+          "value": 1180,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        }
+      }
+    },
+    {
+      "id": "syn-008",
+      "file": {
+        "name": "syn-008.pdf",
+        "size": 1008
+      },
+      "page_count": 1,
+      "extraction": {
+        "vendor_name": {
+          "value": "Synthetic Supplier Eight",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_number": {
+          "value": "SYN-008",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_date": {
+          "value": "2026-11-03",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "vendor_tax_id": {
+          "value": null,
+          "confidence": 0.95,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "subtotal": {
+          "value": 500,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_total": {
+          "value": 0,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_rate": {
+          "value": 0,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "total": {
+          "value": 500,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "currency_code": {
+          "value": "INR",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_lines": []
+      },
+      "verification": {
+        "vendor_tax_id": {
+          "value": null,
+          "confidence": 0.95,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "bill_number": {
+          "value": "SYN-008",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "bill_date": {
+          "value": "2026-11-03",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "currency_code": {
+          "value": "INR",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "subtotal": {
+          "value": 500,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "tax_total": {
+          "value": 0,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        },
+        "total": {
+          "value": 500,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "synthetic"
+          }
+        }
+      }
+    },
+    {
       "id": "syn-006",
       "file": {
         "name": "syn-006.pdf",

@@ -1,61 +1,70 @@
 # Invoice extraction acceptance sample
 
-A small repeatable check of the extraction flow on a bounded set of invoices. It lists critical-field mismatches, failed or unreadable invoices and whether the manual fallback worked. **It is not an accuracy percentage and gates nothing.** The result goes to the go/no-go call as a table.
+A Node port of the Luca invoice evals (`Luca/apps/invoice_extraction/tests/evals`: accuracy, classification, markdown and excel reports), rewritten to score the review bundle (`bonsen.invoice.bundle/v2`) that the plugin's local flow produces. It adds a mismatch table and a manual-fallback column.
 
-Extraction is done by the AI host following the plugin skill (`/run-invoice-extraction local`), not by code in this repo. So the harness does not call a model. It scores the review bundle the flow produces. Node 22, no dependencies.
+Extraction is done by the AI host following the plugin skill, not by code here, so the scorer does not call a model. It takes a bundle and labels and writes a report. A CI runner (headless `claude -p` or the Agent SDK) can produce the bundle and call it.
+
+**Why Node:** the repo, its CI and the bundle validator and exporter are all Node. Luca's code is Python on a private framework (`core.*`, `src.*`), so it cannot run here, and Python would add a second toolchain to CI. Stdlib only, Node 22.
+
+For the real acceptance sample the numbers are counts over a bounded sample, **not a general accuracy percentage**, and nothing gates. Write the table down for the go/no-go call.
 
 ## Run it
 
-1. Put 10-20 **authorised** invoice PDFs in a folder outside the repo, for example `~/invoice-sample/pdfs`. Never commit PDFs or labels made from real invoices. `.gitignore` here blocks `real/` and `*.pdf`; keep the sample under `evals/invoice-acceptance/real/` or elsewhere.
-2. Hand-label each one, one JSON file per invoice in `~/invoice-sample/labels/` (format below). Label from the printed PDF, not from the extraction.
-3. Run the candidate flow on the folder in the AI host: `/run-invoice-extraction local`. Ask for the `bonsen-review-<month>.json` bundle and save it, for example as `~/invoice-sample/bundle.json`. Validate it with the plugin's `scripts/local-bundle.mjs validate` where the candidate has it.
-4. Score it:
-
 ```sh
-node evals/invoice-acceptance/score.mjs \
-  --labels ~/invoice-sample/labels --bundle ~/invoice-sample/bundle.json \
-  --pdfs ~/invoice-sample/pdfs --out ~/invoice-sample/report.md
+node evals/invoice-acceptance/score.mjs --bundle <bundle.json> --labels <labels.jsonl> \
+  [--out report.md] [--xlsx report.xlsx] [--json report.json] [--pdfs <dir>] \
+  [--min-confidence 0.9] [--strict] [--fail-under <pct>]
 ```
 
-`--strict` exits 1 when any wrong value is not flagged. `--pdfs` also reports a missing or non-PDF file. Attach `report.md` to the story.
+- Prints the markdown report to stdout unless `--out` is given. `--xlsx` writes four sheets (accuracy per field, mismatches, failed and fallback, classification). `--json` writes counts, per-field rows and mismatches for a program to read.
+- Exit code 0 normally. `--strict` exits 1 if any FP (a wrong value nothing flags). `--fail-under N` exits 1 if overall accuracy is below N percent. Both are opt-in. Bad input exits 2.
+- From code: `import { run } from "./score.mjs"; run({ bundle, labels })` returns `{ summary, markdown }`.
+- `--pdfs` also reports a label whose PDF is missing or not a PDF. `--min-confidence` is explained under Flagged.
 
-5. For each invoice listed under failed or unreadable, try the manual fallback in the browser review page (platform.bonsen.ai/invoice/try, attach the PDF, type the values), then set `"manual_fallback": "worked"` or `"failed"` in its label and rerun. Until then it shows "not tested".
+**Real sample:** put 10-20 authorised PDFs and the labels outside the repo (or under `real/`, which is gitignored along with `*.pdf`). Never commit real invoice data. Run `/run-invoice-extraction local`, save the `bonsen-review-<month>.json` bundle, score it, and attach the report to the story. For each invoice listed under failed or unreadable, try the manual fallback in the browser review page (platform.bonsen.ai/invoice/try), then set `manual_fallback` in its label to `"worked"` or `"failed"` and rerun. Until then it shows "not tested".
 
-Try it now on the synthetic sample: `node evals/invoice-acceptance/score.mjs --labels evals/invoice-acceptance/fixtures/synthetic/labels --bundle evals/invoice-acceptance/fixtures/synthetic/bundle.json`. Tests: `node --test evals/invoice-acceptance/score.test.mjs`.
+Try it on the synthetic sample: `node evals/invoice-acceptance/score.mjs --bundle evals/invoice-acceptance/fixtures/synthetic/bundle.json --labels evals/invoice-acceptance/fixtures/synthetic/labels.jsonl`. Tests: `node --test evals/invoice-acceptance/score.test.mjs`.
 
-## Label format
+## Labels
+
+One JSON object per line, one line per invoice, like Luca's `extraction_dataset.jsonl` (`id`, file, `expected`). Keys inside `expected` are the bundle's extraction keys, so scoring is a direct comparison.
 
 ```json
-{
-  "file": "supplier-2026-11-03.pdf",
-  "supplier": "Name as printed",
-  "invoice_number": "INV-001",
-  "date": "2026-11-03",
-  "tax_id": "27AAAAA0000A1Z5",
-  "subtotal": 1000,
-  "tax_total": 180,
-  "tax_rate": 18,
-  "tax_components": [{ "kind": "cgst", "rate": 9, "amount": 90 }, { "kind": "sgst", "rate": 9, "amount": 90 }],
-  "total": 1180,
-  "expect_unreadable": false,
-  "manual_fallback": null
-}
+{"id": "inv-01", "file": "inv-01.pdf", "expected": {
+  "vendor_name": "Name as printed", "bill_number": "INV-001", "bill_date": "2026-11-03",
+  "vendor_tax_id": "27AAAAA0000A1Z5", "vendor_tax_id_kind": "in_gstin", "currency_code": "INR",
+  "subtotal": 1000, "tax_total": 180, "tax_rate": 18, "total": 1180,
+  "tax_lines": [{"kind": "cgst", "rate": 9, "amount": 90}, {"kind": "sgst", "rate": 9, "amount": 90}]},
+ "manual_fallback": null}
 ```
 
-- `null` means the invoice does not print it, and the flow must also return null. A key left out is not checked.
-- `kind` is the bundle schema's tax kind (`cgst`, `sgst`, `igst`, `vat`, `gst`, `withholding`, ...).
-- `date` as `YYYY-MM-DD` or `3 Nov 2026`. Numeric `03/11/2026` is refused as ambiguous.
+- `null` means nothing is printed. Extracting nothing is then a TN, and extracting a value is an FP. A key left out is not scored. `tax_lines: []` means no tax is printed.
+- Amounts may be numbers or strings (`"1,234.50"`). Dates are `YYYY-MM-DD` or `3 Nov 2026`. Numeric `03/11/2026` is refused as ambiguous.
+- `tax_lines` kinds are the schema's (`cgst`, `sgst`, `igst`, `vat`, `gst`, `cess`, `withholding`...).
+- Optional: `synthetic: true` (every label synthetic puts a banner on the report), `expect_unreadable`, `manual_fallback`.
 
-## Matching rules
+## What is scored
 
-| Field | Rule |
+Per critical field: supplier, invoice number, date, tax ID, currency, subtotal, tax value, tax %, total, and each tax component (kind, rate and amount).
+
+| Outcome | Meaning (Luca's outcome rule) |
 |---|---|
-| supplier | case, punctuation, `&`/`and` and legal suffixes (Pvt, Ltd, LLP, Inc...) ignored. A typo is a mismatch |
-| invoice number, tax ID | case, spaces and separators ignored. Leading zeros are kept |
-| date | exact day. No day tolerance |
-| amounts and rates | within 0.005 |
-| tax components | matched by kind with rate and amount. Order is free. Missing, wrong and extra components are each reported |
+| TP | matches the label |
+| TN | nothing printed, nothing extracted |
+| FN | printed, nothing extracted (a visible gap, not an unsafe value) |
+| FP | a wrong value that nothing flags |
+| FLAGGED | a wrong value that is flagged (below) |
 
-## Flagged or not
+Accuracy % = (TP + TN + FLAGGED) / total, since a human reviews flagged values. Automated % = (TP + TN) / total. Totals are micro-averaged over every field, as in Luca's suite.
 
-A wrong value is **flagged** only when something besides the person reviewing it can catch it: the independent reading is absent or disagrees, or the value is empty. The verifier reads only tax ID, invoice number, date, subtotal, tax value and total. **Supplier, tax % and tax components are never cross-checked**, and a wrong value the verifier repeats is not flagged either. Those rows show **NO** in the report. In local mode every bundle exports as "Needs review" until a person approves it in the browser, so a NO row is a wrong value only the approver can stop. The review page itself is in bonsen-platform and is not exercised here.
+**Matching.** Supplier ignores case, punctuation, `&`/`and` and legal suffixes. Invoice number and tax ID ignore case and separators and keep leading zeros. Dates match to the day, with no tolerance. Amounts and rates match within 0.01 (Luca's `values_match`). Tax components match by kind with rate and amount, in any order.
+
+**Classification** (Luca's classification eval): each labelled tax component's value must be filed under the right kind, and the tax ID kind if `vendor_tax_id_kind` is labelled. Two components with the same rate and amount (CGST and SGST) can swap.
+
+**Not ported:** Luca's extraction recall (looks for the value in the raw strings the vision model reported; a bundle has none), its `accuracy_without_validation` variant (the bundle has no pre-validation values) and its city-alias list (Indian addresses are not scored here).
+
+## Flagged
+
+A wrong value is flagged when the independent reading is absent or disagrees. The verifier reads only tax ID, invoice number, date, subtotal, tax value, total and currency. **Supplier, tax % and tax components are never cross-checked**, and a wrong value the verifier repeats is not flagged. All of those are FP, and **FP is the number that has to be zero before anyone approves an export**. In local mode every bundle exports as "Needs review" until a person approves it in the browser, so an FP is a wrong value only the approver can stop. The review page is in bonsen-platform and is not exercised here.
+
+Luca also flags below a confidence threshold of 0.90. The plugin's exporter does not flag on confidence, so by default confidence is ignored. `--min-confidence 0.9` turns Luca's rule on, which counts low-confidence wrong values as FLAGGED. Use it only if the platform really routes them to a person.
