@@ -13,7 +13,7 @@ on:
         description: "Keep the full report (real supplier names and amounts) as a 1-day artifact. Refused on a public repo."
         type: boolean
         default: false
-  # schedule:             # optional: enable once the runner step below exists
+  # schedule:
   #   - cron: "0 5 * * 1"
 
 permissions:
@@ -87,20 +87,17 @@ jobs:
           az logout >/dev/null 2>&1 || true
           rm -rf "$HOME/.azure"
 
-      # ---- HOOK: headless plugin run (owned by the runner PR, not built here) ----
-      # Contract: evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>
-      #   - installs the candidate plugin (PR #7 head or the release candidate) and runs the local extraction
-      #     flow headless over every PDF in <pdf-dir>
-      #   - writes ONE bonsen.invoice.bundle/v2 JSON (<= 50 invoices, matching local-bundle.schema.json) to
-      #     <bundle-out.json>. Each invoice's file.name must equal the PDF name used in labels.jsonl
-      #   - prints nothing derived from the invoices (stdout and stderr land in a public log)
-      #   - any model credential it needs (for example ANTHROPIC_API_KEY) belongs in this environment's
-      #     secrets and is passed to this step only
+      - name: Install the pinned Claude Code CLI
+        run: npm install --global @anthropic-ai/claude-code@2.1.335
+
       - name: Produce the bundle (headless plugin run)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set -euo pipefail
-          HOOK=evals/invoice-acceptance/produce-bundle.sh
-          [ -x "$HOOK" ] || { echo "::error::$HOOK is missing. The headless plugin runner has not been added yet."; exit 1; }
+          HOOK=scripts/ci/produce-bundle.sh
+          [ -x "$HOOK" ] || { echo "::error::$HOOK is missing or not executable"; exit 1; }
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "::error::ANTHROPIC_API_KEY is not set in the eval-real-invoices environment"; exit 1; }
           # No Azure login, and the OIDC request variables are removed, so this step cannot mint a token.
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "$HOOK" "$SAMPLE/pdfs" "$WORK/bundle.json" >/dev/null 2>&1 || { echo "::error::produce-bundle.sh failed (its output is hidden)"; exit 1; }
 

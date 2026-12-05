@@ -61,6 +61,7 @@ async function main() {
     labels: string(join(root, "scripts/ci/fixtures/synthetic-labels.jsonl")),
     pdfs: { type: "string" },
     out: { type: "string" },
+    "bundle-out": { type: "string" },
     model: string("claude-sonnet-5-5"),
     "max-budget-usd": string("3"),
     "max-turns": string("60"),
@@ -78,19 +79,38 @@ async function main() {
   const budget = number(values["max-budget-usd"], 0.01, 30, "max-budget-usd");
   const hostAuth = values["host-auth"];
   const dryRun = values["dry-run"];
-  const { loadLabels, score, markdown, FIELDS } = await import(pathToFileURL(resolve(values.scorer)));
-  const labels = loadLabels(resolve(values.labels));
-  const files = labels.map(({ file }) => file);
-  const months = new Set(labels.map(({ expected }) => expected.bill_date?.slice(0, 7)));
-  const [month] = months;
-  if (!labels.length || labels.length > 50 || months.size !== 1 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
-      new Set(files).size !== files.length ||
-      labels.some(({ synthetic, file, expect_unreadable }) =>
-        synthetic !== true || expect_unreadable || !/^[\w.-]+\.pdf$/i.test(file) || basename(file) !== file)) {
-    throw new Error("Use 1–50 readable synthetic invoices with unique PDF basenames and ISO dates in one month");
+  const bundleOut = values["bundle-out"];
+  const bundleOnly = bundleOut !== undefined;
+  if (bundleOnly && (!bundleOut || !values.pdfs || repeat !== 1 || hostAuth)) {
+    throw new Error("--bundle-out requires an output file, --pdfs, a single run and isolated authentication");
   }
-  for (const { file, expected } of labels) {
-    if (!FIELDS.some((field) => Object.hasOwn(expected, field.key))) throw new Error(`Missing expected fields for ${file}`);
+  const provided = values.pdfs
+    ? readdirSync(resolve(values.pdfs), { withFileTypes: true }).filter((entry) => /\.pdf$/i.test(entry.name))
+    : [];
+  const scorer = bundleOnly ? null : await import(pathToFileURL(resolve(values.scorer)));
+  const labels = scorer?.loadLabels(resolve(values.labels)) ?? [];
+  const files = bundleOnly ? provided.map(({ name }) => name) : labels.map(({ file }) => file);
+  const months = new Set(labels.map(({ expected }) => expected.bill_date?.slice(0, 7)));
+  const [labelMonth] = months;
+  const month = bundleOnly
+    ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date())
+    : labelMonth;
+  if (!bundleOnly) {
+    if (!labels.length || labels.length > 50 || months.size !== 1 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+        new Set(files).size !== files.length ||
+        labels.some(({ synthetic, file, expect_unreadable }) =>
+          synthetic !== true || expect_unreadable || !/^[\w.-]+\.pdf$/i.test(file) || basename(file) !== file)) {
+      throw new Error("Use 1–50 readable synthetic invoices with unique PDF basenames and ISO dates in one month");
+    }
+    for (const { file, expected } of labels) {
+      if (!scorer.FIELDS.some((field) => Object.hasOwn(expected, field.key))) {
+        throw new Error(`Missing expected fields for ${file}`);
+      }
+    }
+  }
+  if (values.pdfs && (!provided.length || provided.length > 50 || provided.length !== files.length ||
+      provided.some((entry) => !entry.isFile() || !files.includes(entry.name)))) {
+    throw new Error("Provide 1–50 regular PDFs, one per label when scoring");
   }
   if (!dryRun && !hostAuth && !process.env.ANTHROPIC_API_KEY && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
     throw new Error("Set ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN), or use --host-auth for a signed-in local session");
@@ -100,22 +120,20 @@ async function main() {
   try {
     const project = join(work, "project");
     const pdfs = join(project, "pdfs");
-    const out = values.out ? resolve(values.out) : mkdtempSync(join(tmpdir(), "bonsen-e2e-results-"));
+    const out = bundleOnly ? join(work, "evidence")
+      : values.out ? resolve(values.out) : mkdtempSync(join(tmpdir(), "bonsen-e2e-results-"));
     mkdirSync(out, { recursive: true });
     console.log(`Evidence directory: ${out}`);
     mkdirSync(join(project, ".bonsen"), { recursive: true });
     if (values.pdfs) {
       mkdirSync(pdfs);
-      const provided = readdirSync(resolve(values.pdfs), { withFileTypes: true }).filter((entry) => /\.pdf$/i.test(entry.name));
-      if (provided.length !== files.length || provided.some((entry) => !entry.isFile() || !files.includes(entry.name))) {
-        throw new Error("The PDF folder must contain one regular PDF per label");
-      }
       for (const file of files) copyFileSync(resolve(values.pdfs, file), join(pdfs, file));
     } else {
       makePdfs(labels, pdfs);
     }
 
     const metadata = JSON.parse(checked(run(process.execPath, [bundleCli, "pdf-metadata", ...files.map((file) => join(pdfs, file))])));
+    const originals = new Map(metadata.map((file) => [file.name, file]));
     const env = { ...process.env, DISABLE_AUTOUPDATER: "1" };
     if (!hostAuth || dryRun) env.CLAUDE_CONFIG_DIR = join(work, "claude-config");
     const claude = (args, options = {}) => run("claude", args, { cwd: project, env, ...options });
@@ -206,21 +224,29 @@ The runner validates the saved profile with Node outside this session.`, 15, Mat
 The runner measured the originals with the plugin's pdf-metadata command: ${JSON.stringify(metadata)}.
 Use the plugin's local invoice SOP. Read all pages of each original PDF with Read. Give the verifier the original in a separate context.
 Save the plain v2 JSON review bundle to ${bundlePath}. The runner validates it outside this session. Stop after writing the file.`, turns, budget);
-      copyFileSync(bundlePath, join(out, `bundle-${i}.json`));
+      if (!bundleOnly) copyFileSync(bundlePath, join(out, `bundle-${i}.json`));
       checked(run(process.execPath, [bundleCli, "validate", bundlePath]));
       const bundle = JSON.parse(readFileSync(bundlePath));
       if (bundle.month !== month) throw new Error("Bundle month differs from the requested month");
       for (const { file } of bundle.invoices) {
-        const original = metadata.find(({ name }) => name === file.name);
+        const original = originals.get(file.name);
         if (original && (file.size !== original.size || file.sha256 !== original.sha256)) {
           throw new Error(`Bundle fingerprint differs from the original PDF: ${file.name}`);
         }
       }
-      const summary = score(labels, bundle, { pdfs });
-      writeFileSync(join(out, `report-${i}.md`), markdown(summary, { synthetic: true }));
       const bundled = new Set(bundle.invoices.map(({ file }) => file.name));
+      if (bundleOnly) {
+        if (bundle.invoices.length !== files.length || bundled.size !== files.length ||
+            files.some((name) => !bundled.has(name))) {
+          throw new Error("Bundle must contain each input PDF exactly once");
+        }
+        copyFileSync(bundlePath, resolve(bundleOut));
+        return 0;
+      }
+      const summary = scorer.score(labels, bundle, { pdfs });
+      writeFileSync(join(out, `report-${i}.md`), scorer.markdown(summary, { synthetic: true }));
       incomplete ||= bundle.invoices.length !== files.length || bundled.size !== files.length || summary.unlabelled.length > 0;
-      countAccuracy(labels, summary, FIELDS, counts);
+      countAccuracy(labels, summary, scorer.FIELDS, counts);
     }
     const fields = [...counts];
     const totals = fields.reduce((total, [, row]) => ({ correct: total.correct + row.correct, total: total.total + row.total }), { correct: 0, total: 0 });

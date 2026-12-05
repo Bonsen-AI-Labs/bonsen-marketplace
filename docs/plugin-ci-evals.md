@@ -24,7 +24,7 @@ Anthropic also documents a built-in `claude plugin eval` command, and it is pres
 
 ## What counts as a pass
 
-Emma's [A4 scorer in PR #8](https://github.com/Bonsen-AI-Labs/bonsen-marketplace/pull/8) accepts the finished v2 bundle and JSONL labels with `file` and `expected`. Luca's source dataset has 134 rows with `id`, `pdf_path` and `expected`. A4 ports the amount, date and text matching, tax classification, and reporting to the bundle vocabulary. Luca's raw string recall and before-validation scores require pipeline outputs the bundle does not carry. The runner needs only `loadLabels`, `score`, `markdown` and `FIELDS`, and the workflow pins Emma's commit until the scorer is available on the candidate branch. A4 can also score a manually generated bundle without calling a model.
+The scorer in `evals/invoice-acceptance/score.mjs` accepts the finished v2 bundle and JSONL labels with `file` and `expected`. Luca's source dataset has 134 rows with `id`, `pdf_path` and `expected`. The scorer ports the amount, date and text matching, tax classification, and reporting to the bundle vocabulary. Luca's raw string recall and before-validation scores require pipeline outputs the bundle does not carry. The synthetic workflow uses the scorer from the candidate checkout. The scorer can also grade a manually generated bundle without calling a model.
 
 The prototype gates on values correctly extracted or correctly left blank. Wrong, flagged, missing and extra tax-component results count as misses. The denominator includes labelled values from invoices that fail to produce an extraction. The fields are supplier, invoice number, date, tax ID, currency, subtotal, tax value, tax percentage, tax components and total. Defaults are 90% overall and 80% per field, with complete PDF coverage. These thresholds are provisional. On three invoices, an error in a field with three labels already drops that field below 80%.
 
@@ -34,7 +34,7 @@ Keep exact CLI and model versions fixed for comparisons. Repeat across clean mod
 
 A planning estimate for 10–20 one-page invoices is **US$0.20–1.50 and 3–12 minutes per run**, including setup and an independent verification reading. The estimate assumes approximately 60k–400k billable input-equivalent tokens and 8k–60k output tokens at Sonnet 5.5 list rates of US$2 and US$10 per million, respectively. PDF text alone typically uses 1,500–3,000 input tokens per page, plus images. Layout, longer PDFs, context replay, verifier calls and rate limits change both figures. Claude reports a list-price estimate, with a client-side stopping budget of US$0.50 for setup and US$3 per extraction by default. An in-flight response can overshoot a budget. The job also has a 30-minute deadline. [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) · [PDF token costs](https://platform.claude.com/docs/en/build-with-claude/pdf-support) · [Budget semantics](https://code.claude.com/docs/en/agent-sdk/typescript)
 
-Create the `run-plugin-evals` label and apply it to a reviewed same-repository PR, or run the workflow manually once it is on the default branch. Remove and reapply the label to test a new commit. This workflow triggers only on demand. Once the gate is calibrated, a nightly run can give a broader signal without spending on every push. Keep real invoices and their labels outside GitHub CI. An authorised person can run A4 on a private sample and check the actual browser review and connector flows separately. [GitHub workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
+Create the `run-plugin-evals` label and apply it to a reviewed same-repository PR, or run the workflow manually once it is on the default branch. Remove and reapply the label to test a new commit. This workflow triggers only on demand and uses synthetic data. The protected main-branch workflow fetches its real-invoice sample from Azure. [Real-invoice eval setup](../evals/invoice-acceptance/README.md#real-sample-in-ci-githubworkflowsreal-invoice-evalyml)
 
 ## Local evidence
 
@@ -42,12 +42,11 @@ Claude Code 2.1.335 installed and enabled candidate plugin 3.2.1 in an isolated 
 
 An offline check passed a known-valid repository bundle through the runner with a stand-in for Claude. The candidate validator and the real A4 scorer returned 100% and exit 0. Changing only the supplier produced 90% overall and exit 1 because supplier accuracy fell below 80%. A4's checked-in bundle is a scorer fixture. PR #7's validator rejects it at the missing `vendor_registration_id` reading, so the workflow uses A4's scorer with the fresh Claude bundle.
 
-To repeat from the candidate checkout with Node 22 and Claude Code installed, use Emma's checked-out scorer and run:
+To repeat the synthetic dry run from the candidate checkout with Node 22 and Claude Code installed, run the following.
 
 ```sh
 node scripts/ci/run-plugin-e2e.mjs \
-  --scorer /path/to/a4/evals/invoice-acceptance/score.mjs \
   --out /tmp/bonsen-plugin-eval --dry-run
 ```
 
-Omit `--dry-run` with an API key, or use `--host-auth` for a signed-in local session with quota. Once A4 is merged into the candidate, the scorer path defaults to `evals/invoice-acceptance/score.mjs`. To run a larger synthetic batch, provide `--labels <labels.jsonl> --pdfs <folder>` with unique, readable PDFs and dates in one month. The text-only smoke generator covers simple printed layouts. Use supplied synthetic PDFs when testing scans or varied layouts.
+Omit `--dry-run` with an API key, or use `--host-auth` for a signed-in local session with quota. To run a larger synthetic batch, provide `--labels <labels.jsonl> --pdfs <folder>` with unique, readable PDFs and dates in one month. The text-only smoke generator covers simple printed layouts. Use supplied synthetic PDFs when testing scans or varied layouts.

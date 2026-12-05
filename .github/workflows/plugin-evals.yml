@@ -27,14 +27,6 @@ jobs:
           path: candidate
           persist-credentials: false
 
-      # Temporary dependency on PR #8 until its scorer is available in the candidate.
-      - uses: actions/checkout@v4
-        with:
-          ref: 5895a7bd7044b51e619e173389dc2704420133c3
-          sparse-checkout: evals/invoice-acceptance
-          path: a4
-          persist-credentials: false
-
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -50,7 +42,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           node candidate/scripts/ci/run-plugin-e2e.mjs \
-            --scorer a4/evals/invoice-acceptance/score.mjs \
             --threshold 0.90 --field-threshold 0.80 \
             --out "$RUNNER_TEMP/plugin-eval"
       - name: Publish synthetic evidence
