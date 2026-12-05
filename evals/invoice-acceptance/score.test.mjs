@@ -25,9 +25,11 @@ test("matching: supplier ignores case, legal suffix, punctuation; invoice number
   assert.notEqual(norm.id("INV-001"), norm.id("INV-0001"));
 });
 
-test("amount tolerance follows Luca: under 0.01 matches; label strings with commas parse", () => {
+test("amounts compare in minor units: half a cent rounds away, one cent is an error however floats fall; label strings with commas parse", () => {
   assert.ok(equal("amount", 100.004, 100));
   assert.ok(!equal("amount", 100.01, 100));
+  assert.ok(!equal("amount", 1180.01, 1180)); // float subtraction gives 0.00999..., which a < 0.01 test would accept
+  assert.ok(!equal("amount", 100.006, 100));
   assert.equal(norm.amount("1,234.50"), 1234.5);
   assert.equal(norm.amount("abc"), undefined);
 });
@@ -90,7 +92,8 @@ test("accuracy and automated follow Luca: flagged counts as correct only for acc
   const c = { tp: 6, fp: 1, fn: 1, tn: 1, flagged: 1 };
   assert.equal(accuracy(c), 0.8);
   assert.equal(automated(c), 0.7);
-  assert.equal(accuracy({ tp: 0, fp: 0, fn: 0, tn: 0, flagged: 0 }), 1);
+  assert.equal(accuracy({ tp: 0, fp: 0, fn: 0, tn: 0, flagged: 0 }), null); // no denominator is n/a, never 100%
+  assert.equal(automated({ tp: 0, fp: 0, fn: 0, tn: 0, flagged: 0 }), null);
 });
 
 test("failed and unreadable: not in bundle, no extraction, missing PDF are listed with the fallback result", () => {
@@ -129,4 +132,53 @@ test("CLI: writes markdown, xlsx and json; --strict and --fail-under exit 1; bad
   assert.equal(code(["--fail-under", "50"]), 0);
   writeFileSync(d + "/bad.jsonl", "{nope\n");
   assert.equal(spawnSync("node", ["score.mjs", "--bundle", FIX + "bundle.json", "--labels", d + "/bad.jsonl"], { cwd }).status, 2);
+});
+
+test("vacuous runs fail instead of passing: no labels, no bundle invoices, nothing matched by file name", () => {
+  const good = { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: ext(), verification: null }] };
+  assert.throws(() => run({ bundle: good, labels: [] }), /No labels/);
+  assert.throws(() => run({ bundle: { invoices: [] }, labels: [{ file: "a.pdf", expected: exp() }] }), /Not an invoice bundle/);
+  assert.throws(() => run({ bundle: good, labels: [{ file: "other.pdf", expected: exp() }] }), /Nothing was scored: 1 labels, 1 bundle invoices, 0 matched/);
+  assert.throws(() => run({ bundle: good, labels: [{ file: "a.pdf", expected: {} }] }), /Nothing was scored/); // matched, but no labelled field
+});
+
+test("CLI: empty sample and all-missing bundle exit 2; --require-all exits 1 when any label is unscored", () => {
+  const d = mkdtempSync(join(tmpdir(), "acc-"));
+  const cwd = new URL(".", import.meta.url).pathname;
+  const code = (args) => spawnSync("node", ["score.mjs", ...args], { cwd }).status;
+  writeFileSync(d + "/empty.jsonl", "");
+  writeFileSync(d + "/none.json", JSON.stringify({ invoices: [] }));
+  assert.equal(code(["--bundle", FIX + "bundle.json", "--labels", d + "/empty.jsonl"]), 2);
+  assert.equal(code(["--bundle", d + "/none.json", "--labels", FIX + "labels.jsonl"]), 2);
+  assert.equal(code(["--bundle", FIX + "bundle.json", "--labels", FIX + "labels.jsonl", "--out", d + "/r.md"]), 0);
+  assert.equal(code(["--bundle", FIX + "bundle.json", "--labels", FIX + "labels.jsonl", "--out", d + "/r.md", "--require-all"]), 1); // syn-004 is not in the bundle
+});
+
+test("a corrupt bundle error names no content", () => {
+  const d = mkdtempSync(join(tmpdir(), "acc-"));
+  writeFileSync(d + "/b.json", "ACME SECRET Ltd invoice 4711 total 1180");
+  assert.throws(() => run({ bundle: d + "/b.json", labels: [{ file: "a.pdf", expected: exp() }] }), (e) => e.message === "bundle is not valid JSON");
+  const out = spawnSync("node", ["score.mjs", "--bundle", d + "/b.json", "--labels", FIX + "labels.jsonl"], { cwd: new URL(".", import.meta.url).pathname });
+  assert.doesNotMatch(out.stderr.toString() + out.stdout.toString(), /ACME|SECRET|4711/);
+});
+
+test("a correct tax line with no printed rate is TP; a wrong or missing rate is not", () => {
+  const res = (lines, label) => score([{ file: "a.pdf", expected: exp({ tax_lines: label }) }], { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: ext({ tax_lines: lines }), verification: null }] }).results[0];
+  const outcomes = (r) => r.cells.filter((c) => c.field === "tax component").map((c) => c.outcome);
+  const unrated = [{ kind: "vat", rate: null, amount: 90 }];
+  assert.deepEqual(outcomes(res([line("vat", null, 90)], unrated)), ["tp"]);
+  assert.deepEqual(outcomes(res([line("vat", 20, 90)], unrated)), ["fp"]);
+  assert.deepEqual(outcomes(res([line("vat", null, 90)], [{ kind: "vat", rate: 20, amount: 90 }])), ["fp"]);
+  assert.equal(res([line("vat", null, 90)], unrated).classification.every((c) => c.ok), true);
+});
+
+test("an empty-string extraction is a missing value (FN or TN), never flagged as correct", () => {
+  assert.equal(one(exp(), ext({ bill_number: r("") }), null)["invoice number"].outcome, "fn");
+  assert.equal(one(exp({ bill_number: null }), ext({ bill_number: r("  ") }), null)["invoice number"].outcome, "tn");
+  assert.equal(one(exp({ bill_number: "" }), ext({ bill_number: r(null) }), null)["invoice number"].outcome, "tn");
+});
+
+test("classification judges the kind when the amount differs only below a minor unit", () => {
+  const s = score([{ file: "a.pdf", expected: exp({ tax_lines: [{ kind: "igst", rate: 18, amount: 180 }] }) }], { invoices: [{ id: "a", file: { name: "a.pdf" }, extraction: ext({ tax_lines: [line("cgst", 18, 180.001)] }), verification: null }] });
+  assert.deepEqual(s.classification.wrong.map((w) => w.got), ["cgst"]);
 });

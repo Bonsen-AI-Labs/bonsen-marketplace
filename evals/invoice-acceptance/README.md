@@ -13,11 +13,11 @@ For the real acceptance sample the numbers are counts over a bounded sample, **n
 ```sh
 node evals/invoice-acceptance/score.mjs --bundle <bundle.json> --labels <labels.jsonl> \
   [--out report.md] [--xlsx report.xlsx] [--json report.json] [--pdfs <dir>] \
-  [--min-confidence 0.9] [--strict] [--fail-under <pct>]
+  [--min-confidence 0.9] [--strict] [--require-all] [--fail-under <pct>]
 ```
 
 - Prints the markdown report to stdout unless `--out` is given. `--xlsx` writes four sheets (accuracy per field, mismatches, failed and fallback, classification). `--json` writes counts, per-field rows and mismatches for a program to read.
-- Exit code 0 normally. `--strict` exits 1 if any FP (a wrong value nothing flags). `--fail-under N` exits 1 if overall accuracy is below N percent. Both are opt-in. Bad input exits 2.
+- Exit code 0 normally. `--strict` exits 1 if any FP (a wrong value nothing flags). `--require-all` exits 1 if any label was not scored (not in the bundle, no extraction, or a bad PDF). `--fail-under N` exits 1 if overall accuracy is below N percent. All three are opt-in. Bad input exits 2, as does a run that scored nothing (no labels, no bundle invoices, or no label matched a bundle invoice by file name), so an empty run can never look like a pass. Accuracy with nothing to score is `n/a`, never 100%.
 - From code: `import { run } from "./score.mjs"; run({ bundle, labels })` returns `{ summary, markdown }`.
 - `--pdfs` also reports a label whose PDF is missing or not a PDF. `--min-confidence` is explained under Flagged.
 
@@ -57,7 +57,7 @@ Per critical field: supplier, invoice number, date, tax ID, currency, subtotal, 
 
 Accuracy % = (TP + TN + FLAGGED) / total, since a human reviews flagged values. Automated % = (TP + TN) / total. Totals are micro-averaged over every field, as in Luca's suite.
 
-**Matching.** Supplier ignores case, punctuation, `&`/`and` and legal suffixes. Invoice number and tax ID ignore case and separators and keep leading zeros. Dates match to the day, with no tolerance. Amounts and rates match within 0.01 (Luca's `values_match`). Tax components match by kind with rate and amount, in any order.
+**Matching.** Supplier ignores case, punctuation, `&`/`and` and legal suffixes. Invoice number and tax ID ignore case and separators and keep leading zeros. Dates match to the day, with no tolerance. Amounts and rates compare in minor units (rounded to 0.01), so a one-cent difference is a mismatch. Blank values count as nothing printed. A tax line with no printed rate matches only a label with no rate. Tax components match by kind with rate and amount, in any order.
 
 **Classification** (Luca's classification eval): each labelled tax component's value must be filed under the right kind, and the tax ID kind if `vendor_tax_id_kind` is labelled. Two components with the same rate and amount (CGST and SGST) can swap.
 
@@ -74,9 +74,9 @@ Luca also flags below a confidence threshold of 0.90. The plugin's exporter does
 The real invoices and labels are too heavy for git, so they live in Azure Blob Storage and the workflow fetches them at run time. **This repo is public, so job logs and artifacts are public.** The design keeps invoice content out of both.
 
 - **Triggers:** `workflow_dispatch` only (a `schedule` is there, commented out). There is no pull-request trigger, so a fork PR can never reach the credentials. `workflow.test.mjs` fails CI if one appears. It also checks that the summary step reads only the aggregate file, that actions are pinned to commit SHAs, and that the cleanup step is `always()`.
-- **Environment:** the job runs in the GitHub Environment `eval-real-invoices`. Secrets and variables live there, not at repo level.
+- **Environment:** the job runs only from `main` and in the GitHub Environment `eval-real-invoices`. Secrets and variables live there, not at repo level, and are passed to the steps that need them (login and download), never job-wide. Azure is logged out right after the download, and the plugin hook runs without the OIDC request variables, so it cannot reach the storage.
 - **Auth:** OIDC federation (`azure/login`), so no storage key or SAS token is stored. If OIDC cannot be set up, a read-only container-scoped SAS token would be the fallback, but it is not wired in. It would need `::add-mask::` on the token.
-- **Output:** the job summary shows aggregate per-field counts and accuracy only (`score.mjs --summary-json`, then `summary.mjs`). The full report (real supplier names and amounts) is written to the runner's temp dir and deleted. Keeping it as an artifact is off by default (`keep_report`), is refused on a public repo, and would be retained for one day on a private one.
+- **Output:** the job summary shows aggregate per-field counts and accuracy only (`score.mjs --summary-json`, then `summary.mjs`). The full report (real supplier names and amounts) is written to the runner's temp dir and deleted. Keeping it as an artifact is off by default (`keep_report`). On a public repo, asking for it fails the run before anything is downloaded. On a private repo it is kept for one day.
 - **Logs:** the download is silent (`-o none --no-progress`, no listing, since blob names can hold supplier names), the plugin hook's output is discarded, and `score.mjs` writes to files only. Its errors name a label by position and never echo its value. Do not turn on step debug logging for this workflow.
 
 ### What Irshad must create
@@ -96,13 +96,13 @@ The real invoices and labels are too heavy for git, so they live in Azure Blob S
 | secret | `EVAL_STORAGE_ACCOUNT` | storage account name |
 | secret | `EVAL_CONTAINER` | container name |
 | variable | `EVAL_PREFIX` | the sample's prefix, for example `sample-2026-12-v1` |
-| variable | `EVAL_LABELS_SHA256` | optional: `shasum -a 256 labels.jsonl`, fails the run if the labels change |
+| variable | `EVAL_LABELS_SHA256` | required: `shasum -a 256 labels.jsonl`. The run fails if the labels change. It also fails with no PDFs, or if the PDF count differs from the label count |
 
 Account and container are secrets so GitHub masks them in logs. The runner step will need its own model credential in the same environment (see below).
 
 ### The plugin run hook
 
-The step "Produce the bundle (headless plugin run)" calls `evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>`. That script does not exist yet and the step fails with a clear error until it does. It belongs to the headless runner work (built off plugin PR #7), not here. The scorer expects from it:
+The step "Produce the bundle (headless plugin run)" runs without any Azure login and calls `evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>`. That script does not exist yet and the step fails with a clear error until it does. It belongs to the headless runner work (built off plugin PR #7), not here. The scorer expects from it:
 
 - one `bonsen.invoice.bundle/v2` JSON at `<bundle-out.json>`, valid against `local-bundle.schema.json`, at most 50 invoices
 - `file.name` of each invoice equal to the PDF name in `labels.jsonl`

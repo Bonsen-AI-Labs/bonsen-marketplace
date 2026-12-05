@@ -2,7 +2,7 @@
 // Acceptance scorer for invoice extraction: a Node port of the Luca evals (accuracy, classification,
 // markdown and excel reports) that scores a bonsen.invoice.bundle/v2 instead of a pipeline run.
 //   node score.mjs --bundle <bundle.json> --labels <labels.jsonl> [--out report.md] [--xlsx report.xlsx]
-//                  [--json report.json] [--summary-json counts.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--fail-under <pct>]
+//                  [--json report.json] [--summary-json counts.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--require-all] [--fail-under <pct>]
 // Stdlib only. Prints the markdown report unless --out is given. Importable: run({ bundle, labels, ... }).
 
 import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { xlsx } from "./xlsx.mjs";
 
 export const OUTCOMES = ["tp", "fp", "fn", "tn", "flagged"];
-export const AMOUNT_TOL = 0.01; // Luca: |a - b| < 0.01. Rates use the same tolerance.
+// Amounts and rates compare in minor units (x100, rounded), so 1180.01 vs 1180 is a one-cent error however floats fall.
+const minor = (x) => Math.round(x * 100);
 const LEGAL = /\b(pvt|private|ltd|limited|llp|llc|inc|incorporated|corp|corporation|co|gmbh|pty|plc)\b/g;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const alnum = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -41,8 +42,10 @@ export const norm = {
   },
 };
 
-export const equal = (kind, a, b, tol = AMOUNT_TOL) =>
-  a !== undefined && b !== undefined && (kind === "amount" ? Math.abs(a - b) < tol : a === b);
+export const equal = (kind, a, b) =>
+  a !== undefined && b !== undefined && (kind === "amount" ? minor(a) === minor(b) : a === b);
+// Tax line numbers: an absent rate or amount on both sides is a match (an unrated tax line is legitimate).
+const same = (a, b) => (a == null && b == null) || (a != null && b != null && equal("amount", a, b));
 
 const read = (r) => (r && r.value !== undefined ? r.value : null);
 const conf = (r) => (r && typeof r.confidence === "number" ? r.confidence : null);
@@ -60,12 +63,12 @@ export const FIELDS = [
 ];
 export const FIELD_NAMES = [...FIELDS.map((f) => f.name), "tax component"];
 
-const clean = (kind, v) => (v === null || v === undefined ? null : norm[kind](v));
+const clean = (kind, v) => (v === null || v === undefined || (typeof v === "string" && v.trim() === "") ? null : norm[kind](v)); // blank counts as nothing
 const pick = (f, reading) => (f.obj ? read(reading)?.value ?? null : read(reading));
 
 // Luca's outcome(): null answer is tn/fn; a wrong answer is fp unless something catches it (flagged).
 // Here "something" = the independent reading is absent or disagrees, or confidence < minConfidence.
-function fieldCell(f, label, extraction, verification, { tol = AMOUNT_TOL, minConfidence = 0 } = {}) {
+function fieldCell(f, label, extraction, verification, { minConfidence = 0 } = {}) {
   if (label[f.key] === undefined) return null; // not labelled: not counted
   const expRaw = label[f.key], exp = clean(f.kind, expRaw);
   const cell = (outcome, got, note = "", caughtBy = "") => ({ field: f.name, expected: expRaw ?? "(none)", got: got ?? "(none)", outcome, note, caughtBy });
@@ -73,25 +76,24 @@ function fieldCell(f, label, extraction, verification, { tol = AMOUNT_TOL, minCo
   const reading = extraction[f.key], raw = pick(f, reading), got = clean(f.kind, raw);
   if (got === undefined) return cell("fp", raw, "unparseable value");
   if (got === null) return cell(exp === null ? "tn" : "fn", raw, exp === null ? "" : "nothing extracted");
-  if (exp !== null && equal(f.kind, got, exp, tol)) return cell("tp", raw);
+  if (exp !== null && equal(f.kind, got, exp)) return cell("tp", raw);
   // Wrong value asserted. Is anything besides the approver able to catch it?
   const c = conf(reading);
   if (minConfidence && c !== null && c < minConfidence) return cell("flagged", raw, `confidence ${c} below ${minConfidence}`, "low confidence");
   if (!f.ver) return cell("fp", raw, "the verifier does not read this field");
   if (!verification) return cell("flagged", raw, "no independent reading", "no independent reading");
   const v = clean(f.kind, pick({ obj: f.obj }, verification[f.ver]));
-  if (v === null || v === undefined || !equal(f.kind, got, v, tol)) return cell("flagged", raw, "verifier disagrees", "verifier");
+  if (v === null || v === undefined || !equal(f.kind, got, v)) return cell("flagged", raw, "verifier disagrees", "verifier");
   return cell("fp", raw, "verifier repeats the wrong value");
 }
 
 const show = (c) => `${c.kind} ${c.rate ?? "?"}% = ${c.amount ?? "?"}`;
 // Tax components: each labelled one needs an extracted line of the same kind, rate and amount.
 // Missing = fn, wrong or extra = fp. Never flagged: the verifier does not read components.
-function taxCells(label, extraction, tol = AMOUNT_TOL) {
+function taxCells(label, extraction) {
   if (!Array.isArray(label.tax_lines)) return [];
   const lines = [...(extraction.tax_lines ?? [])];
   const cell = (outcome, expected, got, note = "") => ({ field: "tax component", expected, got, outcome, note, caughtBy: "" });
-  const same = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && Math.abs(a - b) < tol;
   const cells = [];
   for (const c of label.tax_lines) {
     const i = lines.findIndex((l) => l.kind === c.kind && same(l.amount, c.amount) && same(l.rate, c.rate));
@@ -112,9 +114,9 @@ function classification(label, extraction) {
   const items = [];
   const want = Array.isArray(label.tax_lines) ? label.tax_lines : [];
   for (const c of want) {
-    const l = (extraction.tax_lines ?? []).find((x) => x.amount === c.amount && x.rate === c.rate);
+    const l = (extraction.tax_lines ?? []).find((x) => same(x.amount, c.amount) && same(x.rate, c.rate));
     if (!l) continue; // value not read: already an accuracy miss, not a classification one
-    const ok = l.kind === c.kind || want.some((o) => o.kind === l.kind && o.amount === c.amount && o.rate === c.rate);
+    const ok = l.kind === c.kind || want.some((o) => o.kind === l.kind && same(o.amount, c.amount) && same(o.rate, c.rate));
     items.push({ item: show(c), expected: c.kind, got: l.kind, ok });
   }
   if (label.vendor_tax_id_kind) {
@@ -154,14 +156,14 @@ export function score(labels, bundle, { pdfs, ...opts } = {}) {
     try {
       for (const f of FIELDS) { const c = fieldCell(f, label.expected, inv.extraction, inv.verification, opts); if (c) r.cells.push(c); }
     } catch (e) { throw new Error(`label ${n + 1}: ${e.message}`); } // by position, not by file name
-    r.cells.push(...taxCells(label.expected, inv.extraction, opts.tol));
+    r.cells.push(...taxCells(label.expected, inv.extraction));
     r.classification = classification(label.expected, inv.extraction);
     return r;
   });
   return summarise(results, [...byFile.keys()]);
 }
 
-const rate = (n, d) => (d ? n / d : 1);
+const rate = (n, d) => (d ? n / d : null); // no denominator is "n/a", never 100%
 const counts = (cells) => Object.fromEntries(OUTCOMES.map((o) => [o, cells.filter((c) => c.outcome === o).length]));
 export const accuracy = (c) => rate(c.tp + c.tn + c.flagged, OUTCOMES.reduce((s, o) => s + c[o], 0)); // flagged count as correct: a human reviews them
 export const automated = (c) => rate(c.tp + c.tn, OUTCOMES.reduce((s, o) => s + c[o], 0)); // answered right with no human review
@@ -183,7 +185,7 @@ function summarise(results, unlabelled) {
 }
 
 const esc = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
-const pct = (x) => `${(x * 100).toFixed(1)}%`;
+const pct = (x) => (x === null ? "n/a" : `${(x * 100).toFixed(1)}%`);
 
 export function tables(s) {
   const mismatches = s.all.filter((c) => c.outcome !== "tp" && c.outcome !== "tn");
@@ -234,11 +236,19 @@ export function aggregate(s) {
   };
 }
 
-export function run({ bundle, labels, pdfs, tol, minConfidence }) {
-  const b = typeof bundle === "string" ? JSON.parse(readFileSync(bundle, "utf8")) : bundle;
-  if (!Array.isArray(b.invoices)) throw new Error("Not an invoice bundle (no invoices array).");
+export function run({ bundle, labels, pdfs, minConfidence }) {
+  let b = bundle;
+  if (typeof bundle === "string") {
+    try { b = JSON.parse(readFileSync(bundle, "utf8")); } catch { throw new Error("bundle is not valid JSON"); } // never echo content
+  }
+  if (!b || !Array.isArray(b.invoices) || !b.invoices.length) throw new Error("Not an invoice bundle (no invoices).");
   const l = typeof labels === "string" ? loadLabels(labels) : labels;
-  const summary = score(l, b, { pdfs, tol, minConfidence });
+  if (!l.length) throw new Error("No labels.");
+  const summary = score(l, b, { pdfs, minConfidence });
+  // A run that scored nothing must not look like a pass.
+  if (!summary.results.some((r) => r.status === "scored") || !summary.all.length) {
+    throw new Error(`Nothing was scored: ${l.length} labels, ${b.invoices.length} bundle invoices, ${summary.results.filter((r) => r.status === "scored").length} matched by file name.`);
+  }
   return { summary, markdown: markdown(summary, { synthetic: l.length > 0 && l.every((x) => x.synthetic) }) };
 }
 
@@ -246,7 +256,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2);
   const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
   if (!opt("--labels") || !opt("--bundle")) {
-    console.error("Usage: node score.mjs --bundle <bundle.json> --labels <labels.jsonl> [--out report.md] [--xlsx report.xlsx] [--json report.json] [--summary-json counts.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--fail-under <pct>]");
+    console.error("Usage: node score.mjs --bundle <bundle.json> --labels <labels.jsonl> [--out report.md] [--xlsx report.xlsx] [--json report.json] [--summary-json counts.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--require-all] [--fail-under <pct>]");
     process.exit(2);
   }
   try {
@@ -257,7 +267,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (opt("--summary-json")) writeFileSync(opt("--summary-json"), JSON.stringify(aggregate(summary), null, 2) + "\n");
     // Gates are opt-in. The real-invoice acceptance sample passes neither; a CI runner on synthetic PDFs may.
     if (a.includes("--strict") && summary.unflagged) process.exit(1);
-    if (opt("--fail-under") && summary.accuracy * 100 < Number(opt("--fail-under"))) process.exit(1);
+    if (a.includes("--require-all") && summary.failed.length) process.exit(1); // any label unscored, unreadable or with a bad PDF
+    if (opt("--fail-under") && (summary.accuracy === null || summary.accuracy * 100 < Number(opt("--fail-under")))) process.exit(1);
   } catch (e) {
     console.error(e.message);
     process.exit(2);

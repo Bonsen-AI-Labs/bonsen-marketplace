@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const pct = (x) => `${(x * 100).toFixed(1)}%`;
+const pct = (x) => (x === null || x === undefined ? "n/a" : `${(x * 100).toFixed(1)}%`);
 
 export function summaryMarkdown(a) {
   const O = ["tp", "fp", "fn", "tn", "flagged"];

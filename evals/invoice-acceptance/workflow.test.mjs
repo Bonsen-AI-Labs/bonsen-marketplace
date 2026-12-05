@@ -90,3 +90,32 @@ test("an unusable label raises an error that does not echo the label value", () 
     assert.match(e.message, /label 1/);
   }
 });
+
+test("workflow: the labels hash is required, an empty or mismatched PDF set fails, and Azure is gone before the plugin hook", () => {
+  const dl = step("Download the pinned sample");
+  assert.match(dl, /for v in PREFIX LABELS_SHA256 ACCOUNT CONTAINER/);
+  assert.doesNotMatch(dl, /if \[ -n "\$LABELS_SHA256" \]/);
+  assert.match(dl, /\[ "\$PDFS" -gt 0 \] && \[ "\$PDFS" -eq "\$LABELS" \]/);
+  assert.match(dl, />\/dev\/null 2>&1 \\\n\s+\|\| \{ echo "::error::download failed/);
+  assert.ok(dl.indexOf("az logout") > dl.indexOf("download-batch"));
+  assert.match(dl, /rm -rf "\$HOME\/\.azure"/);
+  assert.ok(live.indexOf("Download the pinned sample") < live.indexOf("Produce the bundle"));
+  assert.match(step("Produce the bundle (headless plugin run)"), /env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "\$HOOK"/);
+});
+
+test("workflow: secrets are passed per step, never job-wide, and the job runs only from main", () => {
+  const job = live.slice(live.indexOf("jobs:"), live.indexOf("    steps:"));
+  assert.doesNotMatch(job, /secrets\./);
+  assert.doesNotMatch(job, /\n    env:/);
+  assert.match(live, /if: github\.ref == 'refs\/heads\/main'/);
+  const holders = live.split(/\n      - /).filter((s) => /secrets\./.test(s)).map((s) => /name: (.*)/.exec(s)[1]);
+  assert.deepEqual(holders, ["Azure login (OIDC, read-only identity)", "Download the pinned sample"]);
+});
+
+test("workflow: scoring requires every label scored; keep_report is refused loudly on a public repo before any download", () => {
+  assert.match(step("Score"), /--require-all/);
+  const refuse = step("Refuse keep_report on a public repo");
+  assert.match(refuse, /if: \$\{\{ inputs\.keep_report && !github\.event\.repository\.private \}\}/);
+  assert.match(refuse, /exit 1/);
+  assert.ok(live.indexOf("Refuse keep_report") < live.indexOf("Azure login"));
+});

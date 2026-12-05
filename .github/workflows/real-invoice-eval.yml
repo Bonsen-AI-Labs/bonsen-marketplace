@@ -27,17 +27,19 @@ jobs:
   score:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    if: github.ref == 'refs/heads/main' # real invoices are only ever scored from main
     environment: eval-real-invoices # holds the secrets below. Add required reviewers and restrict it to main.
     permissions:
       contents: read
       id-token: write # Azure OIDC federation, no stored token
-    env:
-      PREFIX: ${{ vars.EVAL_PREFIX }}
-      LABELS_SHA256: ${{ vars.EVAL_LABELS_SHA256 }}
-      ACCOUNT: ${{ secrets.EVAL_STORAGE_ACCOUNT }}
-      CONTAINER: ${{ secrets.EVAL_CONTAINER }}
-      KEEP_REPORT: ${{ inputs.keep_report }}
     steps:
+      # Fail before anything is downloaded: a public repo's artifacts are public.
+      - name: Refuse keep_report on a public repo
+        if: ${{ inputs.keep_report && !github.event.repository.private }}
+        run: |
+          echo "::error::keep_report would publish real invoice data: this repo is public"
+          exit 1
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -55,23 +57,35 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # Secrets are passed to the one step that needs them, nothing job-wide.
       - name: Download the pinned sample
+        env:
+          PREFIX: ${{ vars.EVAL_PREFIX }}
+          LABELS_SHA256: ${{ vars.EVAL_LABELS_SHA256 }}
+          ACCOUNT: ${{ secrets.EVAL_STORAGE_ACCOUNT }}
+          CONTAINER: ${{ secrets.EVAL_CONTAINER }}
         run: |
           set -euo pipefail
-          for v in PREFIX ACCOUNT CONTAINER; do [ -n "${!v}" ] || { echo "::error::$v is not set in the eval-real-invoices environment"; exit 1; }; done
+          for v in PREFIX LABELS_SHA256 ACCOUNT CONTAINER; do [ -n "${!v}" ] || { echo "::error::$v is not set in the eval-real-invoices environment"; exit 1; }; done
           case "$PREFIX" in *..*|/*|*[!A-Za-z0-9._/-]*) echo "::error::EVAL_PREFIX has unexpected characters"; exit 1;; esac
           for v in ACCOUNT CONTAINER; do echo "::add-mask::${!v}"; done
           mkdir -p "$WORK"
           # Blob names can contain supplier names: no listing, no progress, no output.
+          # az errors can name blobs, so its output is dropped too.
           az storage blob download-batch --auth-mode login --account-name "$ACCOUNT" --source "$CONTAINER" \
-            --pattern "${PREFIX%/}/*" --destination "$WORK" --no-progress --only-show-errors -o none
+            --pattern "${PREFIX%/}/*" --destination "$WORK" --no-progress -o none >/dev/null 2>&1 \
+            || { echo "::error::download failed (az output is hidden)"; exit 1; }
           SAMPLE="$WORK/${PREFIX%/}"
           [ -f "$SAMPLE/labels.jsonl" ] && [ -d "$SAMPLE/pdfs" ] || { echo "::error::sample must contain labels.jsonl and pdfs/"; exit 1; }
-          if [ -n "$LABELS_SHA256" ]; then
-            echo "$LABELS_SHA256  $SAMPLE/labels.jsonl" | sha256sum --check --status || { echo "::error::labels.jsonl does not match EVAL_LABELS_SHA256, the sample changed"; exit 1; }
-          fi
+          echo "$LABELS_SHA256  $SAMPLE/labels.jsonl" | sha256sum --check --status || { echo "::error::labels.jsonl does not match EVAL_LABELS_SHA256, the sample changed"; exit 1; }
+          PDFS=$(find "$SAMPLE/pdfs" -type f -name '*.pdf' | wc -l)
+          LABELS=$(grep -c . "$SAMPLE/labels.jsonl" || true)
+          [ "$PDFS" -gt 0 ] && [ "$PDFS" -eq "$LABELS" ] || { echo "::error::expected one PDF per label, found $PDFS PDFs and $LABELS labels"; exit 1; }
           echo "SAMPLE=$SAMPLE" >> "$GITHUB_ENV"
-          echo "Downloaded $(find "$SAMPLE/pdfs" -type f -name '*.pdf' | wc -l) PDFs."
+          echo "Downloaded $PDFS PDFs."
+          # Nothing after this point needs Azure: drop the login so the plugin run cannot use it.
+          az logout >/dev/null 2>&1 || true
+          rm -rf "$HOME/.azure"
 
       # ---- HOOK: headless plugin run (owned by the runner PR, not built here) ----
       # Contract: evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>
@@ -87,14 +101,15 @@ jobs:
           set -euo pipefail
           HOOK=evals/invoice-acceptance/produce-bundle.sh
           [ -x "$HOOK" ] || { echo "::error::$HOOK is missing. The headless plugin runner has not been added yet."; exit 1; }
-          "$HOOK" "$SAMPLE/pdfs" "$WORK/bundle.json" >/dev/null 2>&1 || { echo "::error::produce-bundle.sh failed (its output is hidden)"; exit 1; }
+          # No Azure login, and the OIDC request variables are removed, so this step cannot mint a token.
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "$HOOK" "$SAMPLE/pdfs" "$WORK/bundle.json" >/dev/null 2>&1 || { echo "::error::produce-bundle.sh failed (its output is hidden)"; exit 1; }
 
       - name: Score
         run: |
           set -euo pipefail
           # Output goes to files only. The full report holds real supplier names and amounts.
           node evals/invoice-acceptance/score.mjs --bundle "$WORK/bundle.json" --labels "$SAMPLE/labels.jsonl" --pdfs "$SAMPLE/pdfs" \
-            --out "$WORK/report.md" --summary-json "$WORK/aggregate.json"
+            --out "$WORK/report.md" --summary-json "$WORK/aggregate.json" --require-all
 
       - name: Job summary (aggregate counts only)
         run: node evals/invoice-acceptance/summary.mjs "$WORK/aggregate.json" >> "$GITHUB_STEP_SUMMARY"
@@ -112,5 +127,4 @@ jobs:
       - name: Delete the downloaded invoices
         if: always()
         run: |
-          rm -rf "$WORK"
-          az logout >/dev/null 2>&1 || true
+          rm -rf "$WORK" "$HOME/.azure"
