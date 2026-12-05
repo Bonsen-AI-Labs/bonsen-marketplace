@@ -1,0 +1,28 @@
+{
+  "name": "bonsen-finance",
+  "displayName": "Bonsen Finance plugin",
+  "version": "3.2.2",
+  "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
+  "author": {
+    "name": "Bonsen AI Labs",
+    "url": "https://bonsen.ai"
+  },
+  "homepage": "https://platform.bonsen.ai",
+  "repository": "https://github.com/Bonsen-AI-Labs/bonsen-marketplace",
+  "license": "MIT",
+  "keywords": [
+    "finance",
+    "invoices",
+    "sharepoint",
+    "gst",
+    "accounting-export"
+  ],
+  "icon": "./assets/icon.png",
+  "privacyPolicyUrl": "https://bonsen.ai/privacy",
+  "mcpServers": {
+    "invoice": {
+      "type": "http",
+      "url": "https://api.bonsen.ai/mcp/invoice"
+    }
+  }
+}

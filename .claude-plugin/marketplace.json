@@ -1,6 +1,6 @@
 {
   "name": "bonsen",
-  "description": "Bonsen AI plugins for Claude, ChatGPT and Devin: finance workflows like invoice extraction, run through your Bonsen account.",
+  "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
   "owner": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"
@@ -8,8 +8,8 @@
   "plugins": [
     {
       "name": "bonsen-finance",
-      "source": "./plugins/bonsen-finance",
-      "description": "Extract vendor invoices for review and export to Zoho Books, Xero, QuickBooks, CSV or Excel. Works without an account (review in your browser); with a Bonsen account, adds SharePoint, team review and push to Zoho Books. Run /setup to start."
+      "source": "./",
+      "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start."
     }
   ]
 }

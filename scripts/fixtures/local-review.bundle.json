@@ -1,0 +1,246 @@
+{
+  "format": "bonsen.invoice.bundle/v2",
+  "schema_version": "2",
+  "month": "2026-11",
+  "invoices": [
+    {
+      "id": "au-001",
+      "file": {
+        "name": "example.pdf",
+        "size": 609,
+        "sha256": "cbc585d3abc9db83eca6c330f3676121d5b68c39b7f4cfc74cafa836e05ea253"
+      },
+      "page_count": 1,
+      "extraction": {
+        "vendor_tax_id": {
+          "value": {
+            "kind": "au_abn",
+            "value": "51824753556"
+          },
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "bill_number": {
+          "value": "AU-001",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "bill_date": {
+          "value": "2026-11-03",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "currency_code": {
+          "value": "AUD",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "subtotal": {
+          "value": 100,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "tax_total": {
+          "value": 10,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "total": {
+          "value": 110,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "vendor_registration_id": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "vendor_address": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "vendor_state": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "customer_name": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "customer_tax_id": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "customer_registration_id": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "customer_country": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "order_number": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "due_date": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "place_of_supply": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "place_of_supply_code": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "round_off": {
+          "value": null,
+          "confidence": 1,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "vendor_name": {
+          "value": "Example supplier",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "vendor_country": {
+          "value": "AU",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "tax_lines": [
+          {
+            "kind": "gst",
+            "rate": 10,
+            "amount": 10,
+            "evidence": {
+              "page": 1,
+              "text": "Printed quote"
+            }
+          }
+        ],
+        "tax_rate": {
+          "value": 10,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "line_items": []
+      },
+      "verification": {
+        "vendor_tax_id": {
+          "value": {
+            "kind": "au_abn",
+            "value": "51824753556"
+          },
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "bill_number": {
+          "value": "AU-001",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "bill_date": {
+          "value": "2026-11-03",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "currency_code": {
+          "value": "AUD",
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "subtotal": {
+          "value": 100,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "tax_total": {
+          "value": 10,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        },
+        "total": {
+          "value": 115,
+          "confidence": 1,
+          "evidence": {
+            "page": 1,
+            "text": "Printed quote"
+          }
+        }
+      }
+    }
+  ]
+}
