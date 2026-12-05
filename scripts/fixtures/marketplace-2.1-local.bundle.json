@@ -1,0 +1,315 @@
+{
+  "format": "bonsen.invoice.bundle/v1",
+  "schema_version": "2",
+  "month": "2026-10",
+  "context": {
+    "country": "AU",
+    "our_tax_id": null,
+    "our_tax_id_type": null,
+    "vendors": null,
+    "bills": null,
+    "tax_rates": null
+  },
+  "meta": {
+    "plugin_version": "2.1.0",
+    "sop_hash": "fixture",
+    "model_id": "fixture",
+    "extracted_at": "2026-10-16T00:00:00Z"
+  },
+  "invoices": [
+    {
+      "id": "a",
+      "file": {
+        "name": "invoice.pdf",
+        "size": 123
+      },
+      "page_count": 1,
+      "extraction": {
+        "vendor_name": {
+          "value": "Acme Supplies Pty Ltd",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "Acme Supplies Pty Ltd"
+          }
+        },
+        "vendor_tax_id": {
+          "value": "51824753556",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "ABN 51 824 753 556"
+          }
+        },
+        "vendor_tax_id_type": {
+          "value": "au_abn",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "ABN"
+          }
+        },
+        "vendor_registration_id": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "vendor_registration_id_type": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "vendor_address": {
+          "value": "10 George Street",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "10 George Street"
+          }
+        },
+        "vendor_state": {
+          "value": "NSW",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "NSW"
+          }
+        },
+        "vendor_country": {
+          "value": "AU",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "Australia"
+          }
+        },
+        "customer_name": {
+          "value": "Bonsen Technologies Pty Ltd",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "Bonsen Technologies Pty Ltd"
+          }
+        },
+        "customer_tax_id": {
+          "value": "53004085616",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "ABN 53 004 085 616"
+          }
+        },
+        "customer_tax_id_type": {
+          "value": "au_abn",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "ABN"
+          }
+        },
+        "bill_number": {
+          "value": "AU-2001",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "AU-2001"
+          }
+        },
+        "order_number": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "bill_date": {
+          "value": "2026-10-15",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "15/10/2026"
+          }
+        },
+        "due_date": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "currency_code": {
+          "value": "AUD",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "AUD"
+          }
+        },
+        "place_of_supply": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "subtotal": {
+          "value": 500,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "500.00"
+          }
+        },
+        "tax_type": {
+          "value": "gst",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "GST"
+          }
+        },
+        "cgst": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "sgst": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "igst": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "cess": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "tax_amount": {
+          "value": 50,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "50.00"
+          }
+        },
+        "tax_rate": {
+          "value": 10,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "GST 10%"
+          }
+        },
+        "round_off": {
+          "value": null,
+          "confidence": 0.9,
+          "evidence": null,
+          "null_reason": "not printed"
+        },
+        "total": {
+          "value": 550,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "550.00"
+          }
+        },
+        "line_items": [
+          {
+            "description": "Software subscription",
+            "hsn_sac": null,
+            "quantity": 1,
+            "rate": 500,
+            "amount": 500,
+            "tax_rate": 10,
+            "cgst": null,
+            "sgst": null,
+            "igst": null,
+            "confidence": 0.9,
+            "evidence": {
+              "page": 1,
+              "text": "Software subscription 500.00"
+            }
+          }
+        ]
+      },
+      "verification": {
+        "vendor_tax_id": {
+          "value": "51824753556",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "ABN 51 824 753 556"
+          }
+        },
+        "bill_number": {
+          "value": "AU-2001",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "AU-2001"
+          }
+        },
+        "bill_date": {
+          "value": "2026-10-15",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "15/10/2026"
+          }
+        },
+        "currency_code": {
+          "value": "AUD",
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "AUD"
+          }
+        },
+        "subtotal": {
+          "value": 500,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "500.00"
+          }
+        },
+        "tax_amount": {
+          "value": 50,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "50.00"
+          }
+        },
+        "total": {
+          "value": 550,
+          "confidence": 0.95,
+          "evidence": {
+            "page": 1,
+            "text": "550.00"
+          }
+        }
+      },
+      "error": null
+    },
+    {
+      "id": "b",
+      "file": {
+        "name": "blank.pdf",
+        "size": 0
+      },
+      "page_count": null,
+      "extraction": null,
+      "verification": null,
+      "error": "Could not read the original PDF."
+    }
+  ]
+}
