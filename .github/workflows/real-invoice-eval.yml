@@ -1,0 +1,130 @@
+# Scores the real-invoice acceptance sample held in Azure Blob Storage.
+#
+# SAFETY. Never add a pull-request trigger of any kind here: this job holds credentials to real
+# invoices, and fork PRs must never reach them. A test (evals/invoice-acceptance/workflow.test.mjs) fails if
+# any trigger other than workflow_dispatch or schedule appears. The repo is public, so logs and
+# artifacts are public: nothing printed here may contain invoice content. Setup: evals/invoice-acceptance/README.md.
+name: Real-invoice eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_report:
+        description: "Keep the full report (real supplier names and amounts) as a 1-day artifact. Refused on a public repo."
+        type: boolean
+        default: false
+  # schedule:             # optional: enable once the runner step below exists
+  #   - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-invoice-eval
+  cancel-in-progress: false
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: github.ref == 'refs/heads/main' # real invoices are only ever scored from main
+    environment: eval-real-invoices # holds the secrets below. Add required reviewers and restrict it to main.
+    permissions:
+      contents: read
+      id-token: write # Azure OIDC federation, no stored token
+    steps:
+      # Fail before anything is downloaded: a public repo's artifacts are public.
+      - name: Refuse keep_report on a public repo
+        if: ${{ inputs.keep_report && !github.event.repository.private }}
+        run: |
+          echo "::error::keep_report would publish real invoice data: this repo is public"
+          exit 1
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Prepare a scratch directory
+        run: echo "WORK=$RUNNER_TEMP/real-eval" >> "$GITHUB_ENV"
+
+      - name: Azure login (OIDC, read-only identity)
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Secrets are passed to the one step that needs them, nothing job-wide.
+      - name: Download the pinned sample
+        env:
+          PREFIX: ${{ vars.EVAL_PREFIX }}
+          LABELS_SHA256: ${{ vars.EVAL_LABELS_SHA256 }}
+          ACCOUNT: ${{ secrets.EVAL_STORAGE_ACCOUNT }}
+          CONTAINER: ${{ secrets.EVAL_CONTAINER }}
+        run: |
+          set -euo pipefail
+          for v in PREFIX LABELS_SHA256 ACCOUNT CONTAINER; do [ -n "${!v}" ] || { echo "::error::$v is not set in the eval-real-invoices environment"; exit 1; }; done
+          case "$PREFIX" in *..*|/*|*[!A-Za-z0-9._/-]*) echo "::error::EVAL_PREFIX has unexpected characters"; exit 1;; esac
+          for v in ACCOUNT CONTAINER; do echo "::add-mask::${!v}"; done
+          mkdir -p "$WORK"
+          # Blob names can contain supplier names: no listing, no progress, no output.
+          # az errors can name blobs, so its output is dropped too.
+          az storage blob download-batch --auth-mode login --account-name "$ACCOUNT" --source "$CONTAINER" \
+            --pattern "${PREFIX%/}/*" --destination "$WORK" --no-progress -o none >/dev/null 2>&1 \
+            || { echo "::error::download failed (az output is hidden)"; exit 1; }
+          SAMPLE="$WORK/${PREFIX%/}"
+          [ -f "$SAMPLE/labels.jsonl" ] && [ -d "$SAMPLE/pdfs" ] || { echo "::error::sample must contain labels.jsonl and pdfs/"; exit 1; }
+          echo "$LABELS_SHA256  $SAMPLE/labels.jsonl" | sha256sum --check --status || { echo "::error::labels.jsonl does not match EVAL_LABELS_SHA256, the sample changed"; exit 1; }
+          PDFS=$(find "$SAMPLE/pdfs" -type f -name '*.pdf' | wc -l)
+          LABELS=$(grep -c . "$SAMPLE/labels.jsonl" || true)
+          [ "$PDFS" -gt 0 ] && [ "$PDFS" -eq "$LABELS" ] || { echo "::error::expected one PDF per label, found $PDFS PDFs and $LABELS labels"; exit 1; }
+          echo "SAMPLE=$SAMPLE" >> "$GITHUB_ENV"
+          echo "Downloaded $PDFS PDFs."
+          # Nothing after this point needs Azure: drop the login so the plugin run cannot use it.
+          az logout >/dev/null 2>&1 || true
+          rm -rf "$HOME/.azure"
+
+      # ---- HOOK: headless plugin run (owned by the runner PR, not built here) ----
+      # Contract: evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>
+      #   - installs the candidate plugin (PR #7 head or the release candidate) and runs the local extraction
+      #     flow headless over every PDF in <pdf-dir>
+      #   - writes ONE bonsen.invoice.bundle/v2 JSON (<= 50 invoices, matching local-bundle.schema.json) to
+      #     <bundle-out.json>. Each invoice's file.name must equal the PDF name used in labels.jsonl
+      #   - prints nothing derived from the invoices (stdout and stderr land in a public log)
+      #   - any model credential it needs (for example ANTHROPIC_API_KEY) belongs in this environment's
+      #     secrets and is passed to this step only
+      - name: Produce the bundle (headless plugin run)
+        run: |
+          set -euo pipefail
+          HOOK=evals/invoice-acceptance/produce-bundle.sh
+          [ -x "$HOOK" ] || { echo "::error::$HOOK is missing. The headless plugin runner has not been added yet."; exit 1; }
+          # No Azure login, and the OIDC request variables are removed, so this step cannot mint a token.
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "$HOOK" "$SAMPLE/pdfs" "$WORK/bundle.json" >/dev/null 2>&1 || { echo "::error::produce-bundle.sh failed (its output is hidden)"; exit 1; }
+
+      - name: Score
+        run: |
+          set -euo pipefail
+          # Output goes to files only. The full report holds real supplier names and amounts.
+          node evals/invoice-acceptance/score.mjs --bundle "$WORK/bundle.json" --labels "$SAMPLE/labels.jsonl" --pdfs "$SAMPLE/pdfs" \
+            --out "$WORK/report.md" --summary-json "$WORK/aggregate.json" --require-all
+
+      - name: Job summary (aggregate counts only)
+        run: node evals/invoice-acceptance/summary.mjs "$WORK/aggregate.json" >> "$GITHUB_STEP_SUMMARY"
+
+      # Off by default. A public repo's artifacts are public, so this only runs on a private repo.
+      - name: Keep the full report (private repo only, 1 day)
+        if: ${{ inputs.keep_report && github.event.repository.private }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: real-invoice-report
+          path: ${{ runner.temp }}/real-eval/report.md
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Delete the downloaded invoices
+        if: always()
+        run: |
+          rm -rf "$WORK" "$HOME/.azure"

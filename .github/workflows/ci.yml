@@ -27,6 +27,9 @@ jobs:
           node scripts/build-local-contract.mjs --check
           node --test scripts/*.test.mjs
 
+      - name: Invoice acceptance harness tests
+        run: node --test evals/invoice-acceptance/*.test.mjs
+
       - name: Manifests, skills and paths
         run: node scripts/validate.mjs
 
