@@ -68,3 +68,44 @@ Accuracy % = (TP + TN + FLAGGED) / total, since a human reviews flagged values. 
 A wrong value is flagged when the independent reading is absent or disagrees. The verifier reads only tax ID, invoice number, date, subtotal, tax value, total and currency. **Supplier, tax % and tax components are never cross-checked**, and a wrong value the verifier repeats is not flagged. All of those are FP, and **FP is the number that has to be zero before anyone approves an export**. In local mode every bundle exports as "Needs review" until a person approves it in the browser, so an FP is a wrong value only the approver can stop. The review page is in bonsen-platform and is not exercised here.
 
 Luca also flags below a confidence threshold of 0.90. The plugin's exporter does not flag on confidence, so by default confidence is ignored. `--min-confidence 0.9` turns Luca's rule on, which counts low-confidence wrong values as FLAGGED. Use it only if the platform really routes them to a person.
+
+## Real sample in CI (`.github/workflows/real-invoice-eval.yml`)
+
+The real invoices and labels are too heavy for git, so they live in Azure Blob Storage and the workflow fetches them at run time. **This repo is public, so job logs and artifacts are public.** The design keeps invoice content out of both.
+
+- **Triggers:** `workflow_dispatch` only (a `schedule` is there, commented out). There is no pull-request trigger, so a fork PR can never reach the credentials. `workflow.test.mjs` fails CI if one appears. It also checks that the summary step reads only the aggregate file, that actions are pinned to commit SHAs, and that the cleanup step is `always()`.
+- **Environment:** the job runs in the GitHub Environment `eval-real-invoices`. Secrets and variables live there, not at repo level.
+- **Auth:** OIDC federation (`azure/login`), so no storage key or SAS token is stored. If OIDC cannot be set up, a read-only container-scoped SAS token would be the fallback, but it is not wired in. It would need `::add-mask::` on the token.
+- **Output:** the job summary shows aggregate per-field counts and accuracy only (`score.mjs --summary-json`, then `summary.mjs`). The full report (real supplier names and amounts) is written to the runner's temp dir and deleted. Keeping it as an artifact is off by default (`keep_report`), is refused on a public repo, and would be retained for one day on a private one.
+- **Logs:** the download is silent (`-o none --no-progress`, no listing, since blob names can hold supplier names), the plugin hook's output is discarded, and `score.mjs` writes to files only. Its errors name a label by position and never echo its value. Do not turn on step debug logging for this workflow.
+
+### What Irshad must create
+
+1. **Storage layout** (one immutable prefix per sample version, for example `sample-2026-12-v1/`):
+   - `<prefix>/labels.jsonl` (format above)
+   - `<prefix>/pdfs/<file>.pdf`, with names matching `file` in the labels
+2. **Entra app registration** (no secret) with a **federated credential**: issuer `https://token.actions.githubusercontent.com`, subject `repo:Bonsen-AI-Labs/bonsen-marketplace:environment:eval-real-invoices`, audience `api://AzureADTokenExchange`.
+3. **Role assignment:** `Storage Blob Data Reader` for that app, scoped to the **container only** (not the account). It grants read and list and nothing else: no write, delete or SAS creation. If the account has a firewall, GitHub-hosted runners must be allowed to reach it.
+4. **GitHub Environment `eval-real-invoices`** (Settings, Environments): add required reviewers, and restrict deployment branches to `main`. Then add:
+
+| Kind | Name | Value |
+|---|---|---|
+| secret | `AZURE_CLIENT_ID` | the app registration's client ID |
+| secret | `AZURE_TENANT_ID` | the tenant ID |
+| secret | `AZURE_SUBSCRIPTION_ID` | a subscription ID the identity can sign in to |
+| secret | `EVAL_STORAGE_ACCOUNT` | storage account name |
+| secret | `EVAL_CONTAINER` | container name |
+| variable | `EVAL_PREFIX` | the sample's prefix, for example `sample-2026-12-v1` |
+| variable | `EVAL_LABELS_SHA256` | optional: `shasum -a 256 labels.jsonl`, fails the run if the labels change |
+
+Account and container are secrets so GitHub masks them in logs. The runner step will need its own model credential in the same environment (see below).
+
+### The plugin run hook
+
+The step "Produce the bundle (headless plugin run)" calls `evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>`. That script does not exist yet and the step fails with a clear error until it does. It belongs to the headless runner work (built off plugin PR #7), not here. The scorer expects from it:
+
+- one `bonsen.invoice.bundle/v2` JSON at `<bundle-out.json>`, valid against `local-bundle.schema.json`, at most 50 invoices
+- `file.name` of each invoice equal to the PDF name in `labels.jsonl`
+- nothing printed from the invoices (its output is discarded anyway)
+
+The workflow can only be dispatched once it is on `main` (GitHub lists dispatchable workflows from the default branch).

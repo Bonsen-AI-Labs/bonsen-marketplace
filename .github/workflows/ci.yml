@@ -23,7 +23,7 @@ jobs:
         run: node scripts/build-manifests.mjs --check
 
       - name: Invoice acceptance harness tests
-        run: node --test evals/invoice-acceptance/score.test.mjs
+        run: node --test evals/invoice-acceptance/*.test.mjs
 
       - name: Manifests, skills and paths
         run: node scripts/validate.mjs

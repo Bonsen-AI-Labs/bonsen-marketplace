@@ -2,7 +2,7 @@
 // Acceptance scorer for invoice extraction: a Node port of the Luca evals (accuracy, classification,
 // markdown and excel reports) that scores a bonsen.invoice.bundle/v2 instead of a pipeline run.
 //   node score.mjs --bundle <bundle.json> --labels <labels.jsonl> [--out report.md] [--xlsx report.xlsx]
-//                  [--json report.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--fail-under <pct>]
+//                  [--json report.json] [--summary-json counts.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--fail-under <pct>]
 // Stdlib only. Prints the markdown report unless --out is given. Importable: run({ bundle, labels, ... }).
 
 import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
@@ -69,7 +69,7 @@ function fieldCell(f, label, extraction, verification, { tol = AMOUNT_TOL, minCo
   if (label[f.key] === undefined) return null; // not labelled: not counted
   const expRaw = label[f.key], exp = clean(f.kind, expRaw);
   const cell = (outcome, got, note = "", caughtBy = "") => ({ field: f.name, expected: expRaw ?? "(none)", got: got ?? "(none)", outcome, note, caughtBy });
-  if (exp === undefined) throw new Error(`label for "${f.name}" is not a usable ${f.kind}: ${JSON.stringify(expRaw)}`);
+  if (exp === undefined) throw new Error(`the "${f.name}" label is not a usable ${f.kind}`); // never echo the label: it may be real data
   const reading = extraction[f.key], raw = pick(f, reading), got = clean(f.kind, raw);
   if (got === undefined) return cell("fp", raw, "unparseable value");
   if (got === null) return cell(exp === null ? "tn" : "fn", raw, exp === null ? "" : "nothing extracted");
@@ -143,7 +143,7 @@ const isPdf = (p) => {
 // One result per label, plus bundle invoices that have no label.
 export function score(labels, bundle, { pdfs, ...opts } = {}) {
   const byFile = new Map(bundle.invoices.map((i) => [i.file.name, i]));
-  const results = labels.map((label) => {
+  const results = labels.map((label, n) => {
     const inv = byFile.get(label.file);
     byFile.delete(label.file);
     const r = { id: label.id ?? label.file, file: label.file, cells: [], classification: [], status: "scored", fallback: label.manual_fallback ?? "not tested", expectUnreadable: !!label.expect_unreadable };
@@ -151,7 +151,9 @@ export function score(labels, bundle, { pdfs, ...opts } = {}) {
     if (!inv) return { ...r, status: "NOT IN BUNDLE" };
     if (!inv.extraction) return { ...r, status: "FAILED", error: "no extraction in bundle" };
     r.verified = !!inv.verification;
-    for (const f of FIELDS) { const c = fieldCell(f, label.expected, inv.extraction, inv.verification, opts); if (c) r.cells.push(c); }
+    try {
+      for (const f of FIELDS) { const c = fieldCell(f, label.expected, inv.extraction, inv.verification, opts); if (c) r.cells.push(c); }
+    } catch (e) { throw new Error(`label ${n + 1}: ${e.message}`); } // by position, not by file name
     r.cells.push(...taxCells(label.expected, inv.extraction, opts.tol));
     r.classification = classification(label.expected, inv.extraction);
     return r;
@@ -218,6 +220,20 @@ export function workbook(s) {
   return xlsx([["Accuracy per field", t.perField], ["Mismatches", t.mismatches], ["Failed and fallback", t.failed], ["Classification", t.classification]]);
 }
 
+// Counts only: no file names, no values. Safe for a public job summary.
+export function aggregate(s) {
+  return {
+    invoices: s.results.length,
+    scored: s.results.filter((r) => r.status === "scored").length,
+    failed_or_unreadable: s.failed.length,
+    manual_fallback: Object.fromEntries(["worked", "failed", "not tested"].map((k) => [k, s.failed.filter((r) => r.fallback === k).length])),
+    unlabelled_in_bundle: s.unlabelled.length,
+    total: s.total, accuracy: s.accuracy, automated: s.automated, unflagged_fp: s.unflagged,
+    per_field: Object.fromEntries(s.perField.map((f) => [f.name, { ...f.counts, accuracy: accuracy(f.counts), automated: automated(f.counts) }])),
+    classification: { correct: s.classification.correct, total: s.classification.total },
+  };
+}
+
 export function run({ bundle, labels, pdfs, tol, minConfidence }) {
   const b = typeof bundle === "string" ? JSON.parse(readFileSync(bundle, "utf8")) : bundle;
   if (!Array.isArray(b.invoices)) throw new Error("Not an invoice bundle (no invoices array).");
@@ -230,7 +246,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2);
   const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
   if (!opt("--labels") || !opt("--bundle")) {
-    console.error("Usage: node score.mjs --bundle <bundle.json> --labels <labels.jsonl> [--out report.md] [--xlsx report.xlsx] [--json report.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--fail-under <pct>]");
+    console.error("Usage: node score.mjs --bundle <bundle.json> --labels <labels.jsonl> [--out report.md] [--xlsx report.xlsx] [--json report.json] [--summary-json counts.json] [--pdfs <dir>] [--min-confidence 0.9] [--strict] [--fail-under <pct>]");
     process.exit(2);
   }
   try {
@@ -238,6 +254,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (opt("--out")) writeFileSync(opt("--out"), text); else process.stdout.write(text);
     if (opt("--xlsx")) writeFileSync(opt("--xlsx"), workbook(summary));
     if (opt("--json")) writeFileSync(opt("--json"), JSON.stringify({ total: summary.total, accuracy: summary.accuracy, automated: summary.automated, unflagged: summary.unflagged, perField: summary.perField, classification: summary.classification, failed: summary.failed.map((r) => ({ file: r.file, status: r.status, fallback: r.fallback })), mismatches: tables(summary).mismatches.slice(1) }, null, 2) + "\n");
+    if (opt("--summary-json")) writeFileSync(opt("--summary-json"), JSON.stringify(aggregate(summary), null, 2) + "\n");
     // Gates are opt-in. The real-invoice acceptance sample passes neither; a CI runner on synthetic PDFs may.
     if (a.includes("--strict") && summary.unflagged) process.exit(1);
     if (opt("--fail-under") && summary.accuracy * 100 < Number(opt("--fail-under"))) process.exit(1);
