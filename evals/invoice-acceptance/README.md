@@ -95,17 +95,16 @@ The real invoices and labels are too heavy for git, so they live in Azure Blob S
 | secret | `AZURE_SUBSCRIPTION_ID` | a subscription ID the identity can sign in to |
 | secret | `EVAL_STORAGE_ACCOUNT` | storage account name |
 | secret | `EVAL_CONTAINER` | container name |
+| secret | `ANTHROPIC_API_KEY` | Claude Code credential, passed only to the headless extraction step |
 | variable | `EVAL_PREFIX` | the sample's prefix, for example `sample-2026-12-v1` |
 | variable | `EVAL_LABELS_SHA256` | required: `shasum -a 256 labels.jsonl`. The run fails if the labels change. It also fails with no PDFs, or if the PDF count differs from the label count |
 
-Account and container are secrets so GitHub masks them in logs. The runner step will need its own model credential in the same environment (see below).
+GitHub masks the account and container names in logs because they are secrets.
 
 ### The plugin run hook
 
-The step "Produce the bundle (headless plugin run)" runs without any Azure login and calls `evals/invoice-acceptance/produce-bundle.sh <pdf-dir> <bundle-out.json>`. That script does not exist yet and the step fails with a clear error until it does. It belongs to the headless runner work (built off plugin PR #7), not here. The scorer expects from it:
+The step "Produce the bundle (headless plugin run)" calls `scripts/ci/produce-bundle.sh <pdf-dir> <bundle-out.json>` after Azure logout. The runner uses the plugin's current month in IST for the review batch, processes the supplied PDFs in local mode and writes one validated `bonsen.invoice.bundle/v2` JSON covering every PDF. The scoring step reads the labels separately. GitHub discards the hook's output because it can contain invoice details.
 
-- one `bonsen.invoice.bundle/v2` JSON at `<bundle-out.json>`, valid against `local-bundle.schema.json`, at most 50 invoices
-- `file.name` of each invoice equal to the PDF name in `labels.jsonl`
-- nothing printed from the invoices (its output is discarded anyway)
+With Node 22 and Claude Code installed, add `--dry-run` after the two paths to check PDF staging, fingerprinting and isolated plugin installation without model calls. A dry run leaves the output path untouched.
 
 The workflow can only be dispatched once it is on `main` (GitHub lists dispatchable workflows from the default branch).

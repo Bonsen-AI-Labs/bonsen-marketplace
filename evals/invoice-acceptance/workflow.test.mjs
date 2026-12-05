@@ -61,10 +61,10 @@ test("workflow: the full report artifact is off by default, private-repo only, r
   assert.equal([...live.matchAll(/upload-artifact/g)].length, 1);
 });
 
-test("workflow: the plugin run is a documented hook that fails loudly while missing and hides its output", () => {
+test("workflow: the plugin hook receives the PDF directory and output path and hides its output", () => {
   const h = step("Produce the bundle (headless plugin run)");
-  assert.match(h, /produce-bundle\.sh/);
-  assert.match(h, /is missing/);
+  assert.match(h, /HOOK=scripts\/ci\/produce-bundle\.sh/);
+  assert.match(h, /"\$HOOK" "\$SAMPLE\/pdfs" "\$WORK\/bundle\.json"/);
   assert.match(h, />\/dev\/null 2>&1/);
 });
 
@@ -109,7 +109,11 @@ test("workflow: secrets are passed per step, never job-wide, and the job runs on
   assert.doesNotMatch(job, /\n    env:/);
   assert.match(live, /if: github\.ref == 'refs\/heads\/main'/);
   const holders = live.split(/\n      - /).filter((s) => /secrets\./.test(s)).map((s) => /name: (.*)/.exec(s)[1]);
-  assert.deepEqual(holders, ["Azure login (OIDC, read-only identity)", "Download the pinned sample"]);
+  assert.deepEqual(holders, [
+    "Azure login (OIDC, read-only identity)",
+    "Download the pinned sample",
+    "Produce the bundle (headless plugin run)",
+  ]);
 });
 
 test("workflow: scoring requires every label scored; keep_report is refused loudly on a public repo before any download", () => {
