@@ -26,8 +26,8 @@ Everything is kept in `.bonsen/` in the user's working folder. Settings: `.bonse
    - `status` is `duplicate`, `failed`, `flagged` (any other flag) or `extracted`.
 8. **Save.** Add the records to `results.json`: `file`, `size`, `path`, `link`, `status`, `flags`, `extraction`, `verification`, `reviewed: false`, `decision: null`, `pushed: null`. Never edit a reviewed record's values except when the user corrects them.
 9. **Review table.** Show one table, a row per new invoice: file (linked to its source), vendor, GSTIN, bill number, bill date, subtotal, tax, total, and flags. Flagged rows first. Ask the user to decide each row: **approve**, **correct** a value, **exclude** (never push it) or **hold** (decide later). Write each answer into the record's `decision`: `{ "action": "approved" | "corrected" | "excluded" | "held", "changes": [{ "field", "from", "to" }], "at": "<date and time>" }`. A correction is written into `extraction` too. Only `approved` and `corrected` set `reviewed: true`. Below the table, one line of counts: new, skipped, duplicates, failed (by file name), flagged, and whether accounting data was used. Don't repeat invoice values elsewhere.
-10. **Decisions table.** When the user has decided (or says they're done), show a second table of their decisions, a row per invoice that has one: file (linked), vendor, bill number, decision, and what changed (`field: from → to`, or "no change"). Held rows say "waiting for you". End with one line of counts: approved, corrected, excluded, held, and how many are still undecided. The same table, with the accounting result added, is shown again after `/push-to-accounting`.
-11. **Next.** "Next: `/push-to-accounting <YYYY-MM>`."
+10. **Decisions table.** When the user has decided (or says they're done), show a second table of their decisions, a row per invoice that has one: file (linked), vendor, bill number, decision, and what changed (`field: from → to`, or "no change"). Held rows say "waiting for you". End with one line of counts: approved, corrected, excluded, held, and how many are still undecided. The same table, with the accounting result added, is shown again after `/push-to-crm`.
+11. **Next.** "Next: `/push-to-crm <YYYY-MM>`."
 
 ## Rate limits
 
@@ -35,7 +35,7 @@ If a tool answers "too many requests" (HTTP 429), wait the seconds it gives (10 
 
 ## Never
 
-- Never write to the accounting app here. Only `/push-to-accounting` writes, after the user says yes.
+- Never write to the accounting app here. Only `/push-to-crm` writes, after the user says yes.
 - Never invent a vendor, tax or TDS section.
 - Never guess a printed value. Unprinted is `null` with a `null_reason` (except currency: INR when none is printed).
 - Never convert currency, and never send invoice contents to an app other than the user's storage and accounting apps.

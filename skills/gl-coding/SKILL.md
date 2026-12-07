@@ -43,7 +43,7 @@ Ask for anything missing. Never guess a number. Use what the user attached first
 - **Bank and card lines** for the month: any bank CSV the user attaches.
 - **The client's rules:** a rules memo in the client's words, past coded transactions (an export), or a short chat (top vendors, owners, anything unusual).
 - **The client's existing bank rules** in their accounting software (or just a list). Lines those rules already handle stay there; don't redo them.
-- **Open bills** up to the month end: through Composio, from the client's accounting app, bills with status open, overdue and partially paid. Bills pushed by `/push-to-accounting` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.
+- **Open bills** up to the month end: through Composio, from the client's accounting app, bills with status open, overdue and partially paid. Bills pushed by `/push-to-crm` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.
 - **Three settings:** the review limit (any line above it goes to Review), the account for "not sure" lines (for example Ask My Accountant), and the exact name of their Accounts Payable account.
 - **Tax withheld on payments:** ask whether they deduct tax before paying vendors (TDS in India). If yes, the payment is the bill minus the tax, so fill the TDS column on the Bills tab.
 

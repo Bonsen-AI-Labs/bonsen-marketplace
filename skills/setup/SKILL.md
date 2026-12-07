@@ -18,7 +18,7 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
 ## Steps
 
 1. **Composio.** Check the meta tools as the `composio` skill says. If missing, stop with its message.
-2. **Ask which apps.** Never assume. Ask two questions, with these examples and "another": "Where are your invoice files?" (SharePoint, OneDrive, Google Drive, Dropbox, Box) and "Which accounting software do you use?" (Zoho Books, QuickBooks, Xero, Tally). Search `COMPOSIO_SEARCH_TOOLS` for each answer and read its connection status. Connect any that are not active, as the `composio` skill says, and save the toolkit names Composio returns. If the user has no accounting software yet, extraction still works: skip the accounting steps and say `/push-to-accounting` needs one.
+2. **Ask which apps.** Never assume. Ask two questions, with these examples and "another": "Where are your invoice files?" (SharePoint, OneDrive, Google Drive, Dropbox, Box) and "Which accounting software do you use?" (Zoho Books, QuickBooks, Xero, Tally). Search `COMPOSIO_SEARCH_TOOLS` for each answer and read its connection status. Connect any that are not active, as the `composio` skill says, and save the toolkit names Composio returns. If the user has no accounting software yet, extraction still works: skip the accounting steps and say `/push-to-crm` needs one.
 3. **Accounting workspace.** If the app has organizations, companies or tenants, list them through Composio. If there is one, confirm it; if several, ask which. Save its id and name as `accounting.workspace`. If the app has none, skip.
 4. **Company.** Ask for the company's GSTIN (15 characters) and name. Check the GSTIN has 15 characters; ask again if not.
 5. **Folder.** Ask for the invoice folder (the path, or the link from Share → Copy link). List it through Composio, following the pitfalls the search returned (for example, a SharePoint path must be rooted at its site). It must open as a folder, not a file.
@@ -37,7 +37,7 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
    | Company | GSTIN saved |
    | A month's invoices | The dry run found PDFs |
 
-   All ✅: "Ready. Next: `/run-invoice-extraction <YYYY-MM>`, review the table, then `/push-to-accounting <YYYY-MM>`. For bank and card lines use `/gl-coding`." Any ❌: say the fix and run that check again when the user says it's done.
+   All ✅: "Ready. Next: `/run-invoice-extraction <YYYY-MM>`, review the table, then `/push-to-crm <YYYY-MM>`. For bank and card lines use `/gl-coding`." Any ❌: say the fix and run that check again when the user says it's done.
 11. **Offer a schedule** (only when all ✅). Ask: run extraction weekly, every 2 weeks, monthly, or no. If the tool has a scheduler (in Claude Code: the `schedule` skill), schedule `/run-invoice-extraction` for the current month; repeats are safe because extracted files are skipped. A scheduled run never pushes to the accounting app. If the tool has no scheduler, say so.
 
 ## Fixes

@@ -1,6 +1,6 @@
 ---
-name: push-to-accounting
-description: Write reviewed invoices to the user's accounting app through Composio after asking, as bills plus the vendors they need. Works with whatever accounting software was chosen in setup. Give YYYY-MM for a month's reviewed invoices. Use when the user asks to push invoices or vendors to their books.
+name: push-to-crm
+description: Write reviewed invoices to the user's CRM or accounting app through Composio after asking, as bills plus the vendors they need. Works with whatever accounting software was chosen in setup. Give YYYY-MM for a month's reviewed invoices. Use when the user asks to push invoices or vendors to their books.
 ---
 
 Follow the `composio` skill for every app call. Write to the accounting app only what the user reviewed and says yes to. Keep replies short.
