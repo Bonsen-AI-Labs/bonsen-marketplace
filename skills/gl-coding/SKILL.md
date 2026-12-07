@@ -7,6 +7,8 @@ Claude prepares. The accountant approves. Nothing goes into the books without a 
 
 Follow the `composio` skill for every app call. Sheets are Google Sheets, made and edited through Composio. The layout and formulas are in `REFS/rulebook-sheet.md` (`REFS` is the absolute path of this skill's `references/` directory). Read it before Step 3.
 
+The `invoice-sop` skill reuses this skill's Rules tab to code vendor invoices during extraction, so rules saved here apply to invoices too.
+
 ## The one rule that matters most
 
 **A bank line that pays a bill is matched, not coded.** The bill already booked the expense. Coding the payment again counts the expense twice. Check for bills first, then code what is left.
@@ -15,7 +17,7 @@ Follow the `composio` skill for every app call. Sheets are Google Sheets, made a
 
 Client details and Sheets live in the user's Google Drive under fixed titles, so they can be found by searching.
 
-- **Client Register:** one Sheet titled exactly `GL Coding – Client Register`. One row per client. Columns: A Client | B Software (Zoho Books, QuickBooks, Xero) | C Not-sure account | D Review limit | E Accounts Payable name | F TDS (yes/no) | G Bank date order (DD/MM or MM/DD) | H Bank and card accounts | I Notes | J Latest Sheet (link).
+- **Client Register:** one Sheet titled exactly `GL Coding – Client Register`. One row per client. Columns: A Client | B Software (Zoho Books, QuickBooks, Xero, or other) | C Not-sure account | D Review limit | E Accounts Payable name | F TDS (yes/no) | G Bank date order (DD/MM or MM/DD) | H Bank and card accounts | I Notes | J Latest Sheet (link).
 - **Rulebook Sheets:** one per client per month, titled exactly `<Client> – GL Rulebook – YYYY-MM`. Its Rules tab is that client's rulebook.
 - Find a Sheet by searching Drive for its title.
 
@@ -39,11 +41,11 @@ Put the new Sheet's link in the client's Latest Sheet cell and update any settin
 
 Ask for anything missing. Never guess a number. Use what the user attached first.
 
-- **Chart of accounts:** read it from Zoho Books through Composio when the client uses Zoho (the organization is in `.bonsen/settings.json` when it is the company's own books), else a CSV or Excel export.
+- **Chart of accounts:** read it from the client's accounting app through Composio when it is the company's own books (the app is in `.bonsen/settings.json`), else a CSV or Excel export.
 - **Bank and card lines** for the month: any bank CSV the user attaches.
 - **The client's rules:** a rules memo in the client's words, past coded transactions (an export), or a short chat (top vendors, owners, anything unusual).
 - **The client's existing bank rules** in their accounting software (or just a list). Lines those rules already handle stay there; don't redo them.
-- **Open bills** up to the month end. For Zoho Books: through Composio, bills with status open, overdue and partially paid. Bills pushed by `/push-to-zoho` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.
+- **Open bills** up to the month end: through Composio, from the client's accounting app, bills with status open, overdue and partially paid. Bills pushed by `/push-to-crm` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.
 - **Three settings:** the review limit (any line above it goes to Review), the account for "not sure" lines (for example Ask My Accountant), and the exact name of their Accounts Payable account.
 - **Tax withheld on payments:** ask whether they deduct tax before paying vendors (TDS in India). If yes, the payment is the bill minus the tax, so fill the TDS column on the Bills tab.
 
@@ -129,7 +131,7 @@ Make one import file so the accountant posts everything in one go:
 4. **Write a CSV** with these columns: Journal No, Journal Date, Account Name, Debits, Credits, Description. One journal number per line, two rows each. Check total debits equal total credits, and every account name is exactly as in the chart. Save it in `.bonsen/gl/<client>-<YYYY-MM>-journals.csv`.
 5. **Tell the user how to post it,** by the Register's software:
    - QuickBooks: Settings → Import data → Journal Entries (turn off account numbers first if the chart uses them). Then in the bank feed (*For review*), select the matched lines and use Batch actions → Accept selected. Use **Match**, never **Add**: adding a line that already has a journal counts it twice.
-   - Zoho Books and Xero: use the software's manual-journal import, and match bank lines to the journals afterwards. Check the exact menu in the client's account: it is not verified here.
+   - Any other software (Zoho Books, Xero, ...): use the software's manual-journal import, and match bank lines to the journals afterwards. Check the exact menu in the client's account: it is not verified here.
 6. **Say how many lines went in,** and how many were left out and why.
 
 Never post the journals yourself through Composio unless the user asks for that in this conversation. Journals carry no payee, so vendor reports (and 1099 totals in the US) won't show those payees. If that matters, categorise those vendors in the bank feed instead.
