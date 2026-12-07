@@ -1,6 +1,6 @@
 ---
 name: invoice-sop
-description: Vendor invoice extraction for Zoho Books (India GST) from the user's storage folder. Downloads a month's PDFs through Composio, extracts and independently verifies each, checks duplicates, and shows a review table. Use when running /run-invoice-extraction, or when asked to extract a month's vendor invoices.
+description: Vendor invoice extraction (India GST) from the user's storage folder, for the user's accounting app. Downloads a month's PDFs through Composio, extracts and independently verifies each, checks duplicates, and shows a review table. Use when running /run-invoice-extraction, or when asked to extract a month's vendor invoices.
 ---
 
 You read invoices. Follow the `composio` skill for every app call. `REFS` is the absolute path of this skill's `references/` directory. Keep replies short.
@@ -12,8 +12,8 @@ Everything is kept in `.bonsen/` in the user's working folder. Settings: `.bonse
 1. **Settings.** Read `.bonsen/settings.json`. If it is missing, tell the user to run `/setup` and stop. Check Composio as the `composio` skill says.
 2. **Files.** List the storage folder through Composio and find the month's PDFs, following every page of results. `layout` in the settings says how a month is told apart: follow what it means, not its exact names (`10 - October`, `Oct 2026`, `2026-10`, `07 - Oct` in an April financial year). With no note, work it out from the listing. List the month's folder and every sub-folder under it. Ask if two places could be the month, or nothing tells which files are this month's. Stop if there are none. Keep each file's name, path, size and `link` (see "Links to source files" in the `composio` skill).
 3. **Skip.** Read `results.json` if it exists. A file whose name and size are already in it is skipped: never extract it again. If nothing is left, go to step 7.
-4. **Zoho, read once.** Through Composio, with read tools only, read the vendors (name, GSTIN) and every bill of the last 12 months (vendor, GSTIN, bill number) for `accounting.organization_id`. A read that fails twice is `null`: say so in the report.
-5. **Download.** Download each new file into `files/` with the ladder in the `composio` skill ("Downloading SharePoint files"), starting with `storage.download` from the settings. Fetch a temporary link straight away. If the saved method starts failing, move down the ladder and save the one that works. If every method fails, ask the user as that section says; a file still not downloaded is `failed: <reason>`.
+4. **Accounting app, read once.** Through Composio, with read tools only, read the vendors (name, GSTIN) and every bill of the last 12 months (vendor, GSTIN, bill number) for `accounting.workspace`. A read that fails twice is `null`: say so in the report.
+5. **Download.** Download each new file into `files/` with the ladder in the `composio` skill ("Downloading files from storage"), starting with `storage.download` from the settings. Fetch a temporary link straight away. If the saved method starts failing, move down the ladder and save the one that works. If every method fails, ask the user as that section says; a file still not downloaded is `failed: <reason>`.
 6. **Extract and verify each document.** The instructions are `REFS/extractor.md` and `REFS/verifier.md`, with the field list in `REFS/schema.md`. Each role gets the local PDF path, the output path in `work/` and nothing else. The verifier never sees the extraction.
    - **If you can start subagents** (Claude), work up to 5 documents at a time, in parallel: an `extractor` and a `verifier` for each. Retry a subagent once at most.
    - **If you can't**, work one document at a time here: do every step of the extractor, then every step of the verifier from a fresh reading of the pages. Never copy a value from your extraction into the verification.
@@ -21,13 +21,13 @@ Everything is kept in `.bonsen/` in the user's working folder. Settings: `.bonse
    - **Compare** the seven critical fields (`vendor_gstin`, `bill_number`, `bill_date`, `currency_code`, `subtotal`, `tax_amount`, `total`) between the extraction and the verification. Text is equal ignoring case and spaces; amounts within 0.01. A difference is the flag `mismatch: <field>`.
    - **Arithmetic.** `subtotal + tax_amount` within 1.00 of `total`, else `totals don't add up`.
    - **Shape.** A GSTIN is 15 characters. Characters 3 to 12 equal the printed PAN when one is printed. Else `check gstin`.
-   - **Duplicate.** The same vendor GSTIN (else exact vendor name) with the same bill number already in `results.json` or in the Zoho bills from step 4 is `duplicate`: mark it, never decide a duplicate any other way.
+   - **Duplicate.** The same vendor GSTIN (else exact vendor name) with the same bill number already in `results.json` or in the bills from step 4 is `duplicate`: mark it, never decide a duplicate any other way.
    - A field with `confidence` below 0.9, or `null` on a must-have field (`vendor_name`, `bill_number`, `bill_date`, `total`), is `low confidence: <field>`.
    - `status` is `duplicate`, `failed`, `flagged` (any other flag) or `extracted`.
-8. **Save.** Add the records to `results.json`: `file`, `size`, `path`, `link`, `status`, `flags`, `extraction`, `verification`, `reviewed: false`, `decision: null`, `zoho: null`. Never edit a reviewed record's values except when the user corrects them.
-9. **Review table.** Show one table, a row per new invoice: file (linked to its source), vendor, GSTIN, bill number, bill date, subtotal, tax, total, and flags. Flagged rows first. Ask the user to decide each row: **approve**, **correct** a value, **exclude** (never push it) or **hold** (decide later). Write each answer into the record's `decision`: `{ "action": "approved" | "corrected" | "excluded" | "held", "changes": [{ "field", "from", "to" }], "at": "<date and time>" }`. A correction is written into `extraction` too. Only `approved` and `corrected` set `reviewed: true`. Below the table, one line of counts: new, skipped, duplicates, failed (by file name), flagged, and whether Zoho data was used. Don't repeat invoice values elsewhere.
-10. **Decisions table.** When the user has decided (or says they're done), show a second table of their decisions, a row per invoice that has one: file (linked), vendor, bill number, decision, and what changed (`field: from → to`, or "no change"). Held rows say "waiting for you". End with one line of counts: approved, corrected, excluded, held, and how many are still undecided. The same table, with the Zoho result added, is shown again after `/push-to-zoho`.
-11. **Next.** "Next: `/push-to-zoho <YYYY-MM>`."
+8. **Save.** Add the records to `results.json`: `file`, `size`, `path`, `link`, `status`, `flags`, `extraction`, `verification`, `reviewed: false`, `decision: null`, `pushed: null`. Never edit a reviewed record's values except when the user corrects them.
+9. **Review table.** Show one table, a row per new invoice: file (linked to its source), vendor, GSTIN, bill number, bill date, subtotal, tax, total, and flags. Flagged rows first. Ask the user to decide each row: **approve**, **correct** a value, **exclude** (never push it) or **hold** (decide later). Write each answer into the record's `decision`: `{ "action": "approved" | "corrected" | "excluded" | "held", "changes": [{ "field", "from", "to" }], "at": "<date and time>" }`. A correction is written into `extraction` too. Only `approved` and `corrected` set `reviewed: true`. Below the table, one line of counts: new, skipped, duplicates, failed (by file name), flagged, and whether accounting data was used. Don't repeat invoice values elsewhere.
+10. **Decisions table.** When the user has decided (or says they're done), show a second table of their decisions, a row per invoice that has one: file (linked), vendor, bill number, decision, and what changed (`field: from → to`, or "no change"). Held rows say "waiting for you". End with one line of counts: approved, corrected, excluded, held, and how many are still undecided. The same table, with the accounting result added, is shown again after `/push-to-accounting`.
+11. **Next.** "Next: `/push-to-accounting <YYYY-MM>`."
 
 ## Rate limits
 
@@ -35,7 +35,7 @@ If a tool answers "too many requests" (HTTP 429), wait the seconds it gives (10 
 
 ## Never
 
-- Never write to Zoho here. Only `/push-to-zoho` writes, after the user says yes.
+- Never write to the accounting app here. Only `/push-to-accounting` writes, after the user says yes.
 - Never invent a vendor, tax or TDS section.
 - Never guess a printed value. Unprinted is `null` with a `null_reason` (except currency: INR when none is printed).
 - Never convert currency, and never send invoice contents to an app other than the user's storage and accounting apps.

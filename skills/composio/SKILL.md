@@ -1,6 +1,6 @@
 ---
 name: composio
-description: How every Bonsen Finance skill reaches the user's apps (SharePoint or other storage, Zoho Books, Google Sheets, CRM) through Composio. Other Bonsen skills load this first. Use when a skill says to follow the composio skill, or before any read or write in the user's apps.
+description: How every Bonsen Finance skill reaches the user's apps (any storage, accounting, spreadsheet or CRM app the user chose) through Composio. Other Bonsen skills load this first. Use when a skill says to follow the composio skill, or before any read or write in the user's apps.
 ---
 
 Composio is the one required connector for Bonsen Finance. All app access goes through it.
@@ -15,7 +15,7 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 
 ## How to call an app
 
-1. `COMPOSIO_SEARCH_TOOLS` with the task in plain words and the app name (`list files in a SharePoint folder`). Start a session on the first call and pass the returned session id on every later Composio call.
+1. `COMPOSIO_SEARCH_TOOLS` with the task in plain words and the app name (`list files in a folder in <the user's storage app>`). Start a session on the first call and pass the returned session id on every later Composio call.
 2. Read the plan and pitfalls it returns. Tools shown without a full schema need `COMPOSIO_GET_TOOL_SCHEMAS` first. Never guess a tool's arguments.
 3. If the app has no active connection, call `COMPOSIO_MANAGE_CONNECTIONS` with its toolkit name, give the user the link, and wait with `COMPOSIO_WAIT_FOR_CONNECTIONS`. Never run a tool without an active connection.
 4. Run tools with `COMPOSIO_MULTI_EXECUTE_TOOL`. Page through results until the last page.
@@ -23,20 +23,20 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 
 Tool slugs change. The ones named in other Bonsen skills are examples of what to look for; use what the search returns.
 
-## Downloading SharePoint files
+## Downloading files from storage
 
-The default download (`SHARE_POINT_DOWNLOAD_FILE_BY_SERVER_RELATIVE_URL`) returns a temporary link that sometimes expires or fails. Try these in order and stop at the first that gives a real PDF (it opens and has pages). Say which one worked.
+Use the storage app's download tool. Many return a temporary link that sometimes expires or fails. Try these in order and stop at the first that gives a real PDF (it opens and has pages). Say which one worked.
 
-1. **`composio`:** the default download. If the link failed or expired, run the tool once more for a fresh link and fetch it straight away.
-2. **`graph`:** a Composio connection to SharePoint or OneDrive through the Microsoft Graph API. Search `COMPOSIO_SEARCH_TOOLS` for "download a file from SharePoint with Microsoft Graph". If that toolkit has an active connection, use its download tool.
-3. **`m365`:** the Microsoft 365 connector, only if it is already enabled in the user's AI tool (its file tools answer). Use it to read the file directly. This is the one allowed use of a direct connector: file downloads only, never Zoho, never writes, and never when the connector is not already enabled.
-4. **Ask.** If none works, stop and ask the user to do one of these, then try again: connect SharePoint through the Graph API in Composio (give the `COMPOSIO_MANAGE_CONNECTIONS` link), or enable the Microsoft 365 connector (in Claude: Settings → Connectors). Never skip the file or guess its contents.
+1. **`composio`:** the app's default download through Composio. If the link failed or expired, run the tool once more for a fresh link and fetch it straight away.
+2. **`graph`** (SharePoint and OneDrive only): a Composio connection to them through the Microsoft Graph API. Search `COMPOSIO_SEARCH_TOOLS` for "download a file with Microsoft Graph". If that toolkit has an active connection, use its download tool.
+3. **`m365`** (SharePoint and OneDrive only): the Microsoft 365 connector, only if it is already enabled in the user's AI tool (its file tools answer). Use it to read the file directly. This is the one allowed use of a direct connector: file downloads only, never an accounting app, never writes, and never when the connector is not already enabled.
+4. **Ask.** If none works, stop and ask the user to reconnect the storage app in Composio (give the `COMPOSIO_MANAGE_CONNECTIONS` link). For SharePoint, also offer: connect it through the Graph API in Composio, or enable the Microsoft 365 connector (in Claude: Settings → Connectors). Then try again. Never skip the file or guess its contents.
 
 ## Links to source files
 
 Every table that lists a document links its file name to the file in the place it lives, so the user can open it. Get the link when you list the folder, and keep it as the record's `link`:
 
-1. The listing's web address for the file, if it returns one (for SharePoint, a `LinkingUrl`, `LinkingUri` or `webUrl` field; ask for it in `select`).
+1. The listing's web address for the file, if it returns one (SharePoint: `LinkingUrl` or `webUrl`; Google Drive: `webViewLink`; ask for it in the fields list).
 2. Else build it: the site's address plus the file's server-relative path, with spaces and special characters percent-encoded.
 3. Else search `COMPOSIO_SEARCH_TOOLS` for "get a sharing link or web URL for a file" in the user's storage app and use it. Create a sharing link only when that is the only way, never a public one.
 4. No link at all: show the plain path as text and say so once. Never invent a link.
