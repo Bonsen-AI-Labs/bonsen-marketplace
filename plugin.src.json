@@ -1,7 +1,7 @@
 {
   "name": "bonsen-finance",
   "displayName": "Bonsen Finance plugin",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "Vendor invoice extraction, Zoho Books bills and bank-line GL coding, run through Composio. Connect Composio, then say \"set up Bonsen Finance\".",
   "author": { "name": "Bonsen AI Labs", "url": "https://bonsen.ai" },
   "homepage": "https://bonsen.ai",

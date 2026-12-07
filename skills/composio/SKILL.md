@@ -32,6 +32,17 @@ The default download (`SHARE_POINT_DOWNLOAD_FILE_BY_SERVER_RELATIVE_URL`) return
 3. **`m365`:** the Microsoft 365 connector, only if it is already enabled in the user's AI tool (its file tools answer). Use it to read the file directly. This is the one allowed use of a direct connector: file downloads only, never Zoho, never writes, and never when the connector is not already enabled.
 4. **Ask.** If none works, stop and ask the user to do one of these, then try again: connect SharePoint through the Graph API in Composio (give the `COMPOSIO_MANAGE_CONNECTIONS` link), or enable the Microsoft 365 connector (in Claude: Settings → Connectors). Never skip the file or guess its contents.
 
+## Links to source files
+
+Every table that lists a document links its file name to the file in the place it lives, so the user can open it. Get the link when you list the folder, and keep it as the record's `link`:
+
+1. The listing's web address for the file, if it returns one (for SharePoint, a `LinkingUrl`, `LinkingUri` or `webUrl` field; ask for it in `select`).
+2. Else build it: the site's address plus the file's server-relative path, with spaces and special characters percent-encoded.
+3. Else search `COMPOSIO_SEARCH_TOOLS` for "get a sharing link or web URL for a file" in the user's storage app and use it. Create a sharing link only when that is the only way, never a public one.
+4. No link at all: show the plain path as text and say so once. Never invent a link.
+
+Show links as Markdown, `[file name](link)`.
+
 ## Never
 
 - Never write anywhere (create, update, delete, send) unless the skill's own step says to and the user said yes.
