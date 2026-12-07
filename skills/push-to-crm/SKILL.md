@@ -9,7 +9,15 @@ Month: the `YYYY-MM` the user gave, else the current month in IST. Read `.bonsen
 
 Pushable: `reviewed: true` (decision approved or corrected, never excluded or held), `status` not `duplicate` or `failed`, and `pushed` null (records from older runs call this field `zoho`: treat it the same). Count the rest (`not reviewed`, `already pushed`, `failed`). If nothing is pushable, report the counts and stop.
 
-1. **Ask first. Write nothing until the user says yes.** Show one table, a row per invoice (file linked to its source, vendor, bill number, bill date, place of supply, total). Then say which vendors don't exist in the app yet (below). Ask: "Create N bills and V new vendors in <the app>?" If the user excludes some, push only the rest.
+1. **Ask first. Write nothing until the user says yes.** Show the table, then the summary below as short bullets, never a paragraph. Leave out a bullet that would be empty. So the bullets are real, first do the read-only parts: look up the vendors (step 2, without creating any) and check for existing bills (step 3.1, without recording any).
+   - Table: a row per invoice (file linked to its source, vendor, bill number, bill date, place of supply, total).
+   - Summary, in this order:
+     - **Bills to create:** N, total amount.
+     - **New vendors:** V, then one sub-bullet each (name, GSTIN). Vendors that already exist are not listed.
+     - **Already in the app:** bills that exist, one sub-bullet each (vendor, bill number). They are not created again.
+     - **Left out:** not reviewed, excluded, held, failed, one count each.
+     - **Not done:** no PDFs are uploaded, and the account and TDS stay at the app's defaults.
+   - Then one question: "Create N bills and V new vendors in <the app>?" If the user excludes some, push only the rest.
 2. **Vendors.** Read the app's vendors (suppliers, or contacts of type vendor). For each invoice find the vendor by tax ID (GSTIN), else exact name. Found: use it. Missing: create it from the invoice's values only (name, GSTIN, currency, place of supply), with the vendor-create tool `COMPOSIO_SEARCH_TOOLS` finds.
 3. **Bills**, one invoice at a time:
    1. **Duplicate guard.** If the app already has a bill with that vendor and bill number, don't create it: set `pushed` in the record to its id and count it "already in the app".
@@ -18,4 +26,10 @@ Pushable: `reviewed: true` (decision approved or corrected, never excluded or he
 
    A failed or timed-out create is never retried in this run (the duplicate guard catches it next time): note the error and go on.
 4. **Decisions table.** Show the user's decisions again, a row per invoice in the month: file (linked), vendor, bill number, decision (approved, corrected, excluded, held, or not reviewed), what changed, and the result in the app (created with its bill number, already there, failed with the reason, or not pushed). Make the bill number a link to `pushed_link` when there is one.
-5. **Report.** Show each created bill as `[bill number](pushed_link)`, then one line: created, already there, vendors created, failed with reasons, not reviewed. Then: "For the bank and card lines, use `/gl-coding`."
+5. **Report.** As bullets, not a paragraph:
+   - **Created:** each bill as `[bill number](pushed_link)`.
+   - **Vendors created:** count, then names.
+   - **Already there:** count.
+   - **Failed:** each with its reason.
+   - **Not reviewed:** count.
+   - **Next:** "For the bank and card lines, use `/gl-coding`."
