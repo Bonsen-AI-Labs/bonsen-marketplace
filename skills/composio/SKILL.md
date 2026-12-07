@@ -7,7 +7,7 @@ Composio is the one required connector for Bonsen Finance. All app access goes t
 
 ## The rule
 
-Use Composio for every read and write in the user's apps (storage, accounting, spreadsheets, CRM). Never use a direct connector for the same app (a Zoho Books, Microsoft 365, Google Drive or QuickBooks connector), even if one is installed, unless the user says so in this conversation. Never fall back to a direct connector when Composio fails: report the failure.
+Use Composio for every read and write in the user's apps (storage, accounting, spreadsheets, CRM). Never use a direct connector for the same app (a Zoho Books, Microsoft 365, Google Drive or QuickBooks connector), even if one is installed, unless the user says so in this conversation. Never fall back to a direct connector when Composio fails: report the failure. The one exception is downloading SharePoint files, below.
 
 ## Check it first
 
@@ -22,6 +22,15 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 5. A tool that answers `successful: false` failed, even if the HTTP status was 200. Treat "not found" as a real error, not an empty result.
 
 Tool slugs change. The ones named in other Bonsen skills are examples of what to look for; use what the search returns.
+
+## Downloading SharePoint files
+
+The default download (`SHARE_POINT_DOWNLOAD_FILE_BY_SERVER_RELATIVE_URL`) returns a temporary link that sometimes expires or fails. Try these in order and stop at the first that gives a real PDF (it opens and has pages). Say which one worked.
+
+1. **`composio`:** the default download. If the link failed or expired, run the tool once more for a fresh link and fetch it straight away.
+2. **`graph`:** a Composio connection to SharePoint or OneDrive through the Microsoft Graph API. Search `COMPOSIO_SEARCH_TOOLS` for "download a file from SharePoint with Microsoft Graph". If that toolkit has an active connection, use its download tool.
+3. **`m365`:** the Microsoft 365 connector, only if it is already enabled in the user's AI tool (its file tools answer). Use it to read the file directly. This is the one allowed use of a direct connector: file downloads only, never Zoho, never writes, and never when the connector is not already enabled.
+4. **Ask.** If none works, stop and ask the user to do one of these, then try again: connect SharePoint through the Graph API in Composio (give the `COMPOSIO_MANAGE_CONNECTIONS` link), or enable the Microsoft 365 connector (in Claude: Settings → Connectors). Never skip the file or guess its contents.
 
 ## Never
 

@@ -3,7 +3,7 @@
 The Bonsen Finance plugin (`bonsen-finance`) runs finance workflows as plain skills and subagents. It has no backend, no login and no UI. Composio is the one required connector.
 
 - Start with the `setup` skill. It checks Composio, connects storage and Zoho Books through it, and saves `.bonsen/settings.json`.
-- Every read or write in the user's apps goes through Composio (see the `composio` skill). Never use a direct connector for the same app, even if one is installed, unless the user says so in the conversation.
+- Every read or write in the user's apps goes through Composio (see the `composio` skill). Never use a direct connector for the same app, even if one is installed, unless the user says so in the conversation. The one exception is SharePoint file downloads, which may fall back to the Microsoft 365 connector when it is already enabled (see the `composio` skill).
 - Never write to Zoho Books, or anywhere else, without the user's yes in this conversation.
 - Users see "Bonsen Finance plugin", never "marketplace". Keep the repo name and the required manifest file names.
 
