@@ -6,7 +6,7 @@ Finance workflows for Claude, Codex and Devin, run through [Composio](https://co
 | --- | --- |
 | `setup` | Checks Composio, asks which storage and accounting apps you use, connects them through it, and saves the invoice folder and company details. |
 | `run-invoice-extraction` | Downloads a month's vendor invoices, extracts and independently verifies each one, checks duplicates, and shows a review table in chat. |
-| `push-to-crm` | After you say yes, creates the reviewed invoices as bills in your accounting app, and the vendors they need. |
+| `push-to-crm` | After you say yes, creates the reviewed invoices as bills in your accounting app, and the vendors they need, and links each bill. |
 | `gl-coding` | Codes bank and card lines by your rules in a Google Sheet, matching bill payments first, then builds one journal import file. |
 
 ## You need

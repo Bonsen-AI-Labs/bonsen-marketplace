@@ -10,7 +10,7 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
 ```json
 {
   "storage": { "toolkit": "<storage app>", "folder": "<path or link>", "layout": "<note>", "download": "composio | graph | m365" },
-  "accounting": { "toolkit": "<accounting app>", "workspace": { "id": "<id>", "name": "<name>" } },
+  "accounting": { "toolkit": "<accounting app>", "workspace": { "id": "<id>", "name": "<name>" }, "bill_url": "<link pattern, optional>" },
   "company": { "name": "<name>", "gstin": "<15 characters>" }
 }
 ```
@@ -20,25 +20,26 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
 1. **Composio.** Check the meta tools as the `composio` skill says. If missing, stop with its message.
 2. **Ask which apps.** Never assume. Ask two questions, with these examples and "another": "Where are your invoice files?" (SharePoint, OneDrive, Google Drive, Dropbox, Box) and "Which accounting software do you use?" (Zoho Books, QuickBooks, Xero, Tally). Search `COMPOSIO_SEARCH_TOOLS` for each answer and read its connection status. Connect any that are not active, as the `composio` skill says, and save the toolkit names Composio returns. If the user has no accounting software yet, extraction still works: skip the accounting steps and say `/push-to-crm` needs one.
 3. **Accounting workspace.** If the app has organizations, companies or tenants, list them through Composio. If there is one, confirm it; if several, ask which. Save its id and name as `accounting.workspace`. If the app has none, skip.
-4. **Company.** Ask for the company's GSTIN (15 characters) and name. Check the GSTIN has 15 characters; ask again if not.
-5. **Folder.** Ask for the invoice folder (the path, or the link from Share → Copy link). List it through Composio, following the pitfalls the search returned (for example, a SharePoint path must be rooted at its site). It must open as a folder, not a file.
-6. **Learn the layout.** A folder can be laid out any way: month folders, financial-year folders with months inside, vendor folders, or one flat folder. List it and enough sub-folders to see how one month is told apart. Write that in two or three plain sentences with a real example, e.g. "Financial-year folders (`FY 2026-27`), then one folder per month (`08 - Nov`). Invoices sit in vendor sub-folders." If nothing in the names tells the month, ask the user how to tell and write their answer.
-7. **Confirm and save.** Show the folder, the layout and the organization. On yes, write `.bonsen/settings.json`.
-8. **Prove a download.** Download one PDF from the folder with the ladder in the `composio` skill ("Downloading files from storage"), and open it. Save the method that worked as `storage.download`. If the default fails and no other method is available, explain why this happens (the default uses a temporary link) and ask the user to either connect SharePoint through the Graph API in Composio, or enable the Microsoft 365 connector (already-enabled is enough). Run the check again when they say it's done. Skip this step only when the folder has no PDFs yet.
-9. **Dry run.** Following the layout as `invoice-sop` step 3 does, find the most recent month with files and count its PDFs. Extract nothing.
-10. **Report.** One table, ✅ or ❌ and what you saw:
+4. **Bill link.** So pushed bills can be linked, ask: "Open any bill in <the app> and paste its web address. Skip if you'd rather not." In what they paste, replace the bill's id with `{bill_id}` and the workspace's id (organization or company, if it appears) with `{workspace_id}`, and save the result as `accounting.bill_url`, for example `https://books.zoho.in/app/{workspace_id}#/bills/{bill_id}`. Keep the user's own domain: the data center differs by account. If you can't tell which part is the bill id, ask once more, then skip. Never build a link from a guessed pattern.
+5. **Company.** Ask for the company's GSTIN (15 characters) and name. Check the GSTIN has 15 characters; ask again if not.
+6. **Folder.** Ask for the invoice folder (the path, or the link from Share → Copy link). List it through Composio, following the pitfalls the search returned (for example, a SharePoint path must be rooted at its site). It must open as a folder, not a file.
+7. **Learn the layout.** A folder can be laid out any way: month folders, financial-year folders with months inside, vendor folders, or one flat folder. List it and enough sub-folders to see how one month is told apart. Write that in two or three plain sentences with a real example, e.g. "Financial-year folders (`FY 2026-27`), then one folder per month (`08 - Nov`). Invoices sit in vendor sub-folders." If nothing in the names tells the month, ask the user how to tell and write their answer.
+8. **Confirm and save.** Show the folder, the layout and the organization. On yes, write `.bonsen/settings.json`.
+9. **Prove a download.** Download one PDF from the folder with the ladder in the `composio` skill ("Downloading files from storage"), and open it. Save the method that worked as `storage.download`. If the default fails and no other method is available, explain why this happens (the default uses a temporary link) and ask the user to either connect SharePoint through the Graph API in Composio, or enable the Microsoft 365 connector (already-enabled is enough). Run the check again when they say it's done. Skip this step only when the folder has no PDFs yet.
+10. **Dry run.** Following the layout as `invoice-sop` step 3 does, find the most recent month with files and count its PDFs. Extract nothing.
+11. **Report.** One table, ✅ or ❌ and what you saw:
 
    | Check | Proves |
    | --- | --- |
    | Composio | The meta tools answer |
    | Storage | Folder listed |
    | Download | A PDF downloaded and opened, and by which method |
-   | Accounting app | Workspace and vendors readable |
+   | Accounting app | Workspace and vendors readable, and whether bills can be linked |
    | Company | GSTIN saved |
    | A month's invoices | The dry run found PDFs |
 
    All ✅: "Ready. Next: `/run-invoice-extraction <YYYY-MM>`, review the table, then `/push-to-crm <YYYY-MM>`. For bank and card lines use `/gl-coding`." Any ❌: say the fix and run that check again when the user says it's done.
-11. **Offer a schedule** (only when all ✅). Ask: run extraction weekly, every 2 weeks, monthly, or no. If the tool has a scheduler (in Claude Code: the `schedule` skill), schedule `/run-invoice-extraction` for the current month; repeats are safe because extracted files are skipped. A scheduled run never pushes to the accounting app. If the tool has no scheduler, say so.
+12. **Offer a schedule** (only when all ✅). Ask: run extraction weekly, every 2 weeks, monthly, or no. If the tool has a scheduler (in Claude Code: the `schedule` skill), schedule `/run-invoice-extraction` for the current month; repeats are safe because extracted files are skipped. A scheduled run never pushes to the accounting app. If the tool has no scheduler, say so.
 
 ## Fixes
 
