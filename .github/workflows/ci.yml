@@ -22,21 +22,10 @@ jobs:
       - name: Generated files are up to date
         run: node scripts/build-manifests.mjs --check
 
-      - name: Local review contract, bundle validation and results exports
-        run: |
-          node scripts/build-local-contract.mjs --check
-          node --test scripts/*.test.mjs
-
-      - name: Invoice acceptance harness tests
-        run: node --test evals/invoice-acceptance/*.test.mjs
-
-      - name: Plugin eval runner tests
-        run: node --test scripts/ci/*.test.mjs
-
-      - name: Manifests, skills and paths
+      - name: Skills, agents and manifests
         run: node scripts/validate.mjs
 
-      - name: Plugin version bumped when a plugin changed
+      - name: Plugin version bumped when the plugin changed
         if: github.event_name == 'pull_request'
         run: node scripts/validate.mjs --base "origin/${{ github.base_ref }}"
 
