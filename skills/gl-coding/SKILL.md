@@ -7,6 +7,8 @@ Claude prepares. The accountant approves. Nothing goes into the books without a 
 
 Follow the `composio` skill for every app call. Sheets are Google Sheets, made and edited through Composio. The layout and formulas are in `REFS/rulebook-sheet.md` (`REFS` is the absolute path of this skill's `references/` directory). Read it before Step 3.
 
+The `invoice-sop` skill reuses this skill's Rules tab to code vendor invoices during extraction, so rules saved here apply to invoices too.
+
 ## The one rule that matters most
 
 **A bank line that pays a bill is matched, not coded.** The bill already booked the expense. Coding the payment again counts the expense twice. Check for bills first, then code what is left.

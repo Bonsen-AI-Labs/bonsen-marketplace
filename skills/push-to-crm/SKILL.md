@@ -13,19 +13,20 @@ Pushable: `reviewed: true` (decision approved or corrected, never excluded or he
    - Table: a row per invoice (file linked to its source, vendor, bill number, bill date, place of supply, total).
    - Summary, in this order:
      - **Bills to create:** N, total amount.
+     - **Coded to:** each GL account with its invoice count. **No account chosen:** how many, which use the app's default.
      - **New vendors:** V, then one sub-bullet each (name, GSTIN). Vendors that already exist are not listed.
      - **Already in the app:** bills that exist, one sub-bullet each (vendor, bill number). They are not created again.
      - **Left out:** not reviewed, excluded, held, failed, one count each.
-     - **Not done:** no PDFs are uploaded, and the account and TDS stay at the app's defaults.
+     - **Not done:** no PDFs are uploaded, and TDS stays at the app's default.
    - Then one question: "Create N bills and V new vendors in <the app>?" If the user excludes some, push only the rest.
 2. **Vendors.** Read the app's vendors (suppliers, or contacts of type vendor). For each invoice find the vendor by tax ID (GSTIN), else exact name. Found: use it. Missing: create it from the invoice's values only (name, GSTIN, currency, place of supply), with the vendor-create tool `COMPOSIO_SEARCH_TOOLS` finds.
 3. **Bills**, one invoice at a time:
    1. **Duplicate guard.** If the app already has a bill with that vendor and bill number, don't create it: set `pushed` in the record to its id and count it "already in the app".
-   2. **Create** the bill with the app's create-bill tool, using exactly the invoice's values: vendor, bill number, bill date, due date, currency, GSTIN, place of supply, reference number, adjustment, and every line (item name, description, HSN/SAC, quantity, rate, item total). Where the app has GST tax rates, use the one whose percentage matches the line's `tax_rate`; if none matches, leave it blank and say so. Leave the account and TDS to the app's defaults: never pick an account, tax name or TDS section. Put one line in the bill's notes, if it has a notes field: `Extracted by Bonsen from <file name>. Original stays in <storage folder>.` The PDF is not uploaded.
+   2. **Create** the bill with the app's create-bill tool, using exactly the invoice's values: vendor, bill number, bill date, due date, currency, GSTIN, place of supply, reference number, adjustment, and every line (item name, description, HSN/SAC, quantity, rate, item total). Where the app has GST tax rates, use the one whose percentage matches the line's `tax_rate`; if none matches, leave it blank and say so. Set every line's account to the invoice's `gl.account_id` when it has one; with none, leave the account to the app's default. Leave TDS to the app's defaults: never pick a tax name or TDS section. Put one line in the bill's notes, if it has a notes field: `Extracted by Bonsen from <file name>. Original stays in <storage folder>.` The PDF is not uploaded.
    3. **Record.** Save the bill id in the record's `pushed` and its link in `pushed_link`. The link is, in this order: `accounting.bill_url` with `{bill_id}` and `{workspace_id}` filled in; else the web address the create response returns, if it has one; else one from a get-link tool that `COMPOSIO_SEARCH_TOOLS` finds; else none (show the bill number as plain text, and say once that `/setup` can add a link pattern). Never guess a pattern.
 
    A failed or timed-out create is never retried in this run (the duplicate guard catches it next time): note the error and go on.
-4. **Decisions table.** Show the user's decisions again, a row per invoice in the month: file (linked), vendor, bill number, decision (approved, corrected, excluded, held, or not reviewed), what changed, and the result in the app (created with its bill number, already there, failed with the reason, or not pushed). Make the bill number a link to `pushed_link` when there is one.
+4. **Decisions table.** Show the user's decisions again, a row per invoice in the month: file (linked), vendor, bill number, GL account, decision (approved, corrected, excluded, held, or not reviewed), what changed, and the result in the app (created with its bill number, already there, failed with the reason, or not pushed). Make the bill number a link to `pushed_link` when there is one.
 5. **Report.** As bullets, not a paragraph:
    - **Created:** each bill as `[bill number](pushed_link)`.
    - **Vendors created:** count, then names.
