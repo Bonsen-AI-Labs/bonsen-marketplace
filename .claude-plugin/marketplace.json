@@ -1,6 +1,6 @@
 {
   "name": "bonsen",
-  "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
+  "description": "Vendor invoice extraction, Zoho Books bills and bank-line GL coding, run through Composio. Connect Composio, then say \"set up Bonsen Finance\".",
   "owner": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"
@@ -9,7 +9,7 @@
     {
       "name": "bonsen-finance",
       "source": "./",
-      "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start."
+      "description": "Vendor invoice extraction, Zoho Books bills and bank-line GL coding, run through Composio. Connect Composio, then say \"set up Bonsen Finance\"."
     }
   ]
 }

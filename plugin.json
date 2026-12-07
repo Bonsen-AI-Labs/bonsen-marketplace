@@ -1,21 +1,21 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bonsen-finance",
-  "version": "3.2.2",
-  "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
+  "version": "4.0.0",
+  "description": "Vendor invoice extraction, Zoho Books bills and bank-line GL coding, run through Composio. Connect Composio, then say \"set up Bonsen Finance\".",
   "author": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"
   },
-  "homepage": "https://platform.bonsen.ai",
+  "homepage": "https://bonsen.ai",
   "repository": "https://github.com/Bonsen-AI-Labs/bonsen-marketplace",
   "license": "MIT",
   "keywords": [
     "finance",
     "invoices",
-    "sharepoint",
+    "zoho-books",
     "gst",
-    "accounting-export"
+    "composio"
   ],
   "extensions": {
     "com.openai": {

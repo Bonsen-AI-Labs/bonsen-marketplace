@@ -1,42 +1,14 @@
 {
   "name": "bonsen-finance",
   "displayName": "Bonsen Finance plugin",
-  "version": "3.2.2",
-  "description": "Review vendor invoices in the browser from PDFs, or in a connected Bonsen workspace. Export CSV or Excel for Zoho Books, Xero and QuickBooks. Say \"set up Bonsen Finance\" to start.",
-  "author": {
-    "name": "Bonsen AI Labs",
-    "url": "https://bonsen.ai"
-  },
-  "homepage": "https://platform.bonsen.ai",
+  "version": "4.0.0",
+  "description": "Vendor invoice extraction, Zoho Books bills and bank-line GL coding, run through Composio. Connect Composio, then say \"set up Bonsen Finance\".",
+  "author": { "name": "Bonsen AI Labs", "url": "https://bonsen.ai" },
+  "homepage": "https://bonsen.ai",
   "license": "MIT",
-  "keywords": [
-    "finance",
-    "invoices",
-    "sharepoint",
-    "gst",
-    "accounting-export"
-  ],
+  "keywords": ["finance", "invoices", "zoho-books", "gst", "composio"],
   "category": "Productivity",
   "onboardingSkill": "setup",
-  "mcpServers": {
-    "invoice": {
-      "url": "https://api.bonsen.ai/mcp/invoice"
-    }
-  },
-  "authentication": "ON_USE",
-  "build": {
-    "skill": "invoice-sop",
-    "extraInputs": [
-      "skills/invoice-sop/references/local-contract.json",
-      "skills/invoice-sop/references/workflow-profile.schema.json",
-      "skills/invoice-sop/scripts/workflow-profile.mjs",
-      "skills/invoice-sop/scripts/local-bundle.mjs",
-      "skills/run-invoice-extraction/SKILL.md",
-      "skills/setup/SKILL.md",
-      "skills/export-invoices/SKILL.md",
-      "scripts/bonsen-export.mjs"
-    ]
-  },
   "icon": "./assets/icon.png",
   "privacyPolicyUrl": "https://bonsen.ai/privacy"
 }
