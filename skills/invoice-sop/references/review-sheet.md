@@ -19,18 +19,20 @@ Title `Bonsen Invoices – FY 2026-27` (the financial year, April to March, that
 - **One per month**, named like `Jan '26`, `Feb '26` (three-letter month, apostrophe, two-digit year), in month order. The run's `YYYY-MM` maps to it (`2026-01` is `Jan '26`). Created by the first run for that month.
 - **Accounts**: the whole chart of accounts from the accounting app, every type, not only expense accounts or the ones used this month. Columns: `Account` (full name, parent included), `Type`, `Id`. Refreshed on every run.
 
-Columns of a month tab. The same columns in the same order on every tab and every workbook, with these exact headers: never reorder, rename, add or drop one. Invoice facts first (the good-to-have ones hidden), then what Claude worked out, then the person's decisions last. Read a tab back by header name, not position.
+Columns of a month tab. The same columns in the same order on every tab and every workbook, with these exact headers: never reorder, rename, add or drop one on your own. Invoice facts first (the good-to-have ones hidden), then what Claude worked out, then the person's decisions last. Read a tab back by header name, not position.
 
 | Column | Content |
 | --- | --- |
 | File | The file name, linked to its source |
 | Vendor, GSTIN, Bill number, Bill date, Subtotal, Tax, Total | From the extraction. Always shown |
-| *Hidden:* Vendor PAN, Due date, Currency, CGST, SGST, IGST, Cess, Tax rate, Place of supply, Order number, Adjustment, Line items, Lowest confidence | The rest of the extraction, in this order. Filled for every row, but the columns are hidden so the sheet stays easy to scan. `Line items` is one cell, one line per item: `name, HSN/SAC, qty × rate = amount`. `Lowest confidence` is the smallest `confidence` of the row's fields |
+| *Hidden:* Vendor PAN, Due date, Currency, CGST, SGST, IGST, Cess, Tax rate, Place of supply, Order number, Adjustment, Line items, Lowest confidence | The rest of the extraction, in this order. Filled for every row, but the columns are hidden so the sheet stays easy to scan. `Line items` is one cell, one line per item: `name, HSN/SAC, qty × rate = amount`. `Lowest confidence` is the smallest `confidence` of the row's fields, formatted as a percentage |
 | Review? | Claude's call: `Yes` when a person must look at the row (below), else blank |
-| Why | Claude's reasons: every flag, and for an unsure account its ranked options with reasons. Else how the account was chosen (`rule`, `history`, `reading`) |
+| Why | Claude's reasons. Always starts with `Confidence NN%` (the row's lowest field confidence, `confidence` × 100, rounded), and when a flag concerns a field, give its own percentage, e.g. `Total 62%`. Then every flag, and for an unsure account its ranked options with reasons. Else how the account was chosen (`rule`, `history`, `reading`) |
 | GL account | Claude's pick, which the person can change. The whole column is a dropdown of the `Accounts` tab |
 | Approve | Checkbox: one click to approve the row |
 | Exclude | Checkbox: never push this row. Both unticked means not decided (held) |
+| Comments | The reviewer's free text, for example `Bill date should be Feb 2026, not Jan` or `GL should be Software subscriptions`. Claude reads and acts on it at the next sync (see "Sync decisions") |
+| Approved by | Filled by `/push-to-crm` when it pushes the row: `Auto` for a confident row pushed without a person approving it, `Person` for one the person approved or corrected. Blank until pushed or when excluded |
 | Result | Filled by `/push-to-crm`: `Draft bill <number>` linked to the bill, `Already in the app`, or the failure |
 
 Hide the good-to-have columns with the format's own hide-column feature (not deleted, not zero width), so a person can unhide them. If the format can't hide columns, group them or put them last-but-before `Review?` as they are, and say so once.
@@ -39,19 +41,28 @@ Hide the good-to-have columns with the format's own hide-column feature (not del
 
 ## Summary panel
 
-To the right of each month tab's table, leave one empty column, then a small panel at the top of the sheet. Every figure is a formula over the table, so it updates as people tick boxes. No pasted numbers.
+To the right of each month tab's table, leave one empty column, then the panel at the top of the sheet. Every figure is a formula over the table, so it updates as people tick boxes. No pasted numbers.
+
+Layout: a merged title cell `Summary` across the panel's two columns, then one row per KPI with the label in the first column and its value in the second. Put a thin border around the whole panel and under each row, bold the labels and right-align the values, so every value is clearly next to its label.
 
 | KPI | Formula over |
 | --- | --- |
 | **Remaining for approval** | rows with neither Approve nor Exclude ticked |
 | Of those, needing review | the same rows with `Review?` = `Yes` |
 | Approved / Excluded | count of each tick |
+| **Auto-approved and pushed** | rows whose `Approved by` is `Auto` |
+| Approved by a person and pushed | rows whose `Approved by` is `Person` |
 | Invoices, total amount, total tax | the table's rows and its Total and Tax columns |
 | Amount approved | Total where Approve is ticked |
 | Duplicates, failed | rows whose `Why` says so |
 | Top 3 vendors by amount | grouped Total by vendor |
 
-Charts, only when the format can draw them (a chart that can't be drawn is skipped, never faked with text): a progress bar or donut of Approved, Excluded and Remaining, and a bar chart of Total by GL account. Build them from the panel's cells, not the raw rows. Where there are no charts, the KPI figures alone stay.
+Put two small helper tables under the KPIs, as formulas: Approved, Excluded and Remaining with their counts, and Total by GL account (the accounts used this month). Always draw these two charts from the helper cells, next to the panel, never skip them quietly:
+
+1. **Donut** of Approved, Excluded and Remaining.
+2. **Bar chart** of Total by GL account.
+
+Use the format's real chart feature: for an `.xlsx`, native Excel charts (for example `openpyxl.chart` `DoughnutChart` and `BarChart`, anchored beside the panel); for Google Sheets or a Claude sheet, its chart or embedded-chart call. Open the result and check the charts appear. If the format truly can't draw charts, say so in one line and keep the KPI figures. Never fake a chart with text.
 
 New rows go under the existing rows of the month tab, flagged rows first within a run's batch. Never overwrite a row a person has touched.
 
@@ -62,9 +73,14 @@ Do this at the start of `/run-invoice-extraction` and `/push-to-crm`, and whenev
 - **Approve** ticked → `approved`; **Exclude** ticked → `excluded`; neither → no decision yet (`held` if the user says to hold it). If both are ticked, Exclude wins.
 - A changed value (vendor, bill number, date, amounts) → `corrected`, with `changes: [{ field, from, to }]`, written into `extraction` too. Do the same for a changed **GL account**: look its `Id` up in the `Accounts` tab, set `gl.source` to `asked` and `sure: true`.
 - An approval or a correction sets `reviewed: true`. Record `at` as the time of the sync.
+- **Comments.** A row's `Comments` cell is an instruction from the reviewer. It is new when its text differs from `comment.text` in the record (empty at first). For each new one, do what it says, using the same fields and rules as above:
+  - A value to change (a month or date, vendor, amount, bill number) or a GL account: apply it exactly as a correction, `changes` and `gl` included, and write the new value into the table cell too. A GL account must exist in the `Accounts` tab; else it is not done.
+  - "Exclude", "hold" or "approve": record that decision. An approval from a comment also ticks the box.
+  - Anything unclear, impossible or beyond these (for example "ask the vendor", "push this now"): change nothing, and say what is needed. A comment never pushes anything; pushing still needs the user's yes in `/push-to-crm`.
+  - Save `comment: { "text", "outcome": "done: <what changed>" | "not done: <why>", "at" }` in the record, and start the row's `Why` with `Comment: <outcome>` so the reviewer sees what happened. Leave their comment text in the cell. If the comment gives a month other than the tab's, the row stays here and `Why` says so.
 - If the user says "approve everything that isn't highlighted", approve every undecided row without `Review?`, and tick their Approve boxes.
 
-Tell the user in one line how many rows were approved, corrected, excluded, held and still undecided.
+Tell the user in one line how many rows were approved, corrected, excluded, held and still undecided, and how many comments were acted on or not done.
 
 ## Scheduled runs
 
