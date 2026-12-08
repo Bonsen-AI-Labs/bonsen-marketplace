@@ -34,6 +34,22 @@ Columns of a month tab, in order:
 
 **A row needs review** when its `status` is `flagged`, `duplicate` or `failed`, or its `gl` is unsure or null. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence.
 
+## Summary panel
+
+To the right of each month tab's table, leave one empty column, then a small panel at the top of the sheet. Every figure is a formula over the table, so it updates as people tick boxes. No pasted numbers.
+
+| KPI | Formula over |
+| --- | --- |
+| **Remaining for approval** | rows with neither Approve nor Exclude ticked |
+| Of those, needing review | the same rows with `Review?` = `Yes` |
+| Approved / Excluded | count of each tick |
+| Invoices, total amount, total tax | the table's rows and its Total and Tax columns |
+| Amount approved | Total where Approve is ticked |
+| Duplicates, failed | rows whose `Why` says so |
+| Top 3 vendors by amount | grouped Total by vendor |
+
+Charts, only when the format can draw them (a chart that can't be drawn is skipped, never faked with text): a progress bar or donut of Approved, Excluded and Remaining, and a bar chart of Total by GL account. Build them from the panel's cells, not the raw rows. Where there are no charts, the KPI figures alone stay.
+
 New rows go under the existing rows of the month tab, flagged rows first within a run's batch. Never overwrite a row a person has touched.
 
 ## Sync decisions
