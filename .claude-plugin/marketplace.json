@@ -1,6 +1,6 @@
 {
   "name": "bonsen",
-  "description": "Vendor invoice extraction, bills in your accounting app and bank-line GL coding, run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\".",
+  "description": "Invoice gathering from email and chats, vendor invoice extraction, bills in your accounting app and bank-line GL coding, run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\".",
   "owner": {
     "name": "Bonsen AI Labs",
     "url": "https://bonsen.ai"
@@ -9,7 +9,7 @@
     {
       "name": "bonsen-finance",
       "source": "./",
-      "description": "Vendor invoice extraction, bills in your accounting app and bank-line GL coding, run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\"."
+      "description": "Invoice gathering from email and chats, vendor invoice extraction, bills in your accounting app and bank-line GL coding, run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\"."
     }
   ]
 }
