@@ -19,18 +19,24 @@ Title `Bonsen Invoices – FY 2026-27` (the financial year, April to March, that
 - **One per month**, named like `Jan '26`, `Feb '26` (three-letter month, apostrophe, two-digit year), in month order. The run's `YYYY-MM` maps to it (`2026-01` is `Jan '26`). Created by the first run for that month.
 - **Accounts**: the whole chart of accounts from the accounting app, every type, not only expense accounts or the ones used this month. Columns: `Account` (full name, parent included), `Type`, `Id`. Refreshed on every run.
 
-Columns of a month tab, in order:
+Columns of a month tab. The same columns in the same order on every tab and every workbook, with these exact headers: never reorder, rename, add or drop one. Invoice facts first, then what Claude worked out, then the person's decisions last. Read a tab back by header name, not position.
 
-| Column | Content |
-| --- | --- |
-| Review? | `Yes` when a person must look at the row (below), else blank |
-| Approve | Checkbox: one click to approve the row |
-| Exclude | Checkbox: never push this row. Both unticked means not decided (held) |
-| File | The file name, linked to its source |
-| Vendor, GSTIN, Bill number, Bill date, Subtotal, Tax, Total | From the extraction |
-| GL account | The whole column is a dropdown of the `Accounts` tab. Holds the chosen account |
-| Why | Why it needs review: every flag, and for an unsure account its ranked options with reasons. Else how the account was chosen (`rule`, `history`, `reading`) |
-| Result | Filled by `/push-to-crm`: `Draft bill <number>` linked to the bill, `Already in the app`, or the failure |
+| # | Column | Content |
+| --- | --- | --- |
+| A | File | The file name, linked to its source |
+| B | Vendor | From the extraction |
+| C | GSTIN | From the extraction |
+| D | Bill number | From the extraction |
+| E | Bill date | From the extraction |
+| F | Subtotal | From the extraction |
+| G | Tax | From the extraction |
+| H | Total | From the extraction |
+| I | Review? | Claude's call: `Yes` when a person must look at the row (below), else blank |
+| J | Why | Claude's reasons: every flag, and for an unsure account its ranked options with reasons. Else how the account was chosen (`rule`, `history`, `reading`) |
+| K | GL account | Claude's pick, which the person can change. The whole column is a dropdown of the `Accounts` tab |
+| L | Approve | Checkbox: one click to approve the row |
+| M | Exclude | Checkbox: never push this row. Both unticked means not decided (held) |
+| N | Result | Filled by `/push-to-crm`: `Draft bill <number>` linked to the bill, `Already in the app`, or the failure |
 
 **A row needs review** when its `status` is `flagged`, `duplicate` or `failed`, or its `gl` is unsure or null. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence.
 
