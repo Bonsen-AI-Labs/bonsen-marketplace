@@ -14,3 +14,4 @@ The Bonsen Finance plugin (`bonsen-finance`) runs finance workflows as plain ski
 - Bump the version in `plugin.src.json` whenever anything under `skills/`, `agents/` or `assets/` changes. CI fails otherwise.
 - No symlinks. GitHub-based installers don't reliably follow them.
 - Don't add an MCP server to the plugin. Composio is the user's own connector.
+- Keep the `extractor` and `verifier` agents on a small model (`model: haiku` in their frontmatter). Sonnet is the largest allowed, for a retry only. Don't set them to Opus or `inherit`.
