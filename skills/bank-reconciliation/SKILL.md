@@ -1,0 +1,89 @@
+---
+name: bank-reconciliation
+description: Reconcile one bank or card account for a month. Proves the statement balance equals the books balance, matches lines one to one, sorts every open item by type, cause and age, and flags what blocks the close. Also GL-to-subledger (payables, receivables) and between own entities. Use after gl-coding, at month end, or when the user asks to reconcile.
+---
+
+Claude prepares. A person reviews and signs off. Read only: nothing goes into the books without the user's yes in this conversation.
+
+Follow the `composio` skill for every app call. Run per account, per month. Give the account and YYYY-MM, else ask.
+
+## Step 1: Gather
+
+Never guess a number. Missing input: ask.
+
+- **Statement:** the bank or card statement for the month (PDF or CSV the user gives), with opening and closing balance. The app's bank feed is not a statement: it cannot prove the balance.
+- **Never retype numbers.** Read the statement with the `convert-bank-statement` script (`generic` format) where it supports the bank, and do the matching and sums with a script.
+- **Books:** from the accounting app, the account's balance at month end and every entry in the month (categorized and uncategorized).
+- **Last month's reconciliation:** its closing balances and open items, if any.
+- **gl-coding Sheet** for the month, if any: its bill matches and coded lines.
+- **Settings:** the materiality level (one amount, in the user's currency) and the review thresholds below. Save them in `.bonsen/settings.json` under `recon` and don't ask again.
+
+## Step 2: Match
+
+1. **Opening check.** Statement opening = last month's statement closing. Books opening = last month's books closing. A gap is an item to investigate.
+2. **One to one.** Pair each statement line with one book entry: same amount, same direction, date within 3 days (5 for cards). Use gl-coding's bill matches first. Several candidates: pair by narration; still several, leave open. Never pair one line twice.
+3. **Foreign currency.** A bill in another currency matches the main local-currency debit. A separate fee or markup line on the card (a few days later) is a bank charge, not part of the bill.
+4. **Buckets.** Every line not paired goes in one: **amount break** (same item, amounts differ), **timing break** (pairs, but outside the date window or across the month end), **bank only**, **books only**, **duplicate** (one item booked twice).
+
+## Step 3: Classify
+
+Give each open item a type. The type decides the action.
+
+| Type | Examples | Action |
+|---|---|---|
+| Timing | Cheque issued not cleared, deposit in transit, entry waiting for approval | None. Must clear in 1–5 business days. |
+| Needs entry | Bank charge, interest, fee or markup not booked, wrong amount or account, duplicate, missing entry | Propose an entry. |
+| Investigate | No clear cause, disputed, old, same gap every month | Find the cause, write it down, escalate. |
+
+Add a likely cause to each: timing, FX, fee, duplicate, missing entry, wrong account, data error. A cause is a lead, not a fact. Test it: FX when the foreign amount agrees and the local amount does not; fee when the gap is a few percent with tax on it; duplicate when the same amount, date and narration show twice.
+
+## Step 4: Prove the balance
+
+```
+Balance per statement
++ deposits in transit
+- outstanding payments
+± bank errors
+= Adjusted bank balance
+
+Balance per books
++ credits not booked (interest, refunds)
+- charges not booked (fees, markup)
+± book errors
+= Adjusted book balance
+
+Difference                          must be 0.00
+```
+
+Any difference that is not 0.00: the month cannot close. Say so.
+
+## Step 5: Age and escalate
+
+Age each open item from its first date. Carry it to next month with that date, never as new.
+
+| Age | Status | Action |
+|---|---|---|
+| 0–30 days | Current | Watch |
+| 31–60 | Ageing | Find why it has not cleared |
+| 61–90 | Overdue | Escalate to the reviewer |
+| 90+ | Stale | Escalate to the owner: write off or adjust |
+
+Also escalate: one item above the review limit, total open items above materiality, any unexplained difference, and the same item type in 3 months in a row (fix the process, not only the item). Compare total open items with last month and say if it grew.
+
+## Step 6: Output
+
+- A **Recon** tab in the month's gl-coding Sheet (else a new Sheet titled `<Account> – Reconciliation – YYYY-MM`): the balance proof, then one row per open item: Item, Date, Amount, Bucket, Type, Cause, Age, Action, Owner.
+- Preparer, reviewer and date at the top. The person who books the account should not be the one who signs off its reconciliation.
+- Save `.bonsen/recon/<account>-<YYYY-MM>.json` (balances, open items, result) for next month.
+- **Needs entry** items: bank only lines go to gl-coding to code. Other entries go in gl-coding's journal import file, only after the user approves each one.
+
+## Step 7: Tell the user
+
+One line first: matched N of M lines, difference X, open items K (total). Then the escalated items, then the proposed entries. Don't state tax treatment as fact: flag it.
+
+## Other accounts
+
+The same steps work for:
+
+- **GL to subledger:** the payables (or receivables) control account against the open bills (or invoices) total at month end. Usual causes: manual journal to the control account, bill not yet posted, posting timing.
+- **Between own entities:** entity A's receivable from B against B's payable to A. They must net to zero. Usual causes: booked by one side only, different FX rates, different cut-off.

@@ -12,6 +12,7 @@ Finance workflows for Claude, Codex and Devin, run through [Composio](https://co
 | `month-summary` | When a month is done, emails a short summary: each invoice with its file link and whether it is matched, then the suspense list. |
 | `convert-bank-statement` | Converts a bank statement export into the CSV your accounting app imports (Zoho Books, or a plain CSV any app can map). A Python script does it and checks every row against the bank's balances before writing, so no AI retypes your numbers. Supports HDFC Bank so far; more banks can be added as readers. |
 | `gl-coding` | Codes bank and card lines by your rules in a Google Sheet, matching bill payments first, then builds one journal import file. |
+| `bank-reconciliation` | Proves each bank and card account's statement balance equals the books, sorts every open item by type, cause and age, and flags what blocks the month close. Also payables, receivables and between your own entities. |
 
 ## You need
 

@@ -133,6 +133,7 @@ Make one import file so the accountant posts everything in one go:
    - QuickBooks: Settings → Import data → Journal Entries (turn off account numbers first if the chart uses them). Then in the bank feed (*For review*), select the matched lines and use Batch actions → Accept selected. Use **Match**, never **Add**: adding a line that already has a journal counts it twice.
    - Any other software (Zoho Books, Xero, ...): use the software's manual-journal import, and match bank lines to the journals afterwards. Check the exact menu in the client's account: it is not verified here.
 6. **Say how many lines went in,** and how many were left out and why.
+7. **Then reconcile.** Once the month is posted, run the `bank-reconciliation` skill on each bank and card account to prove the balance.
 
 Never post the journals yourself through Composio unless the user asks for that in this conversation. Journals carry no payee, so vendor reports (and 1099 totals in the US) won't show those payees. If that matters, categorise those vendors in the bank feed instead.
 
