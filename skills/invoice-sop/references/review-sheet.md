@@ -1,0 +1,55 @@
+# Review sheet
+
+Where the user reviews invoices instead of reading a table in chat. One workbook per financial year, one tab per month, so scheduled runs and later visits all land in the same place.
+
+## Formats
+
+`review.format` in the settings, chosen in `/setup`. Use the first the tool can do:
+
+1. **`sheet`**: a spreadsheet the tool makes and shows itself. In Claude, a Claude sheet. In ChatGPT, or any tool that can make and show an `.xlsx` file, an `.xlsx` (keep a copy in `.bonsen/review/`).
+2. **`app`**: a spreadsheet in an app connected through Composio (Google Sheets, Excel). Made and edited as the `composio` skill says.
+3. **`inline`**: the table in chat, as in "Inline table" below. Nothing else changes.
+
+Use dropdowns and row highlighting wherever the format supports them. If it supports neither, the `Review?` and `Why` columns still carry the same information.
+
+## The workbook
+
+Title `Bonsen Invoices – FY 2026-27` (the financial year, April to March, that the month falls in). Find it in the saved link in `.bonsen/review.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. Tabs:
+
+- **One per month**, named `YYYY-MM`. Created by the first run for that month.
+- **Accounts**: the whole chart of accounts from the accounting app, every type, not only expense accounts or the ones used this month. Columns: `Account` (full name, parent included), `Type`, `Id`. Refreshed on every run.
+
+Columns of a month tab, in order:
+
+| Column | Content |
+| --- | --- |
+| Review? | `Yes` when a person must look at the row (below), else blank |
+| Decision | Dropdown: `Approve`, `Exclude`, `Hold`. Blank means not decided |
+| File | The file name, linked to its source |
+| Vendor, GSTIN, Bill number, Bill date, Subtotal, Tax, Total | From the extraction |
+| GL account | The whole column is a dropdown of the `Accounts` tab. Holds the chosen account |
+| Why | Why it needs review: every flag, and for an unsure account its ranked options with reasons. Else how the account was chosen (`rule`, `history`, `reading`) |
+| Result | Filled by `/push-to-crm`: `Draft bill <number>` linked to the bill, `Already in the app`, or the failure |
+
+**A row needs review** when its `status` is `flagged`, `duplicate` or `failed`, or its `gl` is unsure or null. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence.
+
+New rows go under the existing rows of the month tab, flagged rows first within a run's batch. Never overwrite a row a person has touched.
+
+## Sync decisions
+
+Do this at the start of `/run-invoice-extraction` and `/push-to-crm`, and whenever the user says they have reviewed. Read the month tab back and compare each row with its record in `results.json`:
+
+- **Decision** `Approve` → `approved`; `Exclude` → `excluded`; `Hold` → `held`; blank → no decision yet.
+- A changed value (vendor, bill number, date, amounts) → `corrected`, with `changes: [{ field, from, to }]`, written into `extraction` too. Do the same for a changed **GL account**: look its `Id` up in the `Accounts` tab, set `gl.source` to `asked` and `sure: true`.
+- `Approve` or a correction sets `reviewed: true`. Record `at` as the time of the sync.
+- If the user says "approve everything that isn't highlighted", approve every undecided row without `Review?`.
+
+Tell the user in one line how many rows were approved, corrected, excluded, held and still undecided.
+
+## Scheduled runs
+
+A scheduled run never asks anything and never pushes. It extracts, fills the month tab and stops. If `review.notify` is set, it sends one email to that address through Composio, with the workbook link and the counts (new, needing review, duplicates, failed). The person opens the workbook whenever suits them, decides, and runs `/push-to-crm`.
+
+## Inline table
+
+When the format is `inline`, show one table, a row per new invoice, with the same columns (file linked to its source, vendor, GSTIN, bill number, bill date, subtotal, tax, total, GL account with how it was chosen, flags), flagged rows first, and put ⚠️ in front of rows that need review. Ask for a decision per row in chat: **approve**, **correct** a value, **exclude** or **hold**.
