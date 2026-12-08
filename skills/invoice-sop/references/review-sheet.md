@@ -16,7 +16,7 @@ Use dropdowns and row highlighting wherever the format supports them. If it supp
 
 Title `Bonsen Invoices – FY 2026-27` (the financial year, April to March, that the month falls in). Find it in the saved link in `.bonsen/review.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. Tabs:
 
-- **One per month**, named `YYYY-MM`. Created by the first run for that month.
+- **One per month**, named like `Jan '26`, `Feb '26` (three-letter month, apostrophe, two-digit year), in month order. The run's `YYYY-MM` maps to it (`2026-01` is `Jan '26`). Created by the first run for that month.
 - **Accounts**: the whole chart of accounts from the accounting app, every type, not only expense accounts or the ones used this month. Columns: `Account` (full name, parent included), `Type`, `Id`. Refreshed on every run.
 
 Columns of a month tab, in order:
