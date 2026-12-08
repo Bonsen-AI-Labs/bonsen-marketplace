@@ -18,10 +18,34 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
 }
 ```
 
+## Checklist
+
+Setup is not done until every step below is done. Before step 1, show this checklist (with your task-list tool if you have one, else as a list in chat) and tick each line as its step finishes:
+
+- [ ] 1 Composio connected
+- [ ] 2 Storage and accounting apps chosen and connected
+- [ ] 3 Invoice sources chosen, each account connected and read
+- [ ] 4 Accounting workspace
+- [ ] 5 Bill link
+- [ ] 6 Review sheet format
+- [ ] 7 Company name and GSTIN
+- [ ] 8 Invoice folder
+- [ ] 9 Folder layout and example confirmed
+- [ ] 10 Settings saved
+- [ ] 11 PDF download proven
+- [ ] 12 Dry run
+- [ ] 13 Report
+
+Rules:
+
+- Always walk every step in order, even when `.bonsen/settings.json` already exists. Existing values are shown and confirmed in one line, never silently kept, and a step whose value is missing is asked. A step is skipped only by the user's own answer ("none", "no accounting software", "no PDFs yet"), and that answer is recorded in the settings (`sources: []`, and so on) so a later run can tell it was asked.
+- Step 3 is never skipped for lack of an answer: ask it, even if the user only came for extraction.
+- Before step 13, read `.bonsen/settings.json` back and check it has `sources` (a list, empty only if the user said none), `storage` with `folder`, `layout` and `example`, `gather`, `review`, and `company`; and `accounting` unless the user has none. Anything missing sends you back to its step.
+
 ## Steps
 
 1. **Composio.** Check the meta tools as the `composio` skill says. If missing, stop with its message.
-2. **Ask which apps.** Never assume. Ask two questions, with these examples and "another". First: "Which app is your permanent invoice storage, the place where you file invoices once you have them, for example in folders by month?" (SharePoint, OneDrive, Google Drive, Dropbox, Box). Say that where invoices first arrive (email, chats) comes next, and that this storage is where gathered invoices are filed and extraction reads from. Second: "Which accounting software do you use?" (Zoho Books, QuickBooks, Xero, Tally). Search `COMPOSIO_SEARCH_TOOLS` for each answer and read its connection status. Connect any that are not active, as the `composio` skill says, and save the toolkit names Composio returns. If the user has no accounting software yet, extraction still works: skip the accounting steps and say `/push-to-crm` needs one.
+2. **Ask which apps.** Never assume. Ask two questions, with these examples and "another". First: "Which app do you keep your invoices in, once filed?" (SharePoint, OneDrive, Google Drive, Dropbox, Box). Keep it that short: where they arrive is asked next. Second: "Which accounting software do you use?" (Zoho Books, QuickBooks, Xero, Tally). Search `COMPOSIO_SEARCH_TOOLS` for each answer and read its connection status. Connect any that are not active, as the `composio` skill says, and save the toolkit names Composio returns. If the user has no accounting software yet, extraction still works: skip the accounting steps and say `/push-to-crm` needs one.
 3. **Invoice sources.** Invoices reach people in many places. Ask, as a multiple choice and with "another": "Where do vendor invoices reach you?" (Gmail, Outlook, Slack, Microsoft Teams, Notion, WhatsApp or Telegram group chats, Google Drive or a shared inbox folder, another). For each answer search `COMPOSIO_SEARCH_TOOLS` and list the accounts Composio has connected for it (several is normal: a personal and a shared mailbox, two workspaces). Show them by address or workspace name and ask which to monitor, as a multiple choice, with "connect another account"; keep asking that until the user says no more, connecting each new one as the `composio` skill says. Each monitored account is its own entry in `sources`, with its `account`, a `label` the user would recognise, and its own scope. Then ask where to look in each account: a Gmail or Outlook label, folder or sender list; Slack or Teams channels and chats; a Notion page or database; a chat group. Save each as an entry in `sources` with a one-line `scope`. A source with no tool in Composio is said so and left out. "None, I upload them myself" is fine: `sources` stays empty and `/gather-invoices` is not offered. Prove each account with one read of its recent messages or pages; nothing is downloaded or changed.
 4. **Accounting workspace.** If the app has organizations, companies or tenants, list them through Composio. If there is one, confirm it; if several, ask which. Save its id and name as `accounting.workspace`. If the app has none, skip.
 5. **Bill link (silent, no question).** Read one existing bill through Composio. If the response has its web address, replace the bill's id with `{bill_id}` and the workspace's id with `{workspace_id}` and save it as `accounting.bill_url`. If it has none, leave it out: `/push-to-crm` finds links another way. Never build a link from a guessed pattern, and never ask the user for one here.
@@ -32,7 +56,7 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
 10. **Confirm and save.** Show the sources and where each is read, the folder, the layout with its example, the organization and the review format. Ask once, when there are sources, that `/gather-invoices` may upload invoices into month folders in that folder and create missing month folders, never overwrite or delete, and never change a message in a source (`gather.auto_upload` stays false until the schedule step). On yes, write `.bonsen/settings.json`.
 11. **Prove a download.** Download one PDF from the folder with the ladder in the `composio` skill ("Downloading files from storage"), and open it. Save the method that worked as `storage.download`. If the default fails and no other method is available, explain why this happens (the default uses a temporary link) and ask the user to either connect SharePoint through the Graph API in Composio, or enable the Microsoft 365 connector (already-enabled is enough). Run the check again when they say it's done. Skip this step only when the folder has no PDFs yet.
 12. **Dry run.** Following the layout as `invoice-sop` step 2 does, find the most recent month with files and count its PDFs. Extract nothing.
-13. **Report.** One table, ✅ or ❌ and what you saw:
+13. **Report.** First show the checklist again, every line ticked or marked with what is open. Then one table, ✅ or ❌ and what you saw:
 
    | Check | Proves |
    | --- | --- |
@@ -43,10 +67,11 @@ Settings live in `.bonsen/settings.json` in the user's working folder. If you ca
    | Accounting app | Workspace and vendors readable |
    | Review sheet | Which format will be used |
    | Company | GSTIN saved |
+   | Gathering | Sources saved, upload permission answered, layout example confirmed |
    | A month's invoices | The dry run found PDFs |
 
-   All ✅: "Ready. Next: `/gather-invoices <YYYY-MM>` to collect invoices from your sources into the folder, then `/run-invoice-extraction <YYYY-MM>`, review the sheet, then `/push-to-crm <YYYY-MM>`. For bank and card lines use `/gl-coding`." Any ❌: say the fix and run that check again when the user says it's done.
-14. **Offer a schedule** (only when all ✅). Ask: run gathering and extraction weekly, every 2 weeks, monthly, or no. If the tool has a scheduler (in Claude Code: the `schedule` skill), schedule `/gather-invoices` and then `/run-invoice-extraction` for the current month; repeats are safe because extracted files are skipped. A scheduled run never writes to the accounting app, and it fills the sheets without asking anything. A scheduled gather uploads confident invoices only when the user says yes here ("May scheduled gathers upload the confident invoices to your folder, with the rest waiting for you?"); set `gather.auto_upload` to match their answer. Also ask for an email address to tell when a run finishes (with the workbook link and counts); if given and an email app is connected through Composio, save it as `review.notify`. If the tool has no scheduler, say so.
+   All ✅: first say "Setup complete: all 13 steps done." and list any the user skipped by their own answer. Then "Ready. Next: `/scan-invoices` to collect invoices from your sources into the folder for a period you choose, then `/run-invoice-extraction <YYYY-MM>`, review the sheet, then `/push-to-crm <YYYY-MM>`. For bank and card lines use `/gl-coding`." Any ❌ or open line: never say setup is complete. Say "Setup incomplete: N of 13 steps done", name each open step and its fix, and run it again when the user says it's done.
+14. **Offer a schedule** (optional, not part of the checklist, only when all ✅). Ask: run gathering and extraction weekly, every 2 weeks, monthly, or no. If the tool has a scheduler (in Claude Code: the `schedule` skill), schedule `/gather-invoices` and then `/run-invoice-extraction` for the current month; repeats are safe because extracted files are skipped. A scheduled run never writes to the accounting app, and it fills the sheets without asking anything. A scheduled gather uploads confident invoices only when the user says yes here ("May scheduled gathers upload the confident invoices to your folder, with the rest waiting for you?"); set `gather.auto_upload` to match their answer. Also ask for an email address to tell when a run finishes (with the workbook link and counts); if given and an email app is connected through Composio, save it as `review.notify`. If the tool has no scheduler, say so.
 
 ## Fixes
 
