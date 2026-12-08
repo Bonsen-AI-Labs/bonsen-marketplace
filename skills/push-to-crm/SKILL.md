@@ -44,3 +44,4 @@ Pushable: confident, or `reviewed: true`. **Confident** is `status` `extracted`,
    - **Failed:** each with its reason.
    - **Waiting for your yes:** count, and say how to approve them.
    - **Next:** "For the bank and card lines, use `/gl-coding`."
+7. **Month summary.** If `summary` or `review.notify` is set, run `month-summary` for this month. The saved address is the user's yes for that email.

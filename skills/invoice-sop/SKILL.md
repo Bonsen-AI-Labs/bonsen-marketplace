@@ -63,4 +63,4 @@ If a tool answers "too many requests" (HTTP 429), wait the seconds it gives (10 
 - Never write to the accounting app here. Only `/push-to-crm` writes, after the user says yes.
 - Never invent a vendor, tax or TDS section.
 - Never guess a printed value. Unprinted is `null` with a `null_reason` (except currency: INR when none is printed).
-- Never convert currency at a market, app or guessed rate: the local amount comes only from the bank or card debit, or from the person. Never send invoice contents to an app other than the user's storage and accounting apps.
+- Never convert currency at a market, app or guessed rate: the local amount comes only from the bank or card debit, or from the person. Never send invoice contents to an app other than the user's storage and accounting apps, except the `month-summary` email to the address in the settings.

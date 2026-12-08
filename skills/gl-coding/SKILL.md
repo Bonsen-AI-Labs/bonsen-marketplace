@@ -66,7 +66,7 @@ Turn what the client told you into rows on the Rules tab. Each row is one plain 
 When the user gives past coded transactions (ideally 6–12 months), learn the rules by counting, not guessing:
 
 1. **Hold back the newest 1–2 months** (or the months the user names) for the proof step. Don't look at them yet.
-2. **Group the rest by vendor,** using the word the bank uses, like `WEWORK` or `AMAZON MKTPL`.
+2. **Group the rest by vendor,** using the word the bank uses, like `OFFICESPACE` or `AMAZON MKTPL`.
 3. **For each vendor, count where it went.**
    - One account 90% of the time or more, seen at least 3 times → **Auto** rule to that account.
    - Two or more accounts → **Review** rule to the most common one, with the split in the Note ("8 Office Supplies / 3 Computer Equipment").
@@ -89,7 +89,7 @@ Auto lines should match 95% or more. If they don't, move the rules causing the m
 
 ## Step 3: Fill the Sheet
 
-1. **Bills tab:** one row per open bill. Fill "Shows on bank as" with the word the bank uses for that vendor (the bill says *WeWork*, the bank says *WEWORK*). Fill "TDS deducted" only when tax is held back.
+1. **Bills tab:** one row per open bill. Fill "Shows on bank as" with the word the bank uses for that vendor (the bill says *Office Space Co*, the bank says *OFFICESPACE*). Fill "TDS deducted" only when tax is held back.
 2. **Transactions tab:** paste the lines. Amounts are positive; In / Out says which way the money went.
    - **Check the dates first.** A bank date like 03/10 can be 3 October or 10 March. Find a date after the 12th of a month to tell the order, and confirm with the user if unsure.
 3. The formulas do the rest:
