@@ -24,7 +24,8 @@ Columns of a month tab, in order:
 | Column | Content |
 | --- | --- |
 | Review? | `Yes` when a person must look at the row (below), else blank |
-| Decision | Dropdown: `Approve`, `Exclude`, `Hold`. Blank means not decided |
+| Approve | Checkbox: one click to approve the row |
+| Exclude | Checkbox: never push this row. Both unticked means not decided (held) |
 | File | The file name, linked to its source |
 | Vendor, GSTIN, Bill number, Bill date, Subtotal, Tax, Total | From the extraction |
 | GL account | The whole column is a dropdown of the `Accounts` tab. Holds the chosen account |
@@ -39,10 +40,10 @@ New rows go under the existing rows of the month tab, flagged rows first within 
 
 Do this at the start of `/run-invoice-extraction` and `/push-to-crm`, and whenever the user says they have reviewed. Read the month tab back and compare each row with its record in `results.json`:
 
-- **Decision** `Approve` → `approved`; `Exclude` → `excluded`; `Hold` → `held`; blank → no decision yet.
+- **Approve** ticked → `approved`; **Exclude** ticked → `excluded`; neither → no decision yet (`held` if the user says to hold it). If both are ticked, Exclude wins.
 - A changed value (vendor, bill number, date, amounts) → `corrected`, with `changes: [{ field, from, to }]`, written into `extraction` too. Do the same for a changed **GL account**: look its `Id` up in the `Accounts` tab, set `gl.source` to `asked` and `sure: true`.
-- `Approve` or a correction sets `reviewed: true`. Record `at` as the time of the sync.
-- If the user says "approve everything that isn't highlighted", approve every undecided row without `Review?`.
+- An approval or a correction sets `reviewed: true`. Record `at` as the time of the sync.
+- If the user says "approve everything that isn't highlighted", approve every undecided row without `Review?`, and tick their Approve boxes.
 
 Tell the user in one line how many rows were approved, corrected, excluded, held and still undecided.
 
