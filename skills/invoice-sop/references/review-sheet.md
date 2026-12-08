@@ -37,7 +37,7 @@ Columns of a month tab. The same columns in the same order on every tab and ever
 
 Hide the good-to-have columns with the format's own hide-column feature (not deleted, not zero width), so a person can unhide them. If the format can't hide columns, group them or put them last-but-before `Review?` as they are, and say so once.
 
-**A row needs review** when its `status` is `flagged`, `duplicate` or `failed`, or its `gl` is unsure or null. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence.
+**A row needs review** when its `status` is `flagged` (a foreign-currency invoice always is), `duplicate` or `failed`, or its `gl` is unsure or null. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence.
 
 ## Summary panel
 
@@ -75,6 +75,7 @@ Do this at the start of `/run-invoice-extraction` and `/push-to-crm`, and whenev
 - An approval or a correction sets `reviewed: true`. Record `at` as the time of the sync.
 - **Comments.** A row's `Comments` cell is an instruction from the reviewer. It is new when its text differs from `comment.text` in the record (empty at first). For each new one, do what it says, using the same fields and rules as above:
   - A value to change (a month or date, vendor, amount, bill number) or a GL account: apply it exactly as a correction, `changes` and `gl` included, and write the new value into the table cell too. A GL account must exist in the `Accounts` tab; else it is not done.
+  - A local amount for a foreign-currency row (`INR 2,172.65`, with or without the bank line): save it in `local` with `source: "person"` and the `rate` worked out, as `invoice-sop`'s "Foreign currency" says. It is not a correction of the invoice's values.
   - "Exclude", "hold" or "approve": record that decision. An approval from a comment also ticks the box.
   - Anything unclear, impossible or beyond these (for example "ask the vendor", "push this now"): change nothing, and say what is needed. A comment never pushes anything; pushing still needs the user's yes in `/push-to-crm`.
   - Save `comment: { "text", "outcome": "done: <what changed>" | "not done: <why>", "at" }` in the record, and start the row's `Why` with `Comment: <outcome>` so the reviewer sees what happened. Leave their comment text in the cell. If the comment gives a month other than the tab's, the row stays here and `Why` says so.
