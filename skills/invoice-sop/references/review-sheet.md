@@ -85,7 +85,7 @@ Tell the user in one line how many rows were approved, corrected, excluded, held
 
 ## Scheduled runs
 
-A scheduled run never asks anything and never pushes. It extracts, fills the month tab and stops. If `review.notify` is set, it sends one email to that address through Composio, with the workbook link and the counts (new, needing review, duplicates, failed). The person opens the workbook whenever suits them, decides, and runs `/push-to-crm`.
+A scheduled run never asks anything and never pushes. It extracts, fills the month tab and stops. If `review.notify` is set, it sends one email to that address through Composio, with the workbook link and the counts (new, needing review, duplicates, failed). On the first scheduled run after a month ends, it also runs the `month-summary` skill for that month when `.bonsen/invoices/<month>/summary.json` does not exist yet. The person opens the workbook whenever suits them, decides, and runs `/push-to-crm`.
 
 ## Inline table
 

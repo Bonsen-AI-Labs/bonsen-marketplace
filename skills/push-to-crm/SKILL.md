@@ -44,3 +44,4 @@ Pushable: confident, or `reviewed: true`. **Confident** is `status` `extracted`,
    - **Failed:** each with its reason.
    - **Waiting for your yes:** count, and say how to approve them.
    - **Next:** "For the bank and card lines, use `/gl-coding`."
+7. **Month summary.** If `summary` (or `review.notify`) is in the settings, run the `month-summary` skill for this month: it emails each invoice with its storage link, whether it is matched, and the suspense list. Sending it needs no second yes; the saved address is the user's yes for that one email.

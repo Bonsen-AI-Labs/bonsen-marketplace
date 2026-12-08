@@ -38,4 +38,4 @@ If a tool answers "too many requests" (HTTP 429), wait the seconds it gives (10 
 - Never write to an email, chat or notes app: gathering only reads them. Never mark, label, reply to, forward or delete a message.
 - Never overwrite or delete an existing file in storage.
 - Never guess a printed value. Unprinted is `null`.
-- Never send invoice contents to an app other than the user's storage app and the sheet.
+- Never send invoice contents to an app other than the user's storage app and the sheet, except the `month-summary` email to the address in the settings.
