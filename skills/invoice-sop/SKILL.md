@@ -23,6 +23,7 @@ Everything is kept in `.bonsen/` in the user's working folder. Settings: `.bonse
    - **Arithmetic.** `subtotal + tax_amount` within 1.00 of `total`, else `totals don't add up`.
    - **Shape.** A GSTIN is 15 characters. Characters 3 to 12 equal the printed PAN when one is printed. Else `check gstin`.
    - **Duplicate.** The same vendor GSTIN (else exact vendor name) with the same bill number already in `results.json` or in the bills from step 4 is `duplicate`: mark it, never decide a duplicate any other way.
+   - **Foreign currency.** `currency_code` not equal to `company.currency` (INR when the settings have none) is `foreign currency: <code>`. See "Foreign currency" below.
    - A field with `confidence` below 0.9, or `null` on a must-have field (`vendor_name`, `bill_number`, `bill_date`, `total`), is `low confidence: <field>`.
    - `status` is `duplicate`, `failed`, `flagged` (any other flag) or `extracted`.
 8. **Code each invoice (GL account).** Pick the expense account each invoice belongs to, from the expense accounts of the chart read in step 4 and by the same rules as the `gl-coding` skill. Use the first source that answers:
@@ -31,11 +32,22 @@ Everything is kept in `.bonsen/` in the user's working folder. Settings: `.bonse
    - **Reading:** otherwise judge from the line descriptions and HSN/SAC codes. Always unsure.
 
    Use only accounts in the chart; never invent one. The review sheet's dropdown offers the whole chart, so a person can pick any account. An invoice whose lines clearly belong to different accounts gets its largest line's account, with a `note`. **Unsure** is no `Auto` rule and no confident history. For an unsure invoice list in `options` only the highly probable accounts (confidence 70% or more), most likely first, at most 3, each with a `confidence` (0 to 1, your own estimate, like the extraction's) and a reason of a few words (`rule: <name>`, `used 8 of 11 times`, `air travel`). Leave out weak candidates. When no other account is highly probable, `options` holds just the chosen account. Save `gl` as `{ "account", "account_id", "source": "rule" | "history" | "asked" | "reading", "sure": true | false, "options": [{ "account", "why", "confidence" }], "note" }`. If the chart couldn't be read, `gl` stays null and the table says "no chart".
-9. **Save.** Add the records to `results.json`: `file`, `size`, `sha256`, `path`, `link`, `status`, `flags`, `extraction`, `verification`, `reviewed: false`, `gl`, `decision: null`, `pushed: null`. Never edit a reviewed record's values except when the user corrects them.
+9. **Save.** Add the records to `results.json`: `file`, `size`, `sha256`, `path`, `link`, `status`, `flags`, `extraction`, `verification`, `reviewed: false`, `gl`, `local` (foreign-currency invoices only, below), `decision: null`, `pushed: null`. Never edit a reviewed record's values except when the user corrects them.
 10. **Review.** Put every new invoice in the review sheet, as `REFS/review-sheet.md` says: the year's workbook, the month's tab, the full chart in its `Accounts` tab and a dropdown on the GL account column, with the rows that need a person highlighted. In chat show only the workbook link and one line of counts: new, needing review, skipped, duplicates, failed (by file name), and whether accounting data was used. Don't repeat invoice values in chat. With `review.format` `inline`, or when the sheet can't be made (say why, once), show the inline table from that reference instead. A scheduled run stops here (see "Scheduled runs" there). Otherwise ask the user to decide each row, in the sheet or in chat: **approve**, **correct** a value, **exclude** (never push it) or **hold** (decide later). Write each answer into the record's `decision`: `{ "action": "approved" | "corrected" | "excluded" | "held", "changes": [{ "field", "from", "to" }], "at": "<date and time>" }`. A correction is written into `extraction` too. Only `approved` and `corrected` set `reviewed: true`.
    - **Unsure accounts.** The row's `Why` lists the ranked options with their reasons. In chat, ask one question per unsure vendor as a numbered list: those options, then "other (name it)" and "skip (leave it to the app's default)". Apply the answer to every invoice of that vendor in this run, set `source: "asked"` and `sure: true`, and write it in that record's `decision.changes`. Then offer once to save it as a rule in the Rulebook Sheet, and write the rule only if the user says yes.
 11. **Decisions.** When the user has decided (or says they're done), sync the sheet and give one line of counts: approved, corrected, excluded, held, and how many are still undecided. Only for `inline`, show a table of the decisions first: file (linked), vendor, bill number, GL account, decision, and what changed (`field: from → to`, or "no change"). Held rows say "waiting for you".
 12. **Next.** Invoices reach this folder with `/gather-invoices`. Then: "Next: `/push-to-crm <YYYY-MM>`. It pushes the confident bills as drafts after one yes from you, and the rest once you've approved them."
+
+## Foreign currency
+
+The books are kept in the local currency (`company.currency`). An invoice in another currency is entered at the local amount the bank or card actually paid, so the bill and its bank line match one to one. The conversion rate comes from that payment, never from a market rate or a guess.
+
+For each invoice flagged `foreign currency: <code>`:
+
+1. **Find the local amount paid.** Look for the payment in the bank or card lines for the bill date and up to 7 days after: lines the user attached or shared in this conversation, or the month's bank lines in the `gl-coding` Rulebook Sheet. A line matches when its text names the vendor (`CLAUDE.AI`, `NOTION`) and it is a debit. Several candidates, or none: don't pick one.
+2. **Save** `local: { "amount", "currency", "rate", "bank_line", "date", "source" }` in the record: `amount` is the local amount debited (bank charges and markup included, as the bank shows them), `rate` is `amount / total` to 4 decimals, `bank_line` is the bank's narration as printed, `date` is the debit date, `source` is `bank` (found in step 1) or `person` (given by the reviewer). Not found: `local: null`.
+3. **Review.** The row always needs review. Its `Why` gives `Foreign currency <code> <total>` and either `paid <local currency> <amount> (rate <rate>) per bank line "<narration>" on <date>` or `need the <local currency> amount debited: write it in Comments, with the bank line`. In chat, ask once for all invoices with `local: null`, as one list (vendor, bill number, foreign total, bill date): "Send the bank statement for these dates, or the amount debited for each."
+4. A foreign-currency invoice is pushed only when `local.amount` is set and a person approved it.
 
 ## Rate limits
 
@@ -46,4 +58,4 @@ If a tool answers "too many requests" (HTTP 429), wait the seconds it gives (10 
 - Never write to the accounting app here. Only `/push-to-crm` writes, after the user says yes.
 - Never invent a vendor, tax or TDS section.
 - Never guess a printed value. Unprinted is `null` with a `null_reason` (except currency: INR when none is printed).
-- Never convert currency, and never send invoice contents to an app other than the user's storage and accounting apps.
+- Never convert currency at a market, app or guessed rate: the local amount comes only from the bank or card debit, or from the person. Never send invoice contents to an app other than the user's storage and accounting apps.

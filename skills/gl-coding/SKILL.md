@@ -93,7 +93,7 @@ Auto lines should match 95% or more. If they don't, move the rules causing the m
 2. **Transactions tab:** paste the lines. Amounts are positive; In / Out says which way the money went.
    - **Check the dates first.** A bank date like 03/10 can be 3 October or 10 March. Find a date after the 12th of a month to tell the order, and confirm with the user if unsure.
 3. The formulas do the rest:
-   - **Pays a bill** (same vendor word, same amount, or the amount minus TDS) → **Match bill**, account Accounts Payable.
+   - **Pays a bill** (same vendor word, same amount, or the amount minus TDS) → **Match bill**, account Accounts Payable. A foreign-currency bill from `/push-to-crm` is entered at the local amount the bank paid, so it matches its bank line exactly. When the payment is recorded in the software, use the bank line's narration as the payment's description, so the bill and the debit match one to one.
    - **Same vendor, different amount** → **Review**, with both amounts in Why.
    - **A rule matches** → that rule's account, and Auto, Review or In software.
    - **Nothing matches** → the "not sure" account, Review.
