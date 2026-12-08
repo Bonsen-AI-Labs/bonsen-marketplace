@@ -14,7 +14,7 @@ One page named `Invoices`. The same columns in the same order and the exact head
 | Invoice date | `YYYY-MM-DD`, as a real date |
 | Vendor, Invoice number, Total, Currency | From the reading. Blank when not read |
 | File | The file name, linked to the file in storage once uploaded, else to the source message |
-| Source | The app and where it came from (`Gmail: accounts@vendor.com`, `Slack: #finance`), linked to the message |
+| Source | The app, the account's `label` and where it came from (`Gmail (ap@acme.com): vendor@x.com`, `Slack (Acme): #finance`), linked to the message. A file found in several accounts lists each, separated by `; ` |
 | Received | The date it arrived |
 | Folder | The destination folder it goes to or went to |
 | Review? | `Yes` when a person must look (below), else blank |

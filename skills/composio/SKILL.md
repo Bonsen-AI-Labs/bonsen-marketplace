@@ -17,9 +17,10 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 
 1. `COMPOSIO_SEARCH_TOOLS` with the task in plain words and the app name (`list files in a folder in <the user's storage app>`). Start a session on the first call and pass the returned session id on every later Composio call.
 2. Read the plan and pitfalls it returns. Tools shown without a full schema need `COMPOSIO_GET_TOOL_SCHEMAS` first. Never guess a tool's arguments.
-3. If the app has no active connection, call `COMPOSIO_MANAGE_CONNECTIONS` with its toolkit name, give the user the link, and wait with `COMPOSIO_WAIT_FOR_CONNECTIONS`. Never run a tool without an active connection.
-4. Run tools with `COMPOSIO_MULTI_EXECUTE_TOOL`. Page through results until the last page.
-5. A tool that answers `successful: false` failed, even if the HTTP status was 200. Treat "not found" as a real error, not an empty result.
+3. An app can have several connected accounts (two Gmail mailboxes, two Slack workspaces). When the task names one, or a settings entry has an `account`, run the tool against that connected account (the account id or alias that `COMPOSIO_MANAGE_CONNECTIONS` lists for the toolkit, passed as the multi-execute tool takes it). Never let a call fall to the default account when a specific one was meant, and say which account each result came from. To add another account to a toolkit, call `COMPOSIO_MANAGE_CONNECTIONS` for it asking for a new connection, even though one is already active.
+4. If the app has no active connection, call `COMPOSIO_MANAGE_CONNECTIONS` with its toolkit name, give the user the link, and wait with `COMPOSIO_WAIT_FOR_CONNECTIONS`. Never run a tool without an active connection.
+5. Run tools with `COMPOSIO_MULTI_EXECUTE_TOOL`. Page through results until the last page.
+6. A tool that answers `successful: false` failed, even if the HTTP status was 200. Treat "not found" as a real error, not an empty result.
 
 Tool slugs change. The ones named in other Bonsen skills are examples of what to look for; use what the search returns.
 
