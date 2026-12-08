@@ -14,3 +14,5 @@ The Bonsen Finance plugin (`bonsen-finance`) runs finance workflows as plain ski
 - Bump the version in `plugin.src.json` whenever anything under `skills/`, `agents/` or `assets/` changes. CI fails otherwise.
 - No symlinks. GitHub-based installers don't reliably follow them.
 - Don't add an MCP server to the plugin. Composio is the user's own connector.
+- Extraction and verification run on small models, whatever the provider. Use the provider's smallest tier first (for example Haiku in Claude, Luna in OpenAI, Flash-Lite in Gemini). Use one tier up (Sonnet, Terra, Flash) only for a retry. Never use the provider's largest model (Opus, Sol, Pro). The rule must work on any provider and any plan: name tiers, not version numbers. Write the rule in skills in this general form, with provider names only as examples.
+- Claude reads the model from the agent frontmatter: keep `model: haiku` in `agents/extractor.md` and `agents/verifier.md`, never `opus` or `inherit`. Other hosts pick the model from the skill text.
