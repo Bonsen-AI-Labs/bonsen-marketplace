@@ -4,7 +4,7 @@ Where the user sees what was gathered and approves what is left. One workbook pe
 
 ## The workbook
 
-Title `Bonsen Gathered Invoices – FY 2026-27` (the financial year, April to March, of the invoice date). Find it by the saved link in `.bonsen/gather.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. A different financial year is a different workbook. Ask once, at setup, that runs may create and update it and nothing else.
+Title `Gathered Invoices – FY 2026-27` (the financial year, April to March, of the invoice date). Find it by the saved link in `.finance/gather.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. A different financial year is a different workbook. Ask once, at setup, that runs may create and update it and nothing else.
 
 One page named `Invoices`. The same columns in the same order and the exact headers below: never reorder, rename, add or drop one. Read it back by header name.
 

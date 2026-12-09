@@ -1,9 +1,9 @@
 ---
 name: composio
-description: How every Bonsen Finance skill reaches the user's apps (any storage, accounting, spreadsheet or CRM app the user chose) through Composio. Other Bonsen skills load this first. Use when a skill says to follow the composio skill, or before any read or write in the user's apps.
+description: How every skill in this plugin reaches the user's apps (any storage, accounting, spreadsheet or CRM app the user chose) through Composio. Other skills in this plugin load this first. Use when a skill says to follow the composio skill, or before any read or write in the user's apps.
 ---
 
-Composio is the one required connector for Bonsen Finance. All app access goes through it.
+Composio is the one required connector for this plugin. All app access goes through it.
 
 ## The rule
 
@@ -22,7 +22,7 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 5. Run tools with `COMPOSIO_MULTI_EXECUTE_TOOL`. Page through results until the last page.
 6. A tool that answers `successful: false` failed, even if the HTTP status was 200. Treat "not found" as a real error, not an empty result.
 
-Tool slugs change. The ones named in other Bonsen skills are examples of what to look for; use what the search returns.
+Tool slugs change. The ones named in other skills of this plugin are examples of what to look for; use what the search returns.
 
 ## Downloading files from storage
 
