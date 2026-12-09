@@ -11,19 +11,19 @@ Follow the `composio` skill for every app call. Run per account, per month. Give
 
 Never guess a number. Missing input: ask.
 
-- **Statement:** the bank or card statement for the month (PDF or CSV the user gives), with opening and closing balance. The app's bank feed is not a statement: it cannot prove the balance.
+- **Statement:** the bank or card statement for the month (PDF, CSV or Excel the user gives), with opening and closing balance. The app's bank feed is not a statement: it cannot prove the balance.
 - **Never retype numbers.** Read the statement with the `convert-bank-statement` script (`generic` format) where it supports the bank, and do the matching and sums with a script.
 - **Books:** from the accounting app, the account's balance at month end and every entry in the month (categorized and uncategorized).
 - **Last month's reconciliation:** its closing balances and open items, if any.
 - **gl-coding Sheet** for the month, if any: its bill matches and coded lines.
-- **Settings:** the materiality level (one amount, in the user's currency) and the review thresholds below. Save them in `.bonsen/settings.json` under `recon` and don't ask again.
+- **Settings:** the materiality level (one amount, in the user's currency) and the review thresholds below. Save them in the plugin's settings file (see the `setup` skill) and don't ask again.
 
 ## Step 2: Match
 
 1. **Opening check.** Statement opening = last month's statement closing. Books opening = last month's books closing. A gap is an item to investigate.
 2. **One to one.** Pair each statement line with one book entry: same amount, same direction, date within 3 days (5 for cards). Use gl-coding's bill matches first. Several candidates: pair by narration; still several, leave open. Never pair one line twice.
 3. **Foreign currency.** A bill in another currency matches the main local-currency debit. A separate fee or markup line on the card (a few days later) is a bank charge, not part of the bill.
-4. **Buckets.** Every line not paired goes in one: **amount break** (same item, amounts differ), **timing break** (pairs, but outside the date window or across the month end), **bank only**, **books only**, **duplicate** (one item booked twice).
+4. **Buckets.** Every line not paired goes in one: **amount break** (same item, amounts differ), **timing break** (pairs, but outside the date window or across the month end), **bank only**, **books only**, **duplicate** (one item booked twice), **other** (fits none of these, or the cause is unknown). An **other** item is always type Investigate and still gets a one-line reason.
 
 ## Step 3: Classify
 
@@ -33,7 +33,7 @@ Give each open item a type. The type decides the action.
 |---|---|---|
 | Timing | Cheque issued not cleared, deposit in transit, entry waiting for approval | None. Must clear in 1–5 business days. |
 | Needs entry | Bank charge, interest, fee or markup not booked, wrong amount or account, duplicate, missing entry | Propose an entry. |
-| Investigate | No clear cause, disputed, old, same gap every month | Find the cause, write it down, escalate. |
+| Investigate | No clear cause, other bucket, disputed, old, same gap every month | Find the cause, write it down, escalate. |
 
 Add a likely cause to each: timing, FX, fee, duplicate, missing entry, wrong account, data error. A cause is a lead, not a fact. Test it: FX when the foreign amount agrees and the local amount does not; fee when the gap is a few percent with tax on it; duplicate when the same amount, date and narration show twice.
 
@@ -74,7 +74,7 @@ Also escalate: one item above the review limit, total open items above materiali
 
 - A **Recon** tab in the month's gl-coding Sheet (else a new Sheet titled `<Account> – Reconciliation – YYYY-MM`): the balance proof, then one row per open item: Item, Date, Amount, Bucket, Type, Cause, Age, Action, Owner.
 - Preparer, reviewer and date at the top. The person who books the account should not be the one who signs off its reconciliation.
-- Save `.bonsen/recon/<account>-<YYYY-MM>.json` (balances, open items, result) for next month.
+- Save the result (balances, open items) as `recon/<account>-<YYYY-MM>.json` beside the plugin's settings file, for next month.
 - **Needs entry** items: bank only lines go to gl-coding to code. Other entries go in gl-coding's journal import file, only after the user approves each one.
 
 ## Step 7: Tell the user
