@@ -1,6 +1,6 @@
 # Reading a candidate
 
-Read the file itself (its pages as text, or as images when it is scanned). Never read the filename or the message text instead of the document. A short reading, not a full extraction: `/run-invoice-extraction` does that later.
+Read the file itself (its pages as text, or as images when it is scanned). Never read the filename or the message text instead of the document. A short reading, not a full extraction: `/ap-bills extract` does that later.
 
 Write `work/<id>.json`:
 

@@ -1,4 +1,4 @@
-Layout and formulas for the Rulebook Sheet, a spreadsheet in the review format (see the `gl-coding` skill). Every result is a visible formula, so when someone edits a rule or a bill, the lines recode at once. Where the formulas say `In software`, the Rules tab's Status dropdown is `Auto`, `Review`, `In software`.
+Layout and formulas for the Rulebook Sheet, a spreadsheet in the review format (see `code-lines.md`). Every result is a visible formula, so when someone edits a rule or a bill, the lines recode at once. Where the formulas say `In software`, the Rules tab's Status dropdown is `Auto`, `Review`, `In software`.
 
 # The Rulebook Sheet
 

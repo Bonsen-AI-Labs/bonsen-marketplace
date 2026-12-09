@@ -56,6 +56,22 @@ function walk(dir) {
   return existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).map((f) => `${dir}/${f}`) : [];
 }
 
+// Skill scripts are generated copies of engine modules: none is written by hand in a skill.
+const modules = JSON.parse(read("engine/modules.json"));
+const expected = new Set(Object.entries(modules).flatMap(([mod, list]) => list.map((s) => `skills/${s}/scripts/${mod.split("/").pop()}`)));
+for (const [mod, list] of Object.entries(modules)) {
+  if (!existsSync(join(ROOT, "engine", mod))) fail(`engine/modules.json: engine/${mod} does not exist`);
+  for (const s of list) if (!skills.includes(s)) fail(`engine/modules.json: "${s}" is not a skill`);
+}
+for (const rel of skills.flatMap((s) => walk(`skills/${s}/scripts`))) {
+  if (!expected.has(rel)) fail(`${rel}: not listed in engine/modules.json. Put the script in engine/ and list it there`);
+}
+
+// Every schema parses and names its draft.
+for (const rel of walk("schemas")) {
+  try { if (!JSON.parse(read(rel)).$schema) fail(`${rel}: missing $schema`); } catch { fail(`${rel}: not valid JSON`); }
+}
+
 function noSymlinks(dir) {
   for (const e of readdirSync(dir)) {
     if (e === ".git" || e === "node_modules") continue;

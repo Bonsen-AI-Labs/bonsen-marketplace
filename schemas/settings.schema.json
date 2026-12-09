@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Entity settings",
+  "description": "<entity>/settings.json. Written by the setup skill. Skills may add their own sections.",
+  "type": "object",
+  "required": [
+    "entity",
+    "company"
+  ],
+  "properties": {
+    "entity": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "company": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gstin": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "toolkit",
+          "account"
+        ],
+        "properties": {
+          "toolkit": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": [
+        "toolkit",
+        "folder"
+      ],
+      "properties": {
+        "toolkit": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "layout": {
+          "type": "string"
+        },
+        "example": {
+          "type": "string"
+        },
+        "download": {
+          "enum": [
+            "composio",
+            "graph",
+            "m365"
+          ]
+        }
+      }
+    },
+    "gather": {
+      "type": "object",
+      "properties": {
+        "auto_upload": {
+          "type": "boolean"
+        }
+      }
+    },
+    "accounting": {
+      "type": "object",
+      "required": [
+        "toolkit"
+      ],
+      "properties": {
+        "toolkit": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "bill_url": {
+          "type": "string"
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "enum": [
+            "sheet",
+            "app",
+            "file",
+            "inline"
+          ]
+        },
+        "where": {
+          "type": "string"
+        },
+        "notify": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "from": {
+          "type": "object",
+          "properties": {
+            "toolkit": {
+              "type": "string"
+            },
+            "account": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "recon": {
+      "type": "object"
+    }
+  }
+}

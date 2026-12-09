@@ -1,27 +1,24 @@
----
-name: bank-reconciliation
-description: Reconcile one bank or card account for a month. Proves the statement balance equals the books balance, matches lines one to one, sorts every open item by type, cause and age, and flags what blocks the close. Also GL-to-subledger (payables, receivables) and between own entities. Use after gl-coding, at month end, or when the user asks to reconcile.
----
+# Reconcile mode
 
 Claude prepares. A person reviews and signs off. Read only: nothing goes into the books without the user's yes in this conversation.
 
-Follow the `composio` skill for every app call. Run per account, per month. Give the account and YYYY-MM, else ask.
+Run per account, per month. Give the account and YYYY-MM, else ask.
 
 ## Step 1: Gather
 
 Never guess a number. Missing input: ask.
 
 - **Statement:** the bank or card statement for the month (PDF, CSV or Excel the user gives), with opening and closing balance. The app's bank feed is not a statement: it cannot prove the balance.
-- **Never retype numbers.** Read the statement with the `convert-bank-statement` script (`generic` format) where it supports the bank, and do the matching and sums with a script.
+- **Never retype numbers.** Read the statement with the convert mode's script (`REFS/convert.md`) (`generic` format) where it supports the bank, and do the matching and sums with a script.
 - **Books:** from the accounting app, the account's balance at month end and every entry in the month (categorized and uncategorized).
 - **Last month's reconciliation:** its closing balances and open items, if any.
-- **gl-coding Sheet** for the month, if any: its bill matches and coded lines.
-- **Settings:** the materiality level (one amount, in the user's currency) and the review thresholds below. Save them in the plugin's settings file (see the `setup` skill) and don't ask again.
+- **Rulebook Sheet** for the month, if any: its bill matches and coded lines.
+- **Settings:** the materiality level (one amount, in the user's currency) and the review thresholds below. Save them in `ENTITY/settings.json` under `recon` and don't ask again.
 
 ## Step 2: Match
 
 1. **Opening check.** Statement opening = last month's statement closing. Books opening = last month's books closing. A gap is an item to investigate.
-2. **One to one.** Pair each statement line with one book entry: same amount, same direction, date within 3 days (5 for cards). Use gl-coding's bill matches first. Several candidates: pair by narration; still several, leave open. Never pair one line twice.
+2. **One to one.** Pair each statement line with one book entry: same amount, same direction, date within 3 days (5 for cards). Use the code mode's bill matches first. Several candidates: pair by narration; still several, leave open. Never pair one line twice.
 3. **Foreign currency.** A bill in another currency matches the main local-currency debit. A separate fee or markup line on the card (a few days later) is a bank charge, not part of the bill.
 4. **Buckets.** Every line not paired goes in one: **amount break** (same item, amounts differ), **timing break** (pairs, but outside the date window or across the month end), **bank only**, **books only**, **duplicate** (one item booked twice), **other** (fits none of these, or the cause is unknown). An **other** item is always type Investigate and still gets a one-line reason.
 
@@ -72,8 +69,8 @@ Also escalate: one item above the review limit, total open items above materiali
 
 ## Step 6: Output
 
-- Tables go in the review format from the settings (`review.format`; order in `invoice-sop`'s `references/review-sheet.md`, "Formats"): the host's native spreadsheet artifact first, else the user's sheet app, else an `.xlsx`. Never a file when a native sheet works.
-- A **Recon** tab in the month's gl-coding Sheet (else a new Sheet titled `<Account> – Reconciliation – YYYY-MM`): the balance proof, then one row per open item: Item, Date, Amount, Bucket, Type, Cause, Age, Action, Owner.
+- Tables go in the review format from the settings (`review.format`; order in `ap-bills`' `references/review-sheet.md`, "Formats"): the host's native spreadsheet artifact first, else the user's sheet app, else an `.xlsx`. Never a file when a native sheet works.
+- A **Recon** tab in the month's Rulebook Sheet (else a new Sheet titled `<Account> – Reconciliation – YYYY-MM`): the balance proof, then one row per open item: Item, Date, Amount, Bucket, Type, Cause, Age, Action, Owner.
 - A **Proposed entries** tab: one row per Needs entry item and per fix to an existing entry, showing how it will be booked (date, accounts, debit, credit, tax, precedent). Columns first: Group, Approval (dropdown: Approve, Change, Hold, Reject), Date, Item, Amount, Bucket, then the booking, Why in this group, Precedent, Note.
 - **Group** each row, ready rows first, so the user can approve a whole group at once:
   - **Ready to approve:** matches a bill or invoice at the same amount, or follows a precedent for the same counterparty and kind, with no open question.
@@ -81,10 +78,12 @@ Also escalate: one item above the review limit, total open items above materiali
   - Put the reason in Why in this group, in one line. Never leave a question in a ready row.
 - Open items from past months the user must clear with others go in an **Issues** tab.
 - Preparer, reviewer and date at the top. The person who books the account should not be the one who signs off its reconciliation.
-- Save the result (balances, open items) as `recon/<account>-<YYYY-MM>.json` beside the plugin's settings file, for next month.
-- **Needs entry** items: bank only lines go to gl-coding to code. Other entries go in gl-coding's journal import file, only after the user approves each one.
+- Save the result (balances, open items) as `ENTITY/<YYYY-MM>/bank/recon-<account>.json`, for next month.
+- **Needs entry** items: bank only lines go to the code mode. Other entries go in the code mode's journal import file, only after the user approves each one.
 
 ## Step 7: Tell the user
+
+First set the close status as the skill's "Every run" says: task `bank-and-recon.reconcile.<account>`, `done` when the difference is 0.00 and nothing is escalated, else `blocked` with the reason in the note.
 
 One line first: matched N of M lines, difference X, open items K (total). Then the escalated items, then the proposed entries. Don't state tax treatment as fact: flag it.
 
