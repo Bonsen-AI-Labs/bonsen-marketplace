@@ -42,7 +42,7 @@ Put the new Sheet's link in the client's Latest Sheet cell and update any settin
 Ask for anything missing. Never guess a number. Use what the user attached first.
 
 - **Chart of accounts:** read it from the client's accounting app through Composio when it is the company's own books (the app is in `.bonsen/settings.json`), else a CSV or Excel export.
-- **Bank and card lines** for the month: any bank CSV the user attaches. For an HDFC NetBanking XLS, run the `bank-to-zoho` skill first and use its CSV.
+- **Bank and card lines** for the month: any bank CSV the user attaches. For a bank export the `convert-bank-statement` skill supports, run it first (`--to generic`) and use its CSV.
 - **The client's rules:** a rules memo in the client's words, past coded transactions (an export), or a short chat (top vendors, owners, anything unusual).
 - **The client's existing bank rules** in their accounting software (or just a list). Lines those rules already handle stay there; don't redo them.
 - **Open bills** up to the month end: through Composio, from the client's accounting app, bills with status open, overdue and partially paid. Bills pushed by `/push-to-crm` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.

@@ -10,7 +10,7 @@ Finance workflows for Claude, Codex and Devin, run through [Composio](https://co
 | `run-invoice-extraction` | Downloads a month's vendor invoices, extracts and independently verifies each one, checks duplicates, picks a GL account for each (asking you when unsure, with ranked options), and puts them in a review spreadsheet (one workbook a year, a tab a month, a GL account dropdown, rows that need you highlighted). |
 | `push-to-crm` | After you say yes, creates draft bills, with the invoice PDF attached, for the confident invoices after one yes, and for the rest once you approve them, in your accounting app, and the vendors they need, and links each bill. |
 | `month-summary` | When a month is done, emails a short summary: each invoice with its file link and whether it is matched, then the suspense list. |
-| `bank-to-zoho` | Converts an HDFC Bank statement (the XLS from NetBanking) into the CSV Zoho Books imports. A Python script does it and checks every row against the bank's balances before writing, so no AI retypes your numbers. |
+| `convert-bank-statement` | Converts a bank statement export into the CSV your accounting app imports (Zoho Books, or a plain CSV any app can map). A Python script does it and checks every row against the bank's balances before writing, so no AI retypes your numbers. Supports HDFC Bank so far; more banks can be added as readers. |
 | `gl-coding` | Codes bank and card lines by your rules in a Google Sheet, matching bill payments first, then builds one journal import file. |
 
 ## You need
