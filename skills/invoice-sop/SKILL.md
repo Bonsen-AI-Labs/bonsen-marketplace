@@ -32,7 +32,7 @@ Everything is kept in `.finance/` in the user's working folder. Settings: `.fina
    - A field with `confidence` below 0.9, or `null` on a must-have field (`vendor_name`, `bill_number`, `bill_date`, `total`), is `low confidence: <field>`.
    - `status` is `duplicate`, `failed`, `flagged` (any other flag) or `extracted`.
 8. **Code each invoice (GL account).** Pick the expense account each invoice belongs to, from the expense accounts of the chart read in step 4 and by the same rules as the `gl-coding` skill. Use the first source that answers:
-   - **Rule:** the client's latest Rulebook Sheet, `<company name> – GL Rulebook – YYYY-MM`, found by searching the user's Drive or storage through Composio. In its Rules tab, the rule whose text appears in the vendor name or the line descriptions, lowest priority number first. `Auto` → use its account. `Review` → unsure, with its account as the first option.
+   - **Rule:** the client's latest Rulebook Sheet, `<company name> – GL Rulebook – YYYY-MM`, found by its title in the host's artifact list, or by searching the user's Drive or storage through Composio. In its Rules tab, the rule whose text appears in the vendor name or the line descriptions, lowest priority number first. `Auto` → use its account. `Review` → unsure, with its account as the first option.
    - **History:** the vendor's most recent bills (up to 10, from step 4, read in full), counting the account on their lines. One account in 90% or more of them, and at least 3 bills → use it. Otherwise unsure, with options ranked by count.
    - **Reading:** otherwise judge from the line descriptions and HSN/SAC codes. Always unsure.
 

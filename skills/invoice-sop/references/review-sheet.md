@@ -6,9 +6,14 @@ Where the user reviews invoices instead of reading a table in chat. One workbook
 
 `review.format` in the settings, chosen in `/setup`. Use the first the tool can do:
 
-1. **`sheet`**: a spreadsheet the tool makes and shows itself. In Claude, a Claude sheet. In ChatGPT, or any tool that can make and show an `.xlsx` file, an `.xlsx` (keep a copy in `.finance/review/`).
+1. **`sheet`**: the host's own native spreadsheet artifact, made and shown in the conversation. Check the host's artifact or output types for a spreadsheet type (in Claude, a Sheets artifact). Prefer it to a file.
 2. **`app`**: a spreadsheet in an app connected through Composio (Google Sheets, Excel). Made and edited as the `composio` skill says.
-3. **`inline`**: the table in chat, as in "Inline table" below. Nothing else changes.
+3. **`file`**: an `.xlsx` file the tool makes and shows (CSV only when it cannot make `.xlsx`). Keep a copy in `.finance/review/`.
+4. **`inline`**: the table in chat, as in "Inline table" below. Nothing else changes.
+
+Settings with `sheet` from an older setup, on a host with no native spreadsheet artifact, mean `file`. If the saved format fails in a run, use the next one that works and say so once.
+
+This order is for every table a skill gives a person to review or decide on, not only invoices: reconciliation open items, booking proposals, issue lists and GL coding.
 
 Use dropdowns and row highlighting wherever the format supports them. If it supports neither, the `Review?` and `Why` columns still carry the same information.
 
@@ -62,7 +67,7 @@ Put two small helper tables under the KPIs, as formulas: Approved, Excluded and 
 1. **Donut** of Approved, Excluded and Remaining.
 2. **Bar chart** of Total by GL account.
 
-Use the format's real chart feature: for an `.xlsx`, native Excel charts (for example `openpyxl.chart` `DoughnutChart` and `BarChart`, anchored beside the panel); for Google Sheets or a Claude sheet, its chart or embedded-chart call. Open the result and check the charts appear. If the format truly can't draw charts, say so in one line and keep the KPI figures. Never fake a chart with text.
+Use the format's real chart feature: for an `.xlsx`, native Excel charts (for example `openpyxl.chart` `DoughnutChart` and `BarChart`, anchored beside the panel); for Google Sheets or a native spreadsheet artifact, its chart or embedded-chart call. Open the result and check the charts appear. If the format truly can't draw charts, say so in one line and keep the KPI figures. Never fake a chart with text.
 
 New rows go under the existing rows of the month tab, flagged rows first within a run's batch. Never overwrite a row a person has touched.
 

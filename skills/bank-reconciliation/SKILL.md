@@ -72,7 +72,9 @@ Also escalate: one item above the review limit, total open items above materiali
 
 ## Step 6: Output
 
+- Tables go in the review format from the settings (`review.format`; order in `invoice-sop`'s `references/review-sheet.md`, "Formats"): the host's native spreadsheet artifact first, else the user's sheet app, else an `.xlsx`. Never a file when a native sheet works.
 - A **Recon** tab in the month's gl-coding Sheet (else a new Sheet titled `<Account> – Reconciliation – YYYY-MM`): the balance proof, then one row per open item: Item, Date, Amount, Bucket, Type, Cause, Age, Action, Owner.
+- A **Proposed entries** tab: one row per Needs entry item, showing how it will be booked (date, accounts, debit, credit, tax, precedent), with an Approve column. Open items from past months the user must clear with others go in an **Issues** tab.
 - Preparer, reviewer and date at the top. The person who books the account should not be the one who signs off its reconciliation.
 - Save the result (balances, open items) as `recon/<account>-<YYYY-MM>.json` beside the plugin's settings file, for next month.
 - **Needs entry** items: bank only lines go to gl-coding to code. Other entries go in gl-coding's journal import file, only after the user approves each one.

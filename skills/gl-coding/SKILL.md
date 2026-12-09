@@ -1,11 +1,11 @@
 ---
 name: gl-coding
-description: Code a client's bank and card lines by the client's own rules, matching bill payments first, in a Rulebook Sheet in Google Sheets, then build one journal import file to post the approved month. Handles many clients, with a Client Register and one Rulebook Sheet per client per month. Use when the user asks to code or categorise bank lines, or to pull up a month's rulebook.
+description: Code a client's bank and card lines by the client's own rules, matching bill payments first, in a Rulebook Sheet, then build one journal import file to post the approved month. Handles many clients, with a Client Register and one Rulebook Sheet per client per month. Use when the user asks to code or categorise bank lines, or to pull up a month's rulebook.
 ---
 
 Claude prepares. The accountant approves. Nothing goes into the books without a person.
 
-Follow the `composio` skill for every app call. Sheets are Google Sheets, made and edited through Composio. The layout and formulas are in `REFS/rulebook-sheet.md` (`REFS` is the absolute path of this skill's `references/` directory). Read it before Step 3.
+Follow the `composio` skill for every app call. Sheets use the review format from the settings (`review.format`; order in `invoice-sop`'s `references/review-sheet.md`, "Formats"): the host's native spreadsheet artifact first, else a sheet app such as Google Sheets through Composio, else an `.xlsx`. The layout and formulas are in `REFS/rulebook-sheet.md` (`REFS` is the absolute path of this skill's `references/` directory). Read it before Step 3.
 
 The `invoice-sop` skill reuses this skill's Rules tab to code vendor invoices during extraction, so rules saved here apply to invoices too.
 
@@ -15,11 +15,11 @@ The `invoice-sop` skill reuses this skill's Rules tab to code vendor invoices du
 
 ## Clients and saved Sheets
 
-Client details and Sheets live in the user's Google Drive under fixed titles, so they can be found by searching.
+Client details and Sheets live under fixed titles, so they can be found by searching.
 
 - **Client Register:** one Sheet titled exactly `GL Coding – Client Register`. One row per client. Columns: A Client | B Software (Zoho Books, QuickBooks, Xero, or other) | C Not-sure account | D Review limit | E Accounts Payable name | F TDS (yes/no) | G Bank date order (DD/MM or MM/DD) | H Bank and card accounts | I Notes | J Latest Sheet (link).
 - **Rulebook Sheets:** one per client per month, titled exactly `<Client> – GL Rulebook – YYYY-MM`. Its Rules tab is that client's rulebook.
-- Find a Sheet by searching Drive for its title.
+- Find a Sheet by its title: in the host's artifact list, the sheet app's storage (for example Drive), or `.finance/`.
 
 ### Start of every run
 
