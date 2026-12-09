@@ -83,6 +83,8 @@ class MigrateTests(Base):
     def legacy(self):
         (self.root / "settings.json").write_text(json.dumps({"company": {"name": "Example Trading LLP"}}))
         (self.root / "review.json").write_text("{}")
+        (self.root / "profile").mkdir()
+        (self.root / "profile" / "payroll.md").write_text("rule")
         (self.root / "gather").mkdir()
         (self.root / "gather" / "results.json").write_text("[]")
         m = self.root / "invoices" / "2026-10"
@@ -108,6 +110,7 @@ class MigrateTests(Base):
         self.assertTrue((e / "2026-10" / "payables" / "results.json").is_file())
         self.assertTrue((e / "2026-10" / "payables" / "work").is_dir())
         self.assertTrue((e / "gather" / "results.json").is_file())
+        self.assertTrue((e / "profile" / "payroll.md").is_file())
         self.assertTrue((e / "2026-10" / "bank" / "example-journals.csv").is_file())
         self.assertTrue((e / "2026-10" / "bank" / "recon-main-account.json").is_file())
         self.assertFalse((self.root / "invoices").exists())

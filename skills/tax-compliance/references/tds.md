@@ -1,0 +1,17 @@
+# TDS mode
+
+Tax withheld for one month: check it bill by bill, total it by code, and prepare the deposit. `STATE` is `python3 "SCRIPTS/finance_state.py"`. The table is `SCRIPTS/<country>_tds.json` unless the profile has its own.
+
+Tax on each bill is first worked out when the bill is posted (`/ap-bills post`). This mode checks the whole month and closes it.
+
+1. **The month's bills.** Read every bill dated in the month from the accounting app, with vendor, amount, the tax shown on the invoice, and the tax withheld the books hold for it.
+2. **Kind of payment** for each bill (a key of the table's `kinds`, or `none`): from `vendors` in `ENTITY/profile/ap-bills.json`, where each vendor has its `tds_kind`, `payee_type`, `has_tax_id`, `resident` and any `lower_certificate`. A vendor with no saved kind: propose one from what it sells and how its earlier bills were treated, and ask. Save the answer. Never guess in silence.
+3. **Earlier bills of the tax year** for the same vendors: read them from the app and pass them as `history` (`withheld` true when the books show tax withheld on the bill).
+4. **Run** `python3 "SCRIPTS/tds.py" bills --in ENTITY/<month>/tax/tds-input.json --out ENTITY/<month>/tax/tds.json`. Rounding comes from the profile (`rounding`), else the script's default.
+5. **Compare with the books,** bill by bill: the script's `tax` against the tax withheld on the bill. Show only the differences: tax in the books and none due, tax due and none in the books, a different rate, a `catch_up` amount. Each difference is a correction to propose (the bill's withholding tax is set, by operation "tax to withhold on a bill") after the user's yes, through a proposal `tds-fix-<n>`. Rows in `review` are asked one by one.
+6. **Deposit.** Run `python3 "SCRIPTS/tds.py" deposit` with the month's `by_code` lines, the salary tax from `ENTITY/<month>/payroll/result.json` (`totals.tax`, with the table's `salary.code`), and `books_payable`: the month's credit to the tax-withheld payable accounts, as the app's own account report totals it (never add lines yourself). `agrees_with_books` false: show the difference and find it before going on.
+7. **Show:** the amount to deposit by code, the total, the due date, and whether it agrees with the books. Say that a person pays it on the tax portal.
+8. **After the user pays:** ask for the payment reference, date and amount of each payment. Save them in `ENTITY/<month>/tax/tds-payments.json`. The bank line is coded against the payable account in `/bank-and-recon code`, or by a proposal here when the user asks. Add `tds_deposit:<month>` to `ENTITY/compliance/done.json`.
+9. **Quarter end.** When the month ends a quarter, build the statement data from the three months' files: one row per payment to a payee (name, tax id, code, date, amount, tax, payment reference), one sheet for salaries and one for other payments, as the table's `returns` names them. A person files it. List what is missing (a tax id, a payment reference) first.
+10. **Certificates.** A `lower_certificate` in the profile: show how much of its limit is used and its end date. Warn when either is near.
+11. **Status.** Task `tax-compliance.tds`: `done` when the month agrees with the books and the deposit is recorded as paid, `pending_approval` when figures are ready and the payment is not yet confirmed, `blocked` with the reason for a difference nobody has explained.

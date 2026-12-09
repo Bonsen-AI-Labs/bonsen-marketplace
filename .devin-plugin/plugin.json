@@ -1,7 +1,7 @@
 {
   "name": "bonsen-finance",
-  "version": "5.0.0",
-  "description": "Invoice gathering from email and chats, vendor invoice extraction, bills in your accounting app and bank-line GL coding and bank reconciliation, run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\".",
+  "version": "5.1.0",
+  "description": "The finance and accounting work of a company, month by month: vendor bills, payments, sales invoices and collections, payroll, bank coding and reconciliation, tax withheld, indirect tax, month-end close, statements, flux, forecast and cash. Run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\".",
   "author": {
     "name": "Bonsen AI Labs"
   },
@@ -10,9 +10,14 @@
   "license": "MIT",
   "keywords": [
     "finance",
-    "invoices",
     "accounting",
+    "invoices",
+    "payroll",
+    "month-end close",
+    "tax",
     "gst",
+    "tds",
+    "reporting",
     "composio"
   ]
 }

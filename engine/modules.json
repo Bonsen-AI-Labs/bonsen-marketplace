@@ -5,6 +5,68 @@
   "state/finance_state.py": [
     "setup",
     "ap-bills",
-    "bank-and-recon"
+    "ap-payments",
+    "ar-billing",
+    "payroll",
+    "bank-and-recon",
+    "tax-compliance",
+    "close-month",
+    "reporting-fpa"
+  ],
+  "ledger/journals.py": [
+    "payroll",
+    "close-month",
+    "tax-compliance"
+  ],
+  "payroll/payroll.py": [
+    "payroll"
+  ],
+  "payables/payment_list.py": [
+    "ap-payments"
+  ],
+  "receivables/invoicing.py": [
+    "ar-billing"
+  ],
+  "receivables/render_invoice.py": [
+    "ar-billing"
+  ],
+  "tax/tds.py": [
+    "ap-bills",
+    "tax-compliance"
+  ],
+  "tax/gst.py": [
+    "tax-compliance"
+  ],
+  "tax/advance_tax.py": [
+    "tax-compliance"
+  ],
+  "close/close.py": [
+    "close-month"
+  ],
+  "close/schedules.py": [
+    "close-month"
+  ],
+  "close/close_checklist.json": [
+    "close-month"
+  ],
+  "reporting/reporting.py": [
+    "reporting-fpa"
+  ],
+  "packs/in/in_income_tax.json": [
+    "payroll"
+  ],
+  "packs/in/in_payroll.json": [
+    "payroll"
+  ],
+  "packs/in/in_tds.json": [
+    "ap-bills",
+    "tax-compliance"
+  ],
+  "packs/in/in_entity_tax.json": [
+    "tax-compliance"
+  ],
+  "packs/in/in_calendar.json": [
+    "close-month",
+    "setup"
   ]
 }

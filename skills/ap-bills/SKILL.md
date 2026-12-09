@@ -1,9 +1,9 @@
 ---
 name: ap-bills
-description: Vendor bills from inbox to books. Gathers or scans vendor invoices from the user's email, chats and notes into their storage folder, extracts and verifies a month's invoices into a review sheet, posts the reviewed ones to the accounting app as draft bills after the user's yes, and emails a month summary. Use when the user asks to gather, collect, scan, extract, review, post or push vendor invoices or bills, or for a month's invoice summary.
+description: Vendor bills from inbox to books. Gathers or scans vendor invoices from the user's email, chats and notes into their storage folder, extracts and verifies a month's invoices into a review sheet, posts the reviewed ones to the accounting app as draft bills with the tax to withhold after the user's yes, and emails a month summary. Also employee expense claims and card spends. Use when the user asks to gather, collect, scan, extract, review, post or push vendor invoices or bills, for a month's invoice summary, or about expense claims and reimbursements.
 ---
 
-One workflow, five modes. Pick the mode from what the user asked, read its file, and follow it. Read only the file of the mode you run. `REFS` is the absolute path of this skill's `references/` directory and `SCRIPTS` of its `scripts/` directory.
+One workflow, six modes. Pick the mode from what the user asked, read its file, and follow it. Read only the file of the mode you run. `REFS` is the absolute path of this skill's `references/` directory and `SCRIPTS` of its `scripts/` directory.
 
 | Mode | The user asks to | Read |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ One workflow, five modes. Pick the mode from what the user asked, read its file,
 | `extract` | extract or review a month's invoices (`YYYY-MM`) | `REFS/extract.md` |
 | `post` | post or push reviewed invoices to the books (`YYYY-MM`) | `REFS/post-bills.md` |
 | `summary` | send or show a month's invoice summary | `REFS/summary.md` |
+| `claims` | handle employee expense claims or company card spends | `REFS/claims.md` |
 
 The usual order in a month is gather (or scan), extract, review, post, summary. When the user names no mode, ask which one.
 

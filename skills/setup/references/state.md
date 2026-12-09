@@ -5,16 +5,26 @@ Everything this plugin keeps is in `.finance/` in the user's working folder. Eac
 ```
 .finance/
   <entity>/                  one per company or client; id is lower case, words joined by "-"
-    settings.json            apps, folders, company details (see the setup skill)
+    settings.json            apps, folders, company details, registrations (see the setup skill)
     profile/                 the company's own rules and methods (see profile.md)
     gather/  gather.json     invoice gathering state and the gathering workbook link
     review.json  review/     review workbook links and file copies
+    payroll/                 history.json: one entry per month paid
+    receivables/             issued.json, reminders.json
+    payables/                advice.json
+    budget/                  <year>.json
+    compliance/              done.json: filings and payments the user confirmed
     <YYYY-MM>/               one per month
       close.json             status of each task in the month
       proposals/<id>.json    what a skill wants to write to an app, saved before asking
       approvals.jsonl        one line per approval and per write, never edited
-      payables/              files/, work/, results.json, summary.json
+      payables/              files/, work/, results.json, summary.json, tds.json, payment-plan.json
+      receivables/           invoices built, aging.json, receipts.json
+      payroll/               input.json, result.json, payout.csv
       bank/                  journals.csv, recon-<account>.json
+      tax/                   tax withheld, credit match, return figures, income tax estimate
+      close/                 schedules.json and the adjusting journals
+      reports/               statements.json, flux.json, forecast.json, cash13.json
 ```
 
 `STATE` below is `python3 "SCRIPTS/finance_state.py"`, where `SCRIPTS` is the `scripts/` directory of the skill you are running. Every command prints JSON. Never edit `close.json` or `approvals.jsonl` by hand: use the script.

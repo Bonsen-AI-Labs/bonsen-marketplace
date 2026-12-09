@@ -1,0 +1,41 @@
+{
+  "country": "IN",
+  "as_of": "2026-12-09",
+  "note": "Secondary sources, read on the as_of date. Confirm against the official notification before the first use and after every budget. A company can override any value in its profile. The base for provident fund and state insurance depends on the wage definition in force: confirm it with the user.",
+  "sources": [
+    "https://remunance.com/blog/employer-contributions-india/",
+    "https://hrengage.ai/compliance/professional-tax/karnataka"
+  ],
+  "statutory": {
+    "provident_fund": {
+      "name": "PF",
+      "base": "Basic",
+      "employee_rate": 12,
+      "employer_rate": 13,
+      "base_ceiling": 25000,
+      "round": "rupee",
+      "comment": "Employer 13% is 12% plus insurance and admin charges. Ceiling 25,000 from 17 Sep 2026 (15,000 before). Applies from 20 employees."
+    },
+    "state_insurance": {
+      "name": "ESI",
+      "base": "gross",
+      "employee_rate": 0.75,
+      "employer_rate": 3.25,
+      "only_if_gross_at_most": 21000,
+      "round": "rupee_up",
+      "comment": "Applies from 10 employees, to employees at or below the wage ceiling."
+    }
+  },
+  "professional_tax": {
+    "KA": {
+      "label": "Karnataka",
+      "min_earned": 25000,
+      "amount": 200,
+      "month_amounts": {
+        "2": 300
+      },
+      "due_day_next_month": 20
+    },
+    "comment": "Professional tax is set by each state. Only the states listed here were checked. For another state, save its slabs in the company profile."
+  }
+}

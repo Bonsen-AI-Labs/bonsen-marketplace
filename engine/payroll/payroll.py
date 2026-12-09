@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Monthly payroll: leave cut, tax withheld, statutory deductions, net pay, journal.
+
+Python 3.9+, standard library only. JSON in, JSON out. No knowledge of any app, host or model.
+Every rate, slab and rule comes from the input (a country table plus the company's policy), so
+the same script serves any company. Nothing is rounded or summed by a model.
+
+    payroll.py run --in payroll_input.json [--out result.json]
+
+Input:
+  {
+    "month": "2026-10",
+    "tax_table": { ... },          # one regime from the country pack (see engine/packs/)
+    "policy": {
+      "leave": {"day_rate": {"basis": "fixed" | "calendar" | "working", "days": 30}},
+      "tax": {"method": "level_with_leave_saving" | "remaining_months"},
+      "professional_tax": {"min_earned": 25000, "amount": 200, "month_amounts": {"2": 300}},
+      "statutory": [{"name": "PF", "base": "Basic" | "gross", "employee_rate": 12, "employer_rate": 12,
+                     "base_ceiling": 15000, "only_if_gross_at_most": null, "round": "rupee" | "rupee_up"}],
+      "payment_reference": "SALARY {YYYY}-{MM} {emp_id}",        # tokens: {MON} {YY} {YYYY} {MM} {emp_id} {name}
+      "accounts": {"salary_expense": "...", "salary_payable": "Salary Payable - {name}", "tax_payable": "...", ...}
+    },
+    "employees": [{"id", "name", "monthly_gross", "extra_annual_income", "joined", "left",
+                   "components": [{"name": "Basic", "percent_of_gross": 50},
+                                  {"name": "HRA", "percent_of": "Basic", "percent": 80},
+                                  {"name": "Allowance", "remainder": true}]}],
+    "inputs": {"<emp id>": {"unpaid_leave_days": 1, "reimbursement": 0, "advance": 0, "arrear": 0, "working_days": 22}},
+    "history": {"2026-04": {"<emp id>": {"leave_cut": 0, "tax": 9000, "earned": 100000}}},   # earlier months, as `month_entry` gave them
+    "ytd": {"<emp id>": {"leave_cut": 0, "tax": 0, "earned": 0, "months": 6}}   # or the totals of the earlier months of this tax year
+  }
+
+`history` may hold any months: only those of this tax year before `month` are added up. The
+result's `month_entry` is this month's line to add to it. An account name in `accounts` may
+carry {name} or {emp_id}, for books that keep one account per employee.
+
+Tax methods:
+  level_with_leave_saving  Standard monthly tax = yearly tax on the full projected income / months in
+                           service this tax year. When unpaid leave cuts pay, the whole yearly tax
+                           saving of that cut comes off the same month's tax.
+  remaining_months         (Yearly tax on income earned so far plus income still expected, less tax
+                           already withheld) / months left, this month included.
+
+Exit code 0 on success, 1 on wrong input. Tests: tests/test_payroll.py.
+"""
+
+import argparse
+import calendar
+import json
+import sys
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+ZERO = Decimal(0)
+MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+
+
+class BadInput(Exception):
+    pass
+
+
+def D(x):
+    if x is None or x == "":
+        return ZERO
+    return Decimal(str(x))
+
+
+def paise(x):
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def rupee(x, mode="rupee"):
+    return x.quantize(Decimal(1), rounding=ROUND_CEILING if mode == "rupee_up" else ROUND_HALF_UP)
+
+
+def num(x):
+    x = paise(x)
+    return int(x) if x == x.to_integral_value() else float(x)
+
+
+# ---------------------------------------------------------------- yearly tax
+
+def slab_tax(taxable, slabs):
+    """slabs: [{"up_to": 400000, "rate": 0}, ..., {"up_to": null, "rate": 30}] in rising order."""
+    tax, floor = ZERO, ZERO
+    for s in slabs:
+        top = None if s.get("up_to") is None else D(s["up_to"])
+        if taxable > floor:
+            part = (taxable if top is None else min(taxable, top)) - floor
+            tax += part * D(s["rate"]) / 100
+        if top is None:
+            break
+        floor = top
+    return tax
+
+
+def yearly_tax(income, table):
+    """Tax for a year on salary income, by one regime table. Returns an unrounded Decimal."""
+    taxable = max(ZERO, income - D(table.get("standard_deduction")))
+    tax = slab_tax(taxable, table["slabs"])
+    rebate = table.get("rebate") or {}
+    if rebate:
+        limit = D(rebate["income_up_to"])
+        if taxable <= limit:
+            tax = ZERO
+        elif rebate.get("marginal_relief"):
+            tax = min(tax, taxable - limit)
+    with_surcharge = tax
+    prev_rate = ZERO
+    for s in table.get("surcharge") or []:      # [{"above": 5000000, "rate": 10}, ...] rising
+        edge, rate = D(s["above"]), D(s["rate"])
+        if taxable > edge:
+            at_edge = slab_tax(edge, table["slabs"]) * (1 + prev_rate / 100)
+            with_surcharge = min(tax * (1 + rate / 100), at_edge + (taxable - edge))
+        prev_rate = rate
+    return with_surcharge * (1 + D(table.get("cess_percent")) / 100)
+
+
+# ---------------------------------------------------------------- one employee
+
+def months_in_service(emp, month, table):
+    """How many months of this tax year the employee is paid for, and how many are left from this month on."""
+    start_m = int(table.get("year_start_month", 4))
+    y, m = (int(p) for p in month.split("-"))
+    first = (y if m >= start_m else y - 1, start_m)
+    months = [((first[0] + (first[1] - 1 + i) // 12), (first[1] - 1 + i) % 12 + 1) for i in range(12)]
+
+    def ym(s):
+        return (int(s[:4]), int(s[5:7])) if s else None
+
+    joined, left = ym(emp.get("joined")), ym(emp.get("left"))
+    served = [x for x in months if (not joined or x >= joined) and (not left or x <= left)]
+    remaining = [x for x in served if x >= (y, m)]
+    if (y, m) not in served:
+        raise BadInput(f"employee {emp['id']} is not in service in {month}")
+    return len(served), len(remaining)
+
+
+def split_components(emp, gross):
+    out, used = {}, ZERO
+    for c in emp.get("components") or []:
+        if c.get("remainder"):
+            continue
+        if "amount" in c:
+            v = D(c["amount"])
+        elif "percent_of_gross" in c:
+            v = gross * D(c["percent_of_gross"]) / 100
+        elif "percent_of" in c:
+            if c["percent_of"] not in out:
+                raise BadInput(f"component {c['name']}: {c['percent_of']} must come before it")
+            v = out[c["percent_of"]] * D(c["percent"]) / 100
+        else:
+            raise BadInput(f"component {c.get('name')}: needs amount, percent_of_gross, percent_of or remainder")
+        out[c["name"]] = paise(v)
+        used += out[c["name"]]
+    for c in emp.get("components") or []:
+        if c.get("remainder"):
+            out[c["name"]] = paise(gross - used)
+            used = gross
+    if out and paise(used) != paise(gross):
+        raise BadInput(f"employee {emp['id']}: components add up to {used}, gross is {gross}")
+    return out
+
+
+def day_rate_days(policy, month, inp):
+    rule = (policy.get("leave") or {}).get("day_rate") or {"basis": "fixed", "days": 30}
+    basis = rule.get("basis", "fixed")
+    if basis == "fixed":
+        return D(rule.get("days", 30))
+    if basis == "calendar":
+        y, m = (int(p) for p in month.split("-"))
+        return D(calendar.monthrange(y, m)[1])
+    if basis == "working":
+        if not inp.get("working_days"):
+            raise BadInput("day rate basis 'working' needs working_days in the month's inputs")
+        return D(inp["working_days"])
+    raise BadInput(f"unknown day rate basis {basis!r}")
+
+
+def professional_tax(policy, month, earned):
+    pt = policy.get("professional_tax")
+    if not pt:
+        return ZERO
+    m = str(int(month[5:7]))
+    for slab in sorted(pt.get("slabs") or [pt], key=lambda s: -D(s.get("min_earned"))):
+        if earned >= D(slab.get("min_earned")):
+            return D((slab.get("month_amounts") or {}).get(m, slab.get("amount")))
+    return ZERO
+
+
+def pay_one(emp, inp, ytd, month, policy, table):
+    gross = D(emp["monthly_gross"])
+    leave_days = D(inp.get("unpaid_leave_days"))
+    if leave_days < 0:
+        raise BadInput(f"employee {emp['id']}: unpaid leave days below 0")
+    days = day_rate_days(policy, month, inp)
+    leave_cut = paise(gross / days * leave_days)
+    if leave_cut > gross:
+        raise BadInput(f"employee {emp['id']}: leave cut is more than the gross")
+    earned = gross - leave_cut
+    arrear, reimb, advance = D(inp.get("arrear")), D(inp.get("reimbursement")), D(inp.get("advance"))
+    served, remaining = months_in_service(emp, month, table)
+    extra = D(emp.get("extra_annual_income"))
+    method = (policy.get("tax") or {}).get("method", "remaining_months")
+    earlier_cut = D(ytd.get("leave_cut"))
+    work = {}
+    if method == "level_with_leave_saving":
+        full_income = gross * served + extra
+        standard = rupee(yearly_tax(full_income, table) / served)
+        before = yearly_tax(full_income - earlier_cut, table)
+        after = yearly_tax(full_income - earlier_cut - leave_cut, table)
+        saving = paise(before - after)
+        tax = max(ZERO, rupee(standard - saving))
+        work = {"projected_income": num(full_income), "standard_monthly_tax": num(standard),
+                "yearly_tax_before_leave": num(before), "yearly_tax_after_leave": num(after), "tax_saving": num(saving)}
+    elif method == "remaining_months":
+        projected = D(ytd.get("earned")) + earned + arrear + gross * (remaining - 1) + extra
+        year_tax = yearly_tax(projected, table)
+        tax = max(ZERO, rupee((year_tax - D(ytd.get("tax"))) / remaining))
+        work = {"projected_income": num(projected), "yearly_tax": num(year_tax),
+                "tax_withheld_before": num(D(ytd.get("tax"))), "months_left": remaining}
+    else:
+        raise BadInput(f"unknown tax method {method!r}")
+
+    comps = split_components(emp, gross)
+    ratio = earned / gross if gross else ZERO
+    statutory = []
+    for s in policy.get("statutory") or []:
+        limit = s.get("only_if_gross_at_most")
+        if limit is not None and gross > D(limit):
+            continue
+        if s.get("base", "gross") == "gross":
+            base = earned
+        elif s["base"] in comps:
+            base = comps[s["base"]] * ratio
+        else:
+            raise BadInput(f"{s['name']}: employee {emp['id']} has no component {s['base']!r}")
+        if s.get("base_ceiling") is not None:
+            base = min(base, D(s["base_ceiling"]))
+        mode = s.get("round", "rupee")
+        statutory.append({"name": s["name"], "base": num(base),
+                          "employee": num(rupee(base * D(s.get("employee_rate")) / 100, mode)),
+                          "employer": num(rupee(base * D(s.get("employer_rate")) / 100, mode))})
+    pt = professional_tax(policy, month, earned)
+    stat_emp = sum((D(s["employee"]) for s in statutory), ZERO)
+    net_exact = earned + arrear + reimb - advance - tax - pt - stat_emp
+    net = rupee(net_exact)
+    if net < 0:
+        raise BadInput(f"employee {emp['id']}: net pay is below 0")
+    y, m = month.split("-")
+    ref = (policy.get("payment_reference") or "SALARY {YYYY}-{MM} {emp_id}").format(
+        MON=MONTHS[int(m) - 1], YY=y[2:], YYYY=y, MM=m, emp_id=emp["id"], name=emp.get("name", ""))
+    return {
+        "emp_id": emp["id"], "name": emp.get("name", ""), "monthly_gross": num(gross), "components": {k: num(v) for k, v in comps.items()},
+        "unpaid_leave_days": num(leave_days), "day_rate_days": num(days), "leave_cut": num(leave_cut), "earned": num(earned),
+        "arrear": num(arrear), "reimbursement": num(reimb), "advance": num(advance),
+        "tax": num(tax), "tax_working": work, "professional_tax": num(pt), "statutory": statutory,
+        "net_pay": num(net), "rounding": num(net - net_exact), "payment_reference": ref,
+        "leave_assumed": "unpaid_leave_days" not in inp,
+    }
+
+
+# ---------------------------------------------------------------- the month
+
+def journal(rows, month, policy):
+    acc = {"salary_expense": "Salaries and Wages", "reimbursement_expense": "Employee Reimbursements",
+           "employer_contribution_expense": "Employer Contributions", "tax_payable": "Tax Withheld on Salary Payable",
+           "professional_tax_payable": "Professional Tax Payable", "advance": "Employee Advances",
+           "salary_payable": "Salaries Payable", "rounding": "Rounding Off", **(policy.get("accounts") or {})}
+    stat_acc = acc.get("statutory_payable") or {}
+    dr, cr = {}, {}
+
+    def add(side, account, amount):
+        if amount:
+            side[account] = side.get(account, ZERO) + D(amount)
+
+    for r in rows:
+        def name(key):          # an account name may carry {name} or {emp_id}: one account per employee
+            return acc[key].format(name=r["name"], emp_id=r["emp_id"])
+
+        add(dr, name("salary_expense"), D(r["earned"]) + D(r["arrear"]))
+        add(dr, name("reimbursement_expense"), r["reimbursement"])
+        add(cr, acc["tax_payable"], r["tax"])
+        add(cr, acc["professional_tax_payable"], r["professional_tax"])
+        add(cr, name("advance"), r["advance"])
+        add(cr, name("salary_payable"), r["net_pay"])
+        for s in r["statutory"]:
+            add(dr, acc["employer_contribution_expense"], s["employer"])
+            add(cr, stat_acc.get(s["name"], f"{s['name']} Payable"), D(s["employee"]) + D(s["employer"]))
+        rounding = D(r["rounding"])
+        add(dr if rounding > 0 else cr, acc["rounding"], abs(rounding))
+    y, m = (int(p) for p in month.split("-"))
+    lines = [{"account": a, "debit": num(v), "credit": 0} for a, v in dr.items()]
+    lines += [{"account": a, "debit": 0, "credit": num(v)} for a, v in cr.items()]
+    total_dr, total_cr = sum(dr.values(), ZERO), sum(cr.values(), ZERO)
+    if paise(total_dr) != paise(total_cr):
+        raise BadInput(f"journal does not balance: {total_dr} against {total_cr}")
+    return {"date": f"{y:04d}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}", "reference": f"PAYROLL-{month}",
+            "narration": f"Payroll for {month}", "lines": lines, "total": num(total_dr)}
+
+
+def ytd_from_history(history, month, table):
+    """Add up the months of this tax year that come before `month`."""
+    start_m = int(table.get("year_start_month", 4))
+    y, m = (int(p) for p in month.split("-"))
+    first = f"{y if m >= start_m else y - 1:04d}-{start_m:02d}"
+    out = {}
+    for when in sorted(history):
+        if not first <= when < month:
+            continue
+        for emp, row in history[when].items():
+            t = out.setdefault(emp, {"leave_cut": ZERO, "tax": ZERO, "earned": ZERO, "months": 0})
+            for k in ("leave_cut", "tax", "earned"):
+                t[k] += D(row.get(k))
+            t["months"] += 1
+    return {emp: {**{k: num(t[k]) for k in ("leave_cut", "tax", "earned")}, "months": t["months"]} for emp, t in out.items()}
+
+
+def run(data):
+    for key in ("month", "tax_table", "policy", "employees"):
+        if key not in data:
+            raise BadInput(f"input needs {key!r}")
+    month, policy, table = data["month"], data["policy"], data["tax_table"]
+    inputs, ytd_in = data.get("inputs") or {}, data.get("ytd") or {}
+    if data.get("history") is not None:
+        if data.get("ytd"):
+            raise BadInput("give history or ytd, not both")
+        ytd_in = ytd_from_history(data["history"], month, table)
+    ids = [e["id"] for e in data["employees"]]
+    if len(set(ids)) != len(ids):
+        raise BadInput("employee ids must be unique")
+    unknown = sorted(set(inputs) - set(ids))
+    if unknown:
+        raise BadInput(f"inputs name unknown employees: {unknown}")
+    rows = [pay_one(e, inputs.get(e["id"]) or {}, ytd_in.get(e["id"]) or {}, month, policy, table) for e in data["employees"]]
+    ytd_out = {}
+    for r in rows:
+        old = ytd_in.get(r["emp_id"]) or {}
+        ytd_out[r["emp_id"]] = {"leave_cut": num(D(old.get("leave_cut")) + D(r["leave_cut"])),
+                                "tax": num(D(old.get("tax")) + D(r["tax"])),
+                                "earned": num(D(old.get("earned")) + D(r["earned"]) + D(r["arrear"])),
+                                "months": int(old.get("months", 0)) + 1}
+
+    def total(key):
+        return num(sum((D(r[key]) for r in rows), ZERO))
+
+    stat_totals = {}
+    for r in rows:
+        for s in r["statutory"]:
+            t = stat_totals.setdefault(s["name"], {"employee": ZERO, "employer": ZERO})
+            t["employee"] += D(s["employee"])
+            t["employer"] += D(s["employer"])
+    warnings = []
+    assumed = [r["emp_id"] for r in rows if r["leave_assumed"]]
+    if assumed:
+        warnings.append(f"no leave input for {', '.join(assumed)}: no unpaid leave was assumed. Confirm with the user.")
+    if any(D(r["arrear"]) for r in rows) and (policy.get("tax") or {}).get("method") == "level_with_leave_saving":
+        warnings.append("arrears are paid but are not in the tax projection of the level method. Check the tax on them.")
+    return {
+        "month": month, "rows": rows,
+        "totals": {k: total(k) for k in ("monthly_gross", "leave_cut", "earned", "arrear", "reimbursement", "advance", "tax", "professional_tax", "net_pay")}
+        | {"statutory": {k: {"employee": num(v["employee"]), "employer": num(v["employer"])} for k, v in stat_totals.items()}},
+        "payments": [{"emp_id": r["emp_id"], "name": r["name"], "amount": r["net_pay"], "reference": r["payment_reference"]} for r in rows],
+        "journal": journal(rows, month, policy), "ytd": ytd_out,
+        "month_entry": {r["emp_id"]: {"leave_cut": r["leave_cut"], "tax": r["tax"], "earned": num(D(r["earned"]) + D(r["arrear"]))} for r in rows},
+        "warnings": warnings,
+    }
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("command", choices=["run"])
+    p.add_argument("--in", dest="src", required=True, help="input JSON file, or - for stdin")
+    p.add_argument("--out", help="also write the result to this file")
+    a = p.parse_args(argv)
+    try:
+        data = json.load(sys.stdin) if a.src == "-" else json.loads(Path(a.src).read_text(encoding="utf-8"))
+        out = run(data)
+    except (BadInput, KeyError, ValueError, ArithmeticError, OSError) as e:
+        print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
+        return 1
+    text = json.dumps(out, indent=2, ensure_ascii=False)
+    if a.out:
+        Path(a.out).write_text(text + "\n", encoding="utf-8")
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

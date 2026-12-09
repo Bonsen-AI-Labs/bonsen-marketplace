@@ -5,7 +5,7 @@ description: Set up this finance plugin for a company or client. Checks Composio
 
 Follow the `composio` skill for every app call. Keep replies short. Ask with your question tool when you have one, else a short numbered list. Never write to the accounting app, storage or any app here, except saving the settings file.
 
-Each company or client is one **entity** with its own folder, `ENTITY` = `.finance/<entity>/` in the user's working folder. The folder layout, how to find the entity, and how an older layout is moved are in `REFS/state.md` (`REFS` is the absolute path of this skill's `references/` directory): read it first. The company's own rules and methods live in `ENTITY/profile/`, as `REFS/profile.md` says.
+Each company or client is one **entity** with its own folder, `ENTITY` = `.finance/<entity>/` in the user's working folder. The folder layout, how to find the entity, and how an older layout is moved are in `REFS/state.md` (`REFS` is the absolute path of this skill's `references/` directory, `SCRIPTS` of its `scripts/` directory): read it first. The company's own rules and methods live in `ENTITY/profile/`, as `REFS/profile.md` says.
 
 Settings live in `ENTITY/settings.json`. If you can't write files, show the JSON and ask the user to keep it and paste it at the start of the next chat.
 
@@ -18,7 +18,8 @@ Settings live in `ENTITY/settings.json`. If you can't write files, show the JSON
   "accounting": { "toolkit": "<accounting app>", "workspace": { "id": "<id>", "name": "<name>" }, "bill_url": "<link pattern, optional>" },
   "review": { "format": "sheet | app | file | inline", "where": "<tool or app name>", "notify": "<email, optional>" },
   "summary": { "to": ["<email>"], "from": { "toolkit": "<email app>", "account": "<connected account id or alias>" } },
-  "company": { "name": "<name>", "gstin": "<15 characters>", "currency": "<ISO code of the books, e.g. INR>" }
+  "company": { "name": "<name>", "gstin": "<15 characters>", "currency": "<ISO code of the books, e.g. INR>" },
+  "compliance": { "country": "<ISO code, e.g. IN>", "entity_type": "<e.g. llp, company, proprietor>", "year_start_month": 4, "registrations": ["<key>"] }
 }
 ```
 
@@ -32,7 +33,7 @@ Setup is not done until every step below is done. Before step 1, show this check
 - [ ] 4 Accounting workspace
 - [ ] 5 Bill link
 - [ ] 6 Review sheet format
-- [ ] 7 Company name and GSTIN
+- [ ] 7 Company name, GSTIN and what it is registered for
 - [ ] 8 Invoice folder
 - [ ] 9 Folder layout and example confirmed
 - [ ] 10 Settings saved
@@ -44,7 +45,7 @@ Rules:
 
 - Always walk every step in order, even when `ENTITY/settings.json` already exists. A value already in the settings is not asked again: show it in one line ("Company: Acme Pvt Ltd, 29ABCDE1234F1Z5") and move on unless the user says it's wrong. Only a missing value is asked. A step is skipped only by the user's own answer ("none", "no accounting software", "no PDFs yet"), and that answer is recorded in the settings (`sources: []`, and so on) so a later run can tell it was asked.
 - Step 3 is never skipped for lack of an answer: ask it, even if the user only came for extraction.
-- Before step 13, read `ENTITY/settings.json` back and check it has `sources` (a list, empty only if the user said none), `storage` with `folder`, `layout` and `example`, `gather`, `review`, and `company`; and `accounting` unless the user has none. Anything missing sends you back to its step.
+- Before step 13, read `ENTITY/settings.json` back and check it has `sources` (a list, empty only if the user said none), `storage` with `folder`, `layout` and `example`, `gather`, `review`, `company` and `compliance`; and `accounting` unless the user has none. Anything missing sends you back to its step.
 
 ## Steps
 
@@ -55,7 +56,11 @@ Rules:
 4. **Accounting workspace.** If the app has organizations, companies or tenants, list them through Composio. If there is one, confirm it; if several, ask which. Save its id and name as `accounting.workspace`. If the app has none, skip.
 5. **Bill link (silent, no question).** Read one existing bill through Composio. If the response has its web address, replace the bill's id with `{bill_id}` and the workspace's id with `{workspace_id}` and save it as `accounting.bill_url`. If it has none, leave it out: `/ap-bills post` finds links another way. Never build a link from a guessed pattern, and never ask the user for one here.
 6. **Review sheet.** Invoices are reviewed in a spreadsheet, not as a table in chat. Check, without creating anything, what this tool can do, and save the first that works as `review.format`: (1) `sheet`: the host's native spreadsheet artifact (check its artifact types; in Claude, a Sheets artifact); (2) `app`: a spreadsheet app connected through Composio (search `COMPOSIO_SEARCH_TOOLS`, read its connection, connect it if the user wants it); (3) `file`: an `.xlsx` the tool makes and shows; (4) `inline`, the table in chat. Every skill's review tables use this format. Say which one was chosen and why in one line. See `ap-bills`' `references/review-sheet.md`. Ask once that runs may create and update the year's review workbook there, and (when there are sources) the year's gathering workbook (see `ap-bills`' `references/gather-sheet.md`), and nothing else.
-7. **Company.** Skip the question if `company` is already in the settings (just show it). Otherwise ask once for the company's name and GSTIN together, in one message. Check the GSTIN has 15 characters; ask again only for that if not. Set `company.currency`, the local currency the books are kept in, as an ISO code: INR for a company with a GSTIN, else read the accounting app's base currency in step 4; ask only if neither tells. Show it with the company. Write `company` to `ENTITY/settings.json` right away, and do the same after every step that gathers a value, so nothing is lost and no later step asks again. This is the only place the company is asked.
+7. **Company.** Skip the question if `company` is already in the settings (just show it). Otherwise ask once for the company's name and GSTIN together, in one message. Check the GSTIN has 15 characters; ask again only for that if not. Set `company.currency`, the local currency the books are kept in, as an ISO code: INR for a company with a GSTIN, else read the accounting app's base currency in step 4; ask only if neither tells. Show it with the company. Write `company` to `ENTITY/settings.json` right away, and do the same after every step that gathers a value, so nothing is lost and no later step asks again. This is the only place the company is asked. Then **compliance**, asked once and saved as `compliance`, because it decides which month-end tasks and due dates apply:
+   - `country` (from the tax id or the currency; confirm it) and `entity_type`.
+   - `year_start_month`: the month the financial year starts (4 for April).
+   - `registrations`: ask as a multiple choice. Offer the keys the country's calendar uses (`needs` in `SCRIPTS/<country, lower case>_calendar.json`, shown by their plain names), and these features: `tds` (the company withholds tax on payments), `gst` (it files an indirect tax return; also its filing frequency key), `payroll` (it has employees), `sales` (it invoices customers), `claims` (employees claim expenses). No pack for the country: save the features only and say that tax tables and dates will be asked for when first needed.
+   A registration is never assumed from the company's size or type: ask.
 8. **Folder.** This is where gathered invoices land and where extraction reads them from. Ask for the top folder where you keep filed invoices (the path, or the link from Share → Copy link). List it through Composio, following the pitfalls the search returned (for example, a SharePoint path must be rooted at its site). It must open as a folder, not a file.
 9. **Learn the layout.** A folder can be laid out any way: month folders, financial-year folders with months inside, vendor folders, or one flat folder. List it and enough sub-folders to see how one month is told apart. Write that in two or three plain sentences with a real example, e.g. "Financial-year folders (`FY 2026-27`), then one folder per month (`08 - Nov`). Invoices sit in vendor sub-folders." If nothing in the names tells the month, ask the user how to tell and write their answer. Write it so a new month can be filed in the right place with the same names: which levels exist, the exact name pattern of each (`08 - Nov`, `FY 2026-27`), and where a financial year starts. Then give a made-up invoice date and the path it would go to (an invoice dated 14 Nov 2026 goes to `<path>`) and have the user confirm or correct it. Save that as `storage.example`. Month folders that are missing are created at gather time, like their siblings.
 10. **Confirm and save.** Show the company (shown only, never asked again), the sources and where each is read, the folder, the layout with its example, the organization and the review format. Ask once, when there are sources, that `/ap-bills gather` may upload invoices into month folders in that folder and create missing month folders, never overwrite or delete, and never change a message in a source (`gather.auto_upload` stays false until the schedule step). On yes, write `ENTITY/settings.json`.
@@ -71,13 +76,13 @@ Rules:
    | Download | A PDF downloaded and opened, and by which method |
    | Accounting app | Workspace and vendors readable |
    | Review sheet | Which format will be used |
-   | Company | GSTIN saved |
+   | Company | GSTIN saved, country, entity type and registrations saved |
    | Gathering | Sources saved, upload permission answered, layout example confirmed |
    | A month's invoices | The dry run found PDFs |
 
-   All ✅: first say "Setup complete: all 13 steps done." and list any the user skipped by their own answer. Then "Ready. Next: `/ap-bills scan` to collect invoices from your sources into the folder for a period you choose, then `/ap-bills extract <YYYY-MM>`, review the sheet, then `/ap-bills post <YYYY-MM>`. For bank and card lines use `/bank-and-recon code`, then `/bank-and-recon reconcile`." Any ❌ or open line: never say setup is complete. Say "Setup incomplete: N of 13 steps done", name each open step and its fix, and run it again when the user says it's done.
+   All ✅: first say "Setup complete: all 13 steps done." and list any the user skipped by their own answer. Then "Ready. Next: `/ap-bills scan` to collect invoices from your sources into the folder for a period you choose, then `/ap-bills extract <YYYY-MM>`, review the sheet, then `/ap-bills post <YYYY-MM>`. For bank and card lines use `/bank-and-recon code`, then `/bank-and-recon reconcile`. To run the whole month in order, use `/close-month run`." Any ❌ or open line: never say setup is complete. Say "Setup incomplete: N of 13 steps done", name each open step and its fix, and run it again when the user says it's done.
 14. **Offer a schedule** (optional, not part of the checklist, only when all ✅). Ask: run gathering and extraction weekly, every 2 weeks, monthly, or no. If the tool has a scheduler (in Claude Code: the `schedule` skill), schedule `/ap-bills gather` and then `/ap-bills extract` for the current month; repeats are safe because extracted files are skipped. A scheduled run never writes to the accounting app, and it fills the sheets without asking anything. A scheduled gather uploads confident invoices only when the user says yes here ("May scheduled gathers upload the confident invoices to your folder, with the rest waiting for you?"); set `gather.auto_upload` to match their answer. Also ask for an email address to tell when a run finishes (with the workbook link and counts); if given and an email app is connected through Composio, save it as `review.notify`. Then ask who gets the month summary (see `ap-bills`' `references/summary.md`) and from which connected mailbox; save it as `summary`. If the tool has no scheduler, say so.
-15. **Offer to save company rules** (optional, only when all ✅). Ask once: "Do you have your own rules or methods to save, for example which invoices are personal, how you pay vendors, or a document that describes how you do a task?" On yes, follow `REFS/profile.md`.
+15. **Offer to save company rules** (optional, only when all ✅). Ask once: "Do you have your own rules or methods to save, for example which invoices are personal, how you pay vendors, how you bill customers, how you work out salaries, or a document that describes how you do a task?" On yes, follow `REFS/profile.md`.
 
 ## Company rules
 

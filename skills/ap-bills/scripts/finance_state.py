@@ -26,7 +26,7 @@ from pathlib import Path
 
 STATUSES = ("not_started", "in_progress", "pending_approval", "blocked", "done")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-LEGACY_TOP = ("settings.json", "gather", "gather.json", "review.json", "review")
+LEGACY_TOP = ("settings.json", "profile", "gather", "gather.json", "review.json", "review")
 
 
 class Refused(Exception):

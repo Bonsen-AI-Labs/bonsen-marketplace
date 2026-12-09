@@ -24,6 +24,10 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 
 Tool slugs change. The ones named in other skills of this plugin are examples of what to look for; use what the search returns.
 
+## The accounting app
+
+Reading reports, posting journals, and what to do when the app has no tool for an operation: `references/accounting.md` in this skill's directory. Read it before the first call to an accounting app in a run.
+
 ## Downloading files from storage
 
 Use the storage app's download tool. Many return a temporary link that sometimes expires or fails. Try these in order and stop at the first that gives a real PDF (it opens and has pages). Say which one worked.

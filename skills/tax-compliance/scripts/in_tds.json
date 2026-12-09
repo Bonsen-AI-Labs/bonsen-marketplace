@@ -1,0 +1,205 @@
+{
+  "country": "IN",
+  "as_of": "2026-12-09",
+  "note": "Secondary sources, read on the as_of date. Confirm against the official notification before the first use and after every budget. A company can override any value in its profile. Resident payees only. A payment to a non-resident is always sent to review.",
+  "sources": [
+    "https://ksmg.co/insights/income-tax/tds-complete-guide",
+    "https://goforfiling.com/tds-rate-chart-ty-2026-27-codes/"
+  ],
+  "year_start_month": 4,
+  "base": "amount before GST, when the invoice shows GST separately",
+  "lower_certificate_section": "395",
+  "salary": {
+    "code": "1002",
+    "label": "Salary, new regime",
+    "section": "392"
+  },
+  "kinds": {
+    "contract": {
+      "label": "Payment to a contractor",
+      "code": {
+        "individual_huf": "1023",
+        "other": "1024"
+      },
+      "rate": {
+        "individual_huf": 1,
+        "other": 2
+      },
+      "threshold": {
+        "single": 30000,
+        "annual": 100000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194C",
+      "section": "393(1) Sl. 6(i)"
+    },
+    "technical": {
+      "label": "Technical services, call centre, royalty on films",
+      "code": {
+        "individual_huf": "1026",
+        "other": "1026"
+      },
+      "rate": {
+        "individual_huf": 2,
+        "other": 2
+      },
+      "threshold": {
+        "annual": 50000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194J(a)",
+      "section": "393(1) Sl. 6(iii)(a)"
+    },
+    "professional": {
+      "label": "Professional fees",
+      "code": {
+        "individual_huf": "1027",
+        "other": "1027"
+      },
+      "rate": {
+        "individual_huf": 10,
+        "other": 10
+      },
+      "threshold": {
+        "annual": 50000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194J(b)",
+      "section": "393(1) Sl. 6(iii)(b)"
+    },
+    "director": {
+      "label": "Director's fees or commission",
+      "code": {
+        "individual_huf": "1028",
+        "other": "1028"
+      },
+      "rate": {
+        "individual_huf": 10,
+        "other": 10
+      },
+      "threshold": {},
+      "no_pan_rate": 20,
+      "old_section": "194J(b)",
+      "section": "393(1) Sl. 6(iii)(b)"
+    },
+    "rent_equipment": {
+      "label": "Rent of plant, machinery or equipment",
+      "code": {
+        "individual_huf": "1008",
+        "other": "1008"
+      },
+      "rate": {
+        "individual_huf": 2,
+        "other": 2
+      },
+      "threshold": {
+        "monthly": 50000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194-I(a)",
+      "section": "393(1) Sl. 2(ii)(a)"
+    },
+    "rent_property": {
+      "label": "Rent of land, building or furniture",
+      "code": {
+        "individual_huf": "1009",
+        "other": "1009"
+      },
+      "rate": {
+        "individual_huf": 10,
+        "other": 10
+      },
+      "threshold": {
+        "monthly": 50000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194-I(b)",
+      "section": "393(1) Sl. 2(ii)(b)"
+    },
+    "commission": {
+      "label": "Commission or brokerage",
+      "code": {
+        "individual_huf": "1006",
+        "other": "1006"
+      },
+      "rate": {
+        "individual_huf": 2,
+        "other": 2
+      },
+      "threshold": {
+        "annual": 20000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194H",
+      "section": "393(1) Sl. 1(ii)"
+    },
+    "interest": {
+      "label": "Interest other than on securities, non-bank payer",
+      "code": {
+        "individual_huf": "1022",
+        "other": "1022"
+      },
+      "rate": {
+        "individual_huf": 10,
+        "other": 10
+      },
+      "threshold": {
+        "annual": 10000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194A",
+      "section": "393(1) Sl. 5(iii)"
+    },
+    "goods": {
+      "label": "Purchase of goods",
+      "code": {
+        "individual_huf": "1031",
+        "other": "1031"
+      },
+      "rate": {
+        "individual_huf": 0.1,
+        "other": 0.1
+      },
+      "threshold": {
+        "annual": 5000000,
+        "on_excess_only": true
+      },
+      "no_pan_rate": 5,
+      "old_section": "194Q",
+      "section": "393(1) Sl. 8(ii)"
+    },
+    "partner": {
+      "label": "Salary, interest or commission to a partner",
+      "code": {
+        "individual_huf": "1067",
+        "other": "1067"
+      },
+      "rate": {
+        "individual_huf": 10,
+        "other": 10
+      },
+      "threshold": {
+        "annual": 20000
+      },
+      "no_pan_rate": 20,
+      "old_section": "194T",
+      "section": "393(3) Sl. 7"
+    }
+  },
+  "deposit": {
+    "day_next_month": 7,
+    "year_end_month": 3,
+    "year_end_due": "04-30"
+  },
+  "returns": {
+    "salary": "Form 138",
+    "other": "Form 140",
+    "non_resident": "Form 144",
+    "due": {
+      "Q1": "07-31",
+      "Q2": "10-31",
+      "Q3": "01-31",
+      "Q4": "05-31"
+    }
+  }
+}
