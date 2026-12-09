@@ -35,7 +35,7 @@ Then say "set up Bonsen Finance".
 
 ## Where your data goes
 
-Invoices and results stay in `.bonsen/` in your working folder. Nothing is sent to Bonsen. Invoice contents pass through your AI tool and Composio, and only to the storage and accounting apps you connected. To keep them out of model training in Claude, turn off "Help improve Claude" in Settings → Privacy, or use a Team or Enterprise plan.
+Invoices and results stay in `.finance/` in your working folder. Nothing is sent to Bonsen. Invoice contents pass through your AI tool and Composio, and only to the storage and accounting apps you connected. To keep them out of model training in Claude, turn off "Help improve Claude" in Settings → Privacy, or use a Team or Enterprise plan.
 
 ## For contributors
 

@@ -41,7 +41,7 @@ Put the new Sheet's link in the client's Latest Sheet cell and update any settin
 
 Ask for anything missing. Never guess a number. Use what the user attached first.
 
-- **Chart of accounts:** read it from the client's accounting app through Composio when it is the company's own books (the app is in `.bonsen/settings.json`), else a CSV or Excel export.
+- **Chart of accounts:** read it from the client's accounting app through Composio when it is the company's own books (the app is in `.finance/settings.json`), else a CSV or Excel export.
 - **Bank and card lines** for the month: any bank CSV the user attaches. For a bank export the `convert-bank-statement` skill supports, run it first (`--to generic`) and use its CSV.
 - **The client's rules:** a rules memo in the client's words, past coded transactions (an export), or a short chat (top vendors, owners, anything unusual).
 - **The client's existing bank rules** in their accounting software (or just a list). Lines those rules already handle stay there; don't redo them.
@@ -128,7 +128,7 @@ Make one import file so the accountant posts everything in one go:
 1. **Leave out** Match bill, In software, HOLD and unticked Review lines.
 2. **Every other line becomes one journal entry,** using the Final account if filled, else Claude's account. Money out: debit the account, credit the bank or card. Money in: debit the bank or card, credit the account.
 3. **A transfer between two of the client's own accounts** shows in both feeds. Post it once, from the bank side.
-4. **Write a CSV** with these columns: Journal No, Journal Date, Account Name, Debits, Credits, Description. One journal number per line, two rows each. Check total debits equal total credits, and every account name is exactly as in the chart. Save it in `.bonsen/gl/<client>-<YYYY-MM>-journals.csv`.
+4. **Write a CSV** with these columns: Journal No, Journal Date, Account Name, Debits, Credits, Description. One journal number per line, two rows each. Check total debits equal total credits, and every account name is exactly as in the chart. Save it in `.finance/gl/<client>-<YYYY-MM>-journals.csv`.
 5. **Tell the user how to post it,** by the Register's software:
    - QuickBooks: Settings → Import data → Journal Entries (turn off account numbers first if the chart uses them). Then in the bank feed (*For review*), select the matched lines and use Batch actions → Accept selected. Use **Match**, never **Add**: adding a line that already has a journal counts it twice.
    - Any other software (Zoho Books, Xero, ...): use the software's manual-journal import, and match bank lines to the journals afterwards. Check the exact menu in the client's account: it is not verified here.

@@ -6,7 +6,7 @@ Where the user reviews invoices instead of reading a table in chat. One workbook
 
 `review.format` in the settings, chosen in `/setup`. Use the first the tool can do:
 
-1. **`sheet`**: a spreadsheet the tool makes and shows itself. In Claude, a Claude sheet. In ChatGPT, or any tool that can make and show an `.xlsx` file, an `.xlsx` (keep a copy in `.bonsen/review/`).
+1. **`sheet`**: a spreadsheet the tool makes and shows itself. In Claude, a Claude sheet. In ChatGPT, or any tool that can make and show an `.xlsx` file, an `.xlsx` (keep a copy in `.finance/review/`).
 2. **`app`**: a spreadsheet in an app connected through Composio (Google Sheets, Excel). Made and edited as the `composio` skill says.
 3. **`inline`**: the table in chat, as in "Inline table" below. Nothing else changes.
 
@@ -14,7 +14,7 @@ Use dropdowns and row highlighting wherever the format supports them. If it supp
 
 ## The workbook
 
-Title `Bonsen Invoices – FY 2026-27` (the financial year, April to March, that the month falls in). Find it in the saved link in `.bonsen/review.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. Tabs:
+Title `Invoices – FY 2026-27` (the financial year, April to March, that the month falls in). Find it in the saved link in `.finance/review.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. Tabs:
 
 - **One per month**, named like `Jan '26`, `Feb '26` (three-letter month, apostrophe, two-digit year), in month order. The run's `YYYY-MM` maps to it (`2026-01` is `Jan '26`). Created by the first run for that month.
 - **Accounts**: the whole chart of accounts from the accounting app, every type, not only expense accounts or the ones used this month. Columns: `Account` (full name, parent included), `Type`, `Id`. Refreshed on every run.
