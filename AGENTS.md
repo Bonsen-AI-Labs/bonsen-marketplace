@@ -9,8 +9,8 @@ The Bonsen Finance plugin (`bonsen-finance`) runs finance workflows as plain ski
 
 ## Working in this repo
 
-- Skills live once, in `skills/<skill>/SKILL.md`, as plain Markdown with nothing host-specific.
-- Skills never name the publisher, a person, a company or its data. Keep them general for any country, accounting app and model provider. `agents/` holds optional Claude subagents.
+- Skills live once, in `skills/<skill>/SKILL.md`, as plain Markdown with nothing host-specific. `agents/` holds optional Claude subagents.
+- Skills never name the publisher, a person, a company or its data. Keep them general for any country, accounting app and model provider.
 - A skill may ship a script in `skills/<skill>/scripts/` when the work must be exact, like converting bank statements. Python 3 standard library plus pinned packages only, with tests on made-up data in `tests/` (`python3 -m unittest discover -s tests`). Never commit a real statement, invoice or client file.
 - `plugin.src.json` is the only manifest you edit. Run `node scripts/build-manifests.mjs` to regenerate the rest, then `node scripts/validate.mjs`.
 - Bump the version in `plugin.src.json` whenever anything under `skills/`, `agents/` or `assets/` changes. CI fails otherwise.
