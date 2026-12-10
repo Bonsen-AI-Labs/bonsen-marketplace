@@ -1,7 +1,7 @@
 {
   "name": "bonsen-finance",
   "displayName": "Bonsen Finance plugin",
-  "version": "5.1.0",
+  "version": "0.1.1",
   "description": "The finance and accounting work of a company, month by month: vendor bills, payments, sales invoices and collections, payroll, bank coding and reconciliation, tax withheld, indirect tax, month-end close, statements, flux, forecast and cash. Run through Composio with the storage and accounting apps you choose. Connect Composio, then say \"set up Bonsen Finance\".",
   "author": {
     "name": "Bonsen AI Labs",
