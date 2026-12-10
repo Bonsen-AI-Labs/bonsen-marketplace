@@ -5,10 +5,12 @@ Python 3.9+, standard library only. Every command prints one JSON object. The sc
 nothing about any app, host or model: it reads and writes files under the folder it is given.
 
     finance_state.py entity   --root .finance [--id ID]
-    finance_state.py migrate  --root .finance [--id ID] [--dry-run]
+    finance_state.py settings --root .finance --id ID
+    finance_state.py migrate  --root .finance [--id ID] [--map CLIENT=ENTITY]... [--dry-run]
     finance_state.py status   --month-dir DIR [--task T --status S [--note N]]
-    finance_state.py approve  --month-dir DIR --proposal ID --approver NAME [--via chat] [--items K,K]
-    finance_state.py check    --month-dir DIR --proposal ID --item KEY
+    finance_state.py approve  --month-dir DIR --proposal ID --approver NAME [--via chat] [--item KEY]...
+    finance_state.py check    --month-dir DIR --proposal ID --item KEY [--toolkit T] [--workspace W] [--payload FILE]
+    finance_state.py step     --month-dir DIR --proposal ID --item KEY --step NAME [--ref R]
     finance_state.py executed --month-dir DIR --proposal ID --item KEY --result ok|failed [--ref R]
 
 Exit code 0 on success, 1 when a check refuses or the input is wrong.
@@ -18,15 +20,20 @@ Shapes are in schemas/ at the repository root. Tests: tests/test_finance_state.p
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 STATUSES = ("not_started", "in_progress", "pending_approval", "blocked", "done")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-LEGACY_TOP = ("settings.json", "gather", "gather.json", "review.json", "review")
+ENTITY_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+LEGACY_TOP = ("gather", "gather.json", "review.json", "review")
+INDEXES = ("review.json", "gather.json")  # files that keep links to workbooks
+PLAN = "migration.json"  # the move plan, kept in the root while a migration is not finished
 
 
 class Refused(Exception):
@@ -67,77 +74,295 @@ def entities(root):
     return sorted(d.name for d in root.iterdir() if d.is_dir() and (d / "settings.json").is_file())
 
 
-def is_legacy(root):
+def known_names(root):
+    """Every name an entity answers to (its id, its name, its company name), as a slug -> id."""
+    names = {}
+    for e in entities(root):
+        names[e] = e
+        try:
+            st = read_json(Path(root) / e / "settings.json")
+        except (OSError, ValueError):
+            continue
+        for n in ((st.get("entity") or {}).get("name"), (st.get("company") or {}).get("name")):
+            if n:
+                names.setdefault(slug(n), e)
+    return names
+
+
+def legacy_dir(root, name):
+    d = Path(root) / name
+    return d.is_dir() and not (d / "settings.json").is_file()
+
+
+def legacy_scan(root):
+    """What the older flat layout left in the root: (kind, source, month, client, rest of name)."""
     root = Path(root)
-    return (root / "settings.json").is_file() or (root / "invoices").is_dir()
+    items = []
+    for n in LEGACY_TOP:
+        if (root / n).is_file() or legacy_dir(root, n):
+            items.append(("top", root / n, None, None, None))
+    if legacy_dir(root, "invoices"):
+        for m in sorted((root / "invoices").iterdir()):
+            if m.is_dir() and MONTH.match(m.name):
+                items.append(("invoices", m, m.name, None, None))
+    for kind in ("gl", "recon"):
+        if legacy_dir(root, kind):
+            for f in sorted((root / kind).iterdir()):
+                m = re.search(r"-(\d{4}-\d{2})(?=-|$)", f.stem)
+                if f.is_file() and m and MONTH.match(m.group(1)):
+                    items.append((kind, f, m.group(1), f.stem[: m.start()].strip("-"), f.stem[m.end():].strip("-")))
+    if (root / "settings.json").is_file():
+        items.append(("settings", root / "settings.json", None, None, None))  # always the last move
+    return items
+
+
+def journal_owner(client, own, maps, known):
+    """The entity a legacy journal file belongs to, or None when nothing tells."""
+    c = slug(client)
+    for table in (maps, own, known):
+        if client in table:
+            return table[client]
+        if c in table:
+            return table[c]
+    return None
+
+
+def build_moves(root, entity, own, maps):
+    """(moves, unassigned). A journal file with no known owner stays where it is."""
+    root = Path(root)
+    known = known_names(root)
+    moves, unassigned = [], []
+    for kind, src, month, client, rest in legacy_scan(root):
+        if kind == "gl":
+            owner = journal_owner(client, own, maps, known)
+            if not owner:
+                unassigned.append({"file": str(src), "client": client, "month": month})
+                continue
+            dst = root / owner / month / "bank" / ((rest or "gl") + src.suffix)
+        elif not entity:
+            continue
+        elif kind in ("top", "settings"):
+            dst = root / entity / src.name
+        elif kind == "invoices":
+            dst = root / entity / month / "payables"
+        else:
+            dst = root / entity / month / "bank" / ("recon-" + "-".join(x for x in (client, rest) if x) + src.suffix)
+        moves.append((src, dst))
+    return moves, unassigned
+
+
+def legacy_state(root):
+    """(legacy, unassigned): is there anything a migrate run would move, and what waits for --map."""
+    root = Path(root)
+    if (root / PLAN).is_file() or (root / "settings.json").is_file():
+        return True, build_moves(root, None, {}, {})[1]
+    items = legacy_scan(root)
+    moves, unassigned = build_moves(root, None, {}, {})
+    return bool(moves) or any(i[0] != "gl" for i in items), unassigned
 
 
 def cmd_entity(a):
     found = entities(a.root)
-    out = {"entity": None, "path": None, "entities": found, "legacy": is_legacy(a.root)}
+    legacy, unassigned = legacy_state(a.root)
+    out = {"entity": None, "path": None, "entities": found, "legacy": legacy, "unassigned": unassigned}
     if a.id:
         if a.id not in found:
             raise Refused("unknown_entity", entities=found)
         out["entity"] = a.id
-    elif len(found) == 1 and not out["legacy"]:
+    elif len(found) == 1 and not legacy:
         out["entity"] = found[0]
     if out["entity"]:
         out["path"] = str(Path(a.root) / out["entity"])
     return out
 
 
-def legacy_moves(root, entity):
-    """(source, destination) pairs that turn the older flat layout into the entity layout."""
+def cmd_settings(a):
+    """Which values setup still has to save before extraction and posting can run."""
+    if a.id not in entities(a.root):
+        raise Refused("unknown_entity", entities=entities(a.root))
+    st = read_json(Path(a.root) / a.id / "settings.json")
+    company, storage = st.get("company") or {}, st.get("storage") or {}
+    missing = []
+    if not isinstance(st.get("sources"), list):
+        missing.append("sources")
+    missing += [f"storage.{k}" for k in ("folder", "layout", "example") if not storage.get(k)]
+    if not isinstance(st.get("gather"), dict):
+        missing.append("gather")
+    if not (st.get("review") or {}).get("format"):
+        missing.append("review.format")
+    if not company.get("name"):
+        missing.append("company.name")
+    if not re.match(r"^[A-Z]{3}$", company.get("currency") or ""):
+        missing.append("company.currency")
+    if not isinstance(company.get("gstin"), str):  # "" is the user's answer that the company has none
+        missing.append("company.gstin")
+    accounting = st.get("accounting") or {}
+    return {"entity": a.id, "complete": not missing, "missing": missing,
+            "can_post": not missing and bool(accounting.get("toolkit"))}
+
+
+# ---------------------------------------------------------------- migration
+
+def move(src, dst):
+    shutil.move(str(src), str(dst))
+
+
+def same_file(x, y):
+    if not (x.is_file() and y.is_file()) or x.stat().st_size != y.stat().st_size:
+        return False
+    return hashlib.sha256(x.read_bytes()).digest() == hashlib.sha256(y.read_bytes()).digest()
+
+
+def carry(src, dst, unresolved):
+    """Move src to dst. Finishes a move that stopped half way. Never overwrites a different file."""
+    if not src.exists():
+        if not dst.exists():
+            unresolved.append({"from": str(src), "to": str(dst), "reason": "source_missing"})
+        return
+    if not dst.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        move(src, dst)
+    elif src.is_dir() and dst.is_dir():
+        for child in sorted(src.iterdir()):
+            carry(child, dst / child.name, unresolved)
+        if not any(src.iterdir()):
+            src.rmdir()
+    elif same_file(src, dst):
+        src.unlink()
+    else:
+        unresolved.append({"from": str(src), "to": str(dst), "reason": "destination_differs"})
+
+
+def remap_links(root, entity, moves):
+    """Point the local workbook links in the moved indexes at the moved files. Web links stay."""
     root = Path(root)
-    dest = root / entity
-    moves = [(root / n, dest / n) for n in LEGACY_TOP if (root / n).exists()]
-    inv = root / "invoices"
-    if inv.is_dir():
-        for m in sorted(inv.iterdir()):
-            if m.is_dir() and MONTH.match(m.name):
-                moves.append((m, dest / m.name / "payables"))
-    for folder, name in (("gl", "{stem}{suffix}"), ("recon", "recon-{stem}{suffix}")):
-        d = root / folder
-        if d.is_dir():
-            for f in sorted(d.iterdir()):
-                m = re.search(r"-(\d{4}-\d{2})(?=-|$)", f.stem)
-                if f.is_file() and m and MONTH.match(m.group(1)):
-                    stem = (f.stem[: m.start()] + f.stem[m.end():]).strip("-") or folder
-                    moves.append((f, dest / m.group(1) / "bank" / name.format(stem=stem, suffix=f.suffix)))
-    return moves
+    pairs = [(os.path.abspath(root / m["from"]), os.path.abspath(root / m["to"])) for m in moves]
+    count = 0
+
+    def one(text):
+        if "://" in text or not text.strip():
+            return text
+        for base in (None, root.parent, root):
+            if (base is None) != os.path.isabs(text):
+                continue
+            full = os.path.abspath(text if base is None else os.path.join(base, text))
+            for src, dst in pairs:
+                if full == src or full.startswith(src + os.sep):
+                    new = dst + full[len(src):]
+                    if base is not None:
+                        new = os.path.relpath(new, base)
+                        if "\\" not in text:
+                            new = new.replace(os.sep, "/")
+                    return new
+        return text
+
+    def walk(v):
+        nonlocal count
+        if isinstance(v, dict):
+            return {k: walk(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if isinstance(v, str):
+            new = one(v)
+            count += new != v
+            return new
+        return v
+
+    for name in INDEXES:
+        p = root / entity / name
+        if p.is_file():
+            try:
+                data = read_json(p)
+            except ValueError:
+                continue
+            before = count
+            data = walk(data)
+            if count != before:
+                write_json(p, data)
+    return count
+
+
+def new_plan(a, root):
+    maps = {}
+    for pair in a.map or []:
+        client, sep, target = pair.partition("=")
+        if not sep or not client.strip() or not target.strip():
+            raise Refused("bad_map", hint="--map <client>=<entity>")
+        maps[client.strip()] = target.strip()
+    settings = read_json(root / "settings.json") if (root / "settings.json").is_file() else None
+    found = entities(root)
+    name = None
+    if settings is not None:
+        name = (settings.get("company") or {}).get("name") or (settings.get("entity") or {}).get("name")
+        entity = a.id or (settings.get("entity") or {}).get("id") or (slug(name) if name else None)
+    elif a.id:
+        if a.id not in found:
+            raise Refused("unknown_entity", entities=found)
+        entity = a.id
+    else:
+        entity = found[0] if len(found) == 1 else None
+    if entity and not ENTITY_ID.match(entity):
+        raise Refused("bad_entity_id", entity=entity)
+    allowed = set(found) | ({entity} if entity else set())
+    bad = sorted(t for t in maps.values() if t not in allowed)
+    if bad:
+        raise Refused("unknown_entity", entities=sorted(allowed), unknown=bad)
+    own = {}
+    if settings is not None and entity:
+        own = {slug(n): entity for n in (entity, name, (settings.get("entity") or {}).get("name")) if n}
+    moves, unassigned = build_moves(root, entity, own, maps)
+    if not entity and any(i[0] != "gl" for i in legacy_scan(root)):
+        raise Refused("entity_required", entities=found, hint="run again with --id <entity>")
+    targets = [d for _, d in moves]
+    clashes = sorted({str(d) for d in targets if d.exists() or targets.count(d) > 1})
+    if clashes:
+        raise Refused("destination_exists", paths=clashes)
+    rel = lambda p: p.relative_to(root).as_posix()  # noqa: E731
+    return {"schema": 1, "entity": entity, "name": name, "started_at": now(),
+            "moves": [{"from": rel(s), "to": rel(d)} for s, d in moves]}, unassigned
 
 
 def cmd_migrate(a):
     root = Path(a.root)
-    if not is_legacy(root):
-        return {"migrated": False, "reason": "no_legacy_layout", "moves": []}
-    entity = a.id
-    settings = {}
-    if (root / "settings.json").is_file():
-        settings = read_json(root / "settings.json")
-    name = (settings.get("company") or {}).get("name")
-    entity = entity or (settings.get("entity") or {}).get("id") or slug(name)
-    if not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", entity):
-        raise Refused("bad_entity_id", entity=entity)
-    moves = legacy_moves(root, entity)
-    clashes = [str(d) for _, d in moves if d.exists()]
-    if clashes:
-        raise Refused("destination_exists", paths=clashes)
-    out = {"migrated": not a.dry_run, "entity": entity, "path": str(root / entity),
-           "moves": [{"from": str(s), "to": str(d)} for s, d in moves]}
+    plan_path = root / PLAN
+    resuming = plan_path.is_file()
+    if resuming:
+        plan = read_json(plan_path)
+        if a.id and a.id != plan["entity"]:
+            raise Refused("migration_in_progress", entity=plan["entity"], hint="run migrate with no --id to finish it")
+        unassigned = build_moves(root, None, {}, {})[1]
+    else:
+        plan, unassigned = new_plan(a, root)
+        if not plan["moves"]:
+            return {"migrated": False, "reason": "no_legacy_layout", "moves": [], "unassigned": unassigned}
+    entity = plan["entity"]
+    out = {"migrated": not a.dry_run, "resumed": resuming, "entity": entity,
+           "path": str(root / entity) if entity else None,
+           "moves": [{"from": str(root / m["from"]), "to": str(root / m["to"])} for m in plan["moves"]],
+           "unassigned": unassigned}
     if a.dry_run:
         return out
-    for s, d in moves:
-        d.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(s), str(d))
+    if not resuming:
+        write_json(plan_path, plan)  # saved before the first move, so a stopped run can be finished
+    unresolved = []
+    for m in plan["moves"]:
+        carry(root / m["from"], root / m["to"], unresolved)
+    if unresolved:
+        raise Refused("unresolved_moves", entity=entity, unresolved=unresolved,
+                      hint="nothing was overwritten; fix these paths, then run migrate again")
     for leftover in ("invoices", "gl", "recon"):
         d = root / leftover
-        if d.is_dir() and not any(d.iterdir()):
+        if legacy_dir(root, leftover) and not any(d.iterdir()):
             d.rmdir()
-    sp = root / entity / "settings.json"
-    if sp.is_file() and "entity" not in settings:
-        settings["entity"] = {"id": entity, "name": name or entity}
-        write_json(sp, settings)
+    if entity:
+        sp = root / entity / "settings.json"
+        if sp.is_file():
+            settings = read_json(sp)
+            if "entity" not in settings:
+                settings["entity"] = {"id": entity, "name": plan.get("name") or entity}
+                write_json(sp, settings)
+        out["links_remapped"] = remap_links(root, entity, plan["moves"])
+    plan_path.unlink()
     return out
 
 
@@ -209,7 +434,7 @@ def cmd_approve(a):
     _, keys, digest = load_proposal(d, a.proposal)
     if not (a.approver or "").strip():
         raise Refused("approver_required")
-    items = keys if not a.items else [k.strip() for k in a.items.split(",") if k.strip()]
+    items = list(dict.fromkeys(a.items)) if a.items else keys  # each --item is one exact key
     unknown = [k for k in items if k not in keys]
     if unknown:
         raise Refused("unknown_items", items=unknown)
@@ -218,29 +443,80 @@ def cmd_approve(a):
 
 
 def verdict(d, pid, key):
-    _, keys, digest = load_proposal(d, pid)
+    prop, keys, digest = load_proposal(d, pid)
     if key not in keys:
         raise Refused("unknown_item", item=key)
     log = events(d)
-    if any(e["event"] == "executed" and e["item"] == key and e["result"] == "ok" for e in log):
-        raise Refused("already_executed", item=key)
+    done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
+    if done:
+        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""))
     approvals = [e for e in log if e["event"] == "approved" and e["proposal"] == pid and key in e["items"]]
     if not approvals:
         raise Refused("not_approved", item=key)
     if approvals[-1]["hash"] != digest:
         raise Refused("changed_after_approval", item=key)
-    return digest
+    return prop, digest, log
+
+
+def progress(log, key):
+    """Where the writes for one item stopped: the last step recorded and the app's id, if any."""
+    steps = [e for e in log if e["event"] == "step" and e["item"] == key]
+    if not steps:
+        return None
+    refs = [e["ref"] for e in steps if e.get("ref")]
+    return {"step": steps[-1]["step"], "ref": refs[-1] if refs else "", "steps": [e["step"] for e in steps]}
+
+
+def canon(v):
+    """One text for one value, so 100 and 100.0 or a different key order are not a change."""
+    def norm(x):
+        if isinstance(x, dict):
+            return {k: norm(y) for k, y in x.items()}
+        if isinstance(x, list):
+            return [norm(y) for y in x]
+        if isinstance(x, (int, float)) and not isinstance(x, bool):
+            return "n:" + format(Decimal(str(x)).normalize(), "f")
+        return x
+    return json.dumps(norm(v), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def target_of(prop):
+    t = prop.get("target") or {}
+    ws = t.get("workspace")
+    if isinstance(ws, dict):
+        ws = ws.get("id")
+    return {k: v for k, v in (("toolkit", t.get("toolkit")), ("workspace", ws)) if v}
 
 
 def cmd_check(a):
     d = month_dir(a.month_dir)
-    digest = verdict(d, a.proposal, a.item)
-    return {"ok": True, "proposal": a.proposal, "item": a.item, "hash": digest}
+    prop, digest, log = verdict(d, a.proposal, a.item)
+    item = next(i for i in prop["items"] if i["key"] == a.item)
+    target = target_of(prop)
+    given = {"toolkit": a.toolkit, "workspace": a.workspace}
+    missing = [k for k in target if not given[k]]
+    if missing:
+        raise Refused("target_required", item=a.item, missing=missing, hint="pass the app and workspace this run writes to")
+    if any(given[k] != target[k] for k in target):
+        raise Refused("target_changed", item=a.item, approved=target, now={k: given[k] for k in target})
+    if a.payload and canon(read_json(a.payload)) != canon(item.get("payload") or {}):
+        raise Refused("payload_changed", item=a.item, hint="save a new proposal and ask again")
+    return {"ok": True, "proposal": a.proposal, "item": a.item, "hash": digest, "action": item.get("action"),
+            "payload": item.get("payload") or {}, "target": target, "progress": progress(log, a.item)}
+
+
+def cmd_step(a):
+    d = month_dir(a.month_dir)
+    if not re.match(r"^[a-z0-9]+([_-][a-z0-9]+)*$", a.step or ""):
+        raise Refused("bad_step", hint="lower case, for example started, created, draft")
+    _, digest, _ = verdict(d, a.proposal, a.item)
+    return append(d, {"event": "step", "proposal": a.proposal, "hash": digest, "item": a.item,
+                      "step": a.step, "ref": a.ref or "", "at": now(a.at)})
 
 
 def cmd_executed(a):
     d = month_dir(a.month_dir)
-    digest = verdict(d, a.proposal, a.item)
+    _, digest, _ = verdict(d, a.proposal, a.item)
     return append(d, {"event": "executed", "proposal": a.proposal, "hash": digest, "item": a.item,
                       "result": a.result, "ref": a.ref or "", "at": now(a.at)})
 
@@ -263,14 +539,20 @@ def parser():
     prop = (("--proposal",), {"required": True})
     item = (("--item",), {"required": True})
     at = (("--at",), {"default": None, "help": "time to record, UTC ISO 8601 (default: now)"})
+    ref = (("--ref",), {})
     add("entity", cmd_entity, root, eid)
-    add("migrate", cmd_migrate, root, eid, (("--dry-run",), {"action": "store_true"}))
+    add("settings", cmd_settings, root, (("--id",), {"required": True}))
+    add("migrate", cmd_migrate, root, eid, (("--dry-run",), {"action": "store_true"}),
+        (("--map",), {"action": "append", "metavar": "CLIENT=ENTITY", "help": "owner of a legacy journal file; repeat"}))
     add("status", cmd_status, md, at, (("--task",), {}), (("--status",), {}), (("--note",), {}))
     add("approve", cmd_approve, md, prop, at, (("--approver",), {"required": True}),
-        (("--via",), {"default": "chat"}), (("--items",), {}))
-    add("check", cmd_check, md, prop, item)
-    add("executed", cmd_executed, md, prop, item, at,
-        (("--result",), {"required": True, "choices": ("ok", "failed")}), (("--ref",), {}))
+        (("--via",), {"default": "chat"}),
+        (("--item",), {"action": "append", "dest": "items", "help": "one exact item key; repeat (default: every item)"}))
+    add("check", cmd_check, md, prop, item, (("--toolkit",), {}), (("--workspace",), {}),
+        (("--payload",), {"help": "JSON file with the values the run would send now"}))
+    add("step", cmd_step, md, prop, item, at, ref, (("--step",), {"required": True}))
+    add("executed", cmd_executed, md, prop, item, at, ref,
+        (("--result",), {"required": True, "choices": ("ok", "failed")}))
     return p
 
 

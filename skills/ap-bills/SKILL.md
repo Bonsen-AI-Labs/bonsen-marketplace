@@ -18,7 +18,7 @@ The usual order in a month is gather (or scan), extract, review, post, summary. 
 ## Every run
 
 1. Follow the `composio` skill for every app call.
-2. **Entity.** `ENTITY` is the folder of the company or client this run is for, `.finance/<entity>/` in the user's working folder. Find it as `setup`'s `references/state.md` says. No entity yet: tell the user to run `/setup` and stop.
+2. **Entity.** `ENTITY` is the folder of the company or client this run is for, `.finance/<entity>/` in the user's working folder. Find it as `setup`'s `references/state.md` says, with the entity id when the request names one. No entity yet: tell the user to run `/setup` and stop. A scheduled run names its entity id; if it does not, or the id is unknown, it stops and writes nothing.
 3. **Company rules.** If `ENTITY/profile/ap-bills.md` exists, read it before the mode's steps. It holds this company's own rules for this workflow (for example which vendors are personal, a vendor's account or tax rate). A company rule wins over a default in the mode file. It never overrides a "Never" rule, the user's yes before a write, or a check a script makes. When the user states a lasting rule in this conversation, offer once to save it there.
 4. **Status.** At the end of the mode, record its status for the month so the close can see it: `python3 "SCRIPTS/finance_state.py" status --month-dir ENTITY/<YYYY-MM> --task <task> --status <status> --note "<one line>"`. The mode file names the task and status.
 5. **Writes to the accounting app** happen only in `post` mode, and only for items in a saved proposal that the user approved, as that mode says.
