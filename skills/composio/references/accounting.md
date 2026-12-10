@@ -44,7 +44,7 @@ If none works, say so and stop that step. Never use a direct connector for the a
 
 ## Writing
 
-- Write only items of a saved proposal the user approved, one at a time, as `setup`'s `references/state.md` says.
+- Write only items of a saved proposal the user approved, one at a time, as `setup`'s `references/state.md` says. Send the `payload` that `check` prints, to the `target` it prints, and log each step of a write that has several.
 - **Duplicate guard.** Before a create, search the app for the same number or reference. Found: record it as already there and write nothing.
 - Read the record back after the create and check its amounts and status.
 - A failed or timed-out write is never retried in the same run. Record it as failed and report it.

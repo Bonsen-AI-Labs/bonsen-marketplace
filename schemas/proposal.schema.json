@@ -27,6 +27,7 @@
     },
     "target": {
       "type": "object",
+      "description": "The app and workspace the user approves. finance_state.py check refuses a write to any other.",
       "properties": {
         "toolkit": {
           "type": "string"
