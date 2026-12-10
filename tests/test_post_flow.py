@@ -67,14 +67,17 @@ def payload_from(record, proposal_id, month):
             "account": record["account"], "notes": ["Processed using AI.", f"Approval: {month}/{proposal_id}"]}
 
 
-def post_bill(app, month_dir, proposal_id, key, record, settings):
-    """Step 3 of post-bills.md for one bill. Returns what the report would say."""
-    work = month_dir / "payables" / "work"
-    work.mkdir(parents=True, exist_ok=True)
-    request = work / "request.json"
-    request.write_text(json.dumps(payload_from(record, proposal_id, month_dir.name)))
+def post_bill(app, month_dir, proposal_id, key, record, settings, recover=False):
+    """Step 3 of post-bills.md for one bill. Returns what the report would say.
+    recover: finish a stopped write from its saved proposal, whatever the record says now."""
     ids = ("--month-dir", month_dir, "--proposal", proposal_id, "--item", key)
-    answer = state("check", *ids, "--toolkit", settings["toolkit"], "--workspace", settings["workspace"], "--payload", request)
+    now = ()
+    if not recover:
+        request = month_dir / "payables" / "work" / "request.json"
+        request.parent.mkdir(parents=True, exist_ok=True)
+        request.write_text(json.dumps(payload_from(record, proposal_id, month_dir.name)))
+        now = ("--payload", request)
+    answer = state("check", *ids, "--toolkit", settings["toolkit"], "--workspace", settings["workspace"], *now)
     if not answer.get("ok"):
         return answer["reason"]
     payload, workspace = answer["payload"], answer["target"]["workspace"]  # the only source of the request
@@ -136,6 +139,19 @@ class PostFlowTests(unittest.TestCase):
     def post(self, pid="bills-1"):
         return post_bill(self.app, self.m, pid, self.KEY, self.record, self.settings)
 
+    def resume(self):
+        """Before anything else in post mode: finish each stopped write under the proposal that started it."""
+        said = []
+        for w in state("status", "--month-dir", self.m)["unfinished"]:
+            saved = json.loads((self.m / "proposals" / f"{w['proposal']}.json").read_text())
+            said.append(post_bill(self.app, self.m, w["proposal"], w["item"], self.record, saved["target"], recover=True))
+        return said
+
+    def stop_after_the_id_is_saved(self):
+        self.app.stop_at = "after_id_saved"
+        with self.assertRaises(Stopped):
+            self.post()
+
     def one_good_bill(self):
         self.assertEqual(len(self.app.bills), 1)
         (bill_id, bill), = self.app.bills.items()
@@ -180,6 +196,41 @@ class PostFlowTests(unittest.TestCase):
         self.assertEqual(self.post("bills-2"), "created as draft: B-1")
         workspace, sent = self.app.requests[0]
         self.assertEqual((workspace, sent["total"], sent["notes"][-1]), ("W-2", 2360, "Approval: 2026-11/bills-2"))
+
+    def test_a_new_proposal_for_another_workspace_never_takes_the_stopped_bill(self):
+        self.stop_after_the_id_is_saved()
+        self.settings["workspace"] = "W-2"
+        self.propose("bills-2")
+        state("approve", "--month-dir", self.m, "--proposal", "bills-2", "--approver", "A Reviewer")
+        self.assertEqual(self.post("bills-2"), "unfinished_write")
+        self.assertEqual((len(self.app.requests), self.app.bills["B-1"]["status"]), (1, "open"))
+        self.assertEqual(self.resume(), ["created as draft: B-1"])
+        self.assertEqual(self.post("bills-2"), "already_executed")
+        self.settings["workspace"] = "W-1"
+        self.one_good_bill()
+
+    def test_a_changed_proposal_for_the_same_workspace_never_takes_the_stopped_bill(self):
+        self.stop_after_the_id_is_saved()
+        self.record["total"] = 2360
+        self.propose("bills-2")
+        state("approve", "--month-dir", self.m, "--proposal", "bills-2", "--approver", "A Reviewer")
+        self.assertEqual(self.post("bills-2"), "unfinished_write")
+        self.assertEqual(self.app.bills["B-1"]["status"], "open")
+        self.assertEqual(self.resume(), ["created as draft: B-1"])   # finished with the values the user said yes to
+        self.assertEqual(self.post("bills-2"), "already_executed")
+        self.record["total"] = 1180
+        self.one_good_bill()
+
+    def test_an_unchanged_stopped_write_is_finished_from_its_proposal(self):
+        for point in ("after_create", "after_id_saved", "after_draft"):
+            with self.subTest(stopped=point):
+                self.setUp()
+                self.app.stop_at = point
+                with self.assertRaises(Stopped):
+                    self.post()
+                self.assertEqual(self.resume(), ["created as draft: B-1"])
+                self.assertEqual(self.resume(), [])
+                self.one_good_bill()
 
 
 if __name__ == "__main__":

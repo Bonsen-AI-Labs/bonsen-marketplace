@@ -75,17 +75,17 @@ def entities(root):
 
 
 def known_names(root):
-    """Every name an entity answers to (its id, its name, its company name), as a slug -> id."""
+    """All entity IDs matching each normalized folder, display, or company name."""
     names = {}
     for e in entities(root):
-        names[e] = e
+        names.setdefault(e, set()).add(e)
         try:
             st = read_json(Path(root) / e / "settings.json")
         except (OSError, ValueError):
             continue
         for n in ((st.get("entity") or {}).get("name"), (st.get("company") or {}).get("name")):
             if n:
-                names.setdefault(slug(n), e)
+                names.setdefault(slug(n), set()).add(e)
     return names
 
 
@@ -119,12 +119,12 @@ def legacy_scan(root):
 def journal_owner(client, own, maps, known):
     """The entity a legacy journal file belongs to, or None when nothing tells."""
     c = slug(client)
-    for table in (maps, own, known):
-        if client in table:
-            return table[client]
-        if c in table:
-            return table[c]
-    return None
+    if client in maps or c in maps:
+        return maps.get(client) or maps[c]
+    candidates = known.get(c, set())
+    if c in own:
+        candidates = candidates | {own[c]}
+    return next(iter(candidates)) if len(candidates) == 1 else None
 
 
 def build_moves(root, entity, own, maps):
@@ -391,7 +391,9 @@ def cmd_status(a):
         close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
         write_json(path, close)
     open_tasks = sorted(t for t, v in close["tasks"].items() if v["status"] != "done")
-    return {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks}
+    log = events(d)
+    unfinished = [{"proposal": pid, "item": key, **progress(log, pid, digest, key)} for key, pid, digest in open_writes(log)]
+    return {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks, "unfinished": unfinished}
 
 
 # ---------------------------------------------------------------- proposals and approvals
@@ -452,6 +454,12 @@ def verdict(d, pid, key):
     done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
     if done:
         raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""))
+    stopped = [w for w in open_writes(log) if w[0] == key and w[1:] != (pid, digest)]
+    if stopped:  # only the approved proposal that started a write may finish it
+        _, other, other_digest = stopped[0]
+        raise Refused("unfinished_write", item=key, proposal=other, **progress(log, other, other_digest, key),
+                      hint=f"an earlier write of this item stopped under proposal {other}. Finish it with --proposal {other}, "
+                           f"its saved file unchanged, or settle it with: executed --proposal {other} --result ok|failed --ref <the app's id>")
     approvals = [e for e in log if e["event"] == "approved" and e["proposal"] == pid and key in e["items"]]
     if not approvals:
         raise Refused("not_approved", item=key)
@@ -460,9 +468,18 @@ def verdict(d, pid, key):
     return prop, digest, log
 
 
-def progress(log, key):
-    """Where the writes for one item stopped: the last step recorded and the app's id, if any."""
-    steps = [e for e in log if e["event"] == "step" and e["item"] == key]
+def open_writes(log):
+    """(item, proposal, hash) of each write that logged a step and no result after it."""
+    last = {}
+    for e in log:
+        if e.get("event") in ("step", "executed"):
+            last[(e.get("item"), e.get("proposal"), e.get("hash"))] = e["event"]
+    return [w for w, event in last.items() if event == "step"]
+
+
+def progress(log, pid, digest, key):
+    """Where the writes for one item under one approved proposal stopped: the last step and the app's id, if any."""
+    steps = [e for e in log if e["event"] == "step" and (e.get("item"), e.get("proposal"), e.get("hash")) == (key, pid, digest)]
     if not steps:
         return None
     refs = [e["ref"] for e in steps if e.get("ref")]
@@ -482,36 +499,41 @@ def canon(v):
     return json.dumps(norm(v), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def target_of(prop):
+def target_of(prop, item):
+    """The app and workspace the proposal pins. A proposal that names no app pins nothing, so it cannot write."""
     t = prop.get("target") or {}
     ws = t.get("workspace")
     if isinstance(ws, dict):
         ws = ws.get("id")
-    return {k: v for k, v in (("toolkit", t.get("toolkit")), ("workspace", ws)) if v}
+    target = {k: v for k, v in (("toolkit", t.get("toolkit")), ("workspace", ws)) if v}
+    if "toolkit" not in target:
+        raise Refused("target_not_pinned", item=item, hint="the proposal names no app: save a new proposal with the target and ask again")
+    return target
 
 
 def cmd_check(a):
     d = month_dir(a.month_dir)
     prop, digest, log = verdict(d, a.proposal, a.item)
     item = next(i for i in prop["items"] if i["key"] == a.item)
-    target = target_of(prop)
+    target = target_of(prop, a.item)
     given = {"toolkit": a.toolkit, "workspace": a.workspace}
     missing = [k for k in target if not given[k]]
     if missing:
         raise Refused("target_required", item=a.item, missing=missing, hint="pass the app and workspace this run writes to")
-    if any(given[k] != target[k] for k in target):
-        raise Refused("target_changed", item=a.item, approved=target, now={k: given[k] for k in target})
+    if any(given[k] != target.get(k) for k in given):  # a workspace named now but not in the yes is a change too
+        raise Refused("target_changed", item=a.item, approved=target, now={k: v for k, v in given.items() if v})
     if a.payload and canon(read_json(a.payload)) != canon(item.get("payload") or {}):
         raise Refused("payload_changed", item=a.item, hint="save a new proposal and ask again")
     return {"ok": True, "proposal": a.proposal, "item": a.item, "hash": digest, "action": item.get("action"),
-            "payload": item.get("payload") or {}, "target": target, "progress": progress(log, a.item)}
+            "payload": item.get("payload") or {}, "target": target, "progress": progress(log, a.proposal, digest, a.item)}
 
 
 def cmd_step(a):
     d = month_dir(a.month_dir)
     if not re.match(r"^[a-z0-9]+([_-][a-z0-9]+)*$", a.step or ""):
         raise Refused("bad_step", hint="lower case, for example started, created, draft")
-    _, digest, _ = verdict(d, a.proposal, a.item)
+    prop, digest, _ = verdict(d, a.proposal, a.item)
+    target_of(prop, a.item)
     return append(d, {"event": "step", "proposal": a.proposal, "hash": digest, "item": a.item,
                       "step": a.step, "ref": a.ref or "", "at": now(a.at)})
 

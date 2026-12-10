@@ -22,6 +22,7 @@ except ImportError:  # pragma: no cover
     jsonschema = None
 
 AT = "2026-11-05T10:00:00Z"
+TARGET = {"toolkit": "books_app"}
 
 
 def run(*argv):
@@ -48,12 +49,12 @@ class Base(unittest.TestCase):
         (d / "settings.json").write_text(json.dumps({"entity": {"id": name, "name": name}, "company": {"name": name}}))
         return d
 
-    def proposal(self, month_dir, pid="bills-1", keys=("bill:VENDOR1:INV-1", "bill:VENDOR2:INV-9"), target=None):
+    def proposal(self, month_dir, pid="bills-1", keys=("bill:VENDOR1:INV-1", "bill:VENDOR2:INV-9"), target=TARGET):
         p = month_dir / "proposals" / f"{pid}.json"
         p.parent.mkdir(parents=True, exist_ok=True)
         data = {"id": pid, "kind": "bills", "skill": "ap-bills", "month": month_dir.name,
                 "items": [{"key": k, "action": "create_draft_bill", "payload": {"total": 100}} for k in keys]}
-        if target:
+        if target:  # an app with one workspace pins the app only
             data["target"] = target
         p.write_text(json.dumps(data))
         return p, data
@@ -303,6 +304,25 @@ class MigrateTests(Base):
         self.assertEqual((self.root / "client-a" / "2026-11" / "bank" / "journals.csv").read_text(), "journals of A")
         self.assertFalse(gl.exists())
 
+    def test_shared_company_name_requires_an_explicit_journal_owner(self):
+        for entity in ("north", "south"):
+            settings = self.entity(entity) / "settings.json"
+            data = json.loads(settings.read_text())
+            data["company"]["name"] = "Example Trading"
+            settings.write_text(json.dumps(data))
+        source = self.root / "gl" / "example-trading-2026-11-journals.csv"
+        source.parent.mkdir()
+        source.write_text("south journals")
+
+        code, preview = run("migrate", "--root", self.root, "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertEqual(preview["moves"], [])
+        self.assertEqual([row["file"] for row in preview["unassigned"]], [str(source)])
+        code, _ = run("migrate", "--root", self.root, "--map", "example-trading=south")
+        self.assertEqual(code, 0)
+        self.assertEqual((self.root / "south/2026-11/bank/journals.csv").read_text(), "south journals")
+        self.assertFalse((self.root / "north/2026-11/bank/journals.csv").exists())
+
     def test_journal_owner_by_map(self):
         self.legacy(company="Client A")
         self.entity("second-client")
@@ -369,7 +389,7 @@ class ApprovalTests(Base):
         self.k1, self.k2 = (i["key"] for i in self.data["items"])
 
     def check(self, key):
-        return run("check", "--month-dir", self.m, "--proposal", "bills-1", "--item", key)
+        return run("check", "--month-dir", self.m, "--proposal", "bills-1", "--item", key, "--toolkit", "books_app")
 
     def test_nothing_runs_without_approval(self):
         code, out = self.check(self.k1)
@@ -403,7 +423,7 @@ class ApprovalTests(Base):
         code, ev = run("approve", "--month-dir", self.m, "--proposal", "bills-3", "--approver", "A Reviewer",
                        "--item", keys[0], "--item", keys[2])
         self.assertEqual((code, ev["items"]), (0, [keys[0], keys[2]]))
-        answers = [run("check", "--month-dir", self.m, "--proposal", "bills-3", "--item", k)[1] for k in keys]
+        answers = [run("check", "--month-dir", self.m, "--proposal", "bills-3", "--item", k, "--toolkit", "books_app")[1] for k in keys]
         self.assertEqual([a.get("reason", a.get("ok")) for a in answers], [True, "not_approved", True])
 
     def test_check_gives_the_approved_values_and_place(self):
@@ -465,7 +485,40 @@ class ApprovalTests(Base):
         run("executed", "--month-dir", self.m, "--proposal", "bills-1", "--item", self.k1, "--result", "ok")
         self.proposal(self.m, "bills-2", keys=(self.k1,))
         run("approve", "--month-dir", self.m, "--proposal", "bills-2", "--approver", "A Reviewer")
-        self.assertEqual(run("check", "--month-dir", self.m, "--proposal", "bills-2", "--item", self.k1)[1]["reason"], "already_executed")
+        self.assertEqual(run("check", "--month-dir", self.m, "--proposal", "bills-2", "--item", self.k1, "--toolkit", "books_app")[1]["reason"], "already_executed")
+
+    def test_a_write_that_stopped_is_finished_only_by_its_own_proposal(self):
+        run("approve", "--month-dir", self.m, "--proposal", "bills-1", "--approver", "A Reviewer")
+        run("step", "--month-dir", self.m, "--proposal", "bills-1", "--item", self.k1, "--step", "created", "--ref", "B-100", "--at", AT)
+        self.proposal(self.m, "bills-2", keys=(self.k1,))
+        run("approve", "--month-dir", self.m, "--proposal", "bills-2", "--approver", "A Reviewer")
+        later = ("--month-dir", self.m, "--proposal", "bills-2", "--item", self.k1)
+        for argv in (("check", *later, "--toolkit", "books_app"), ("step", *later, "--step", "started"),
+                     ("executed", *later, "--result", "ok", "--ref", "B-100")):
+            code, out = run(*argv)
+            self.assertEqual((code, out["reason"], out["proposal"], out["ref"]), (1, "unfinished_write", "bills-1", "B-100"))
+        _, out = run("status", "--month-dir", self.m)
+        self.assertEqual(out["unfinished"], [{"proposal": "bills-1", "item": self.k1, "step": "created", "ref": "B-100", "steps": ["created"]}])
+        self.assertEqual(self.check(self.k1)[1]["progress"]["ref"], "B-100")  # the proposal that started it goes on
+        run("executed", "--month-dir", self.m, "--proposal", "bills-1", "--item", self.k1, "--result", "failed", "--ref", "B-100")
+        _, out = run("check", *later, "--toolkit", "books_app")
+        self.assertEqual((out["ok"], out["progress"]), (True, None))  # settled: the new proposal starts clean
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["unfinished"], [])
+
+    def test_a_proposal_that_pins_no_app_writes_nothing(self):
+        self.proposal(self.m, "bills-5", keys=("bill:V:8",), target=None)
+        run("approve", "--month-dir", self.m, "--proposal", "bills-5", "--approver", "A Reviewer")
+        ids = ("--month-dir", self.m, "--proposal", "bills-5", "--item", "bill:V:8")
+        self.assertEqual(run("check", *ids, "--toolkit", "books_app", "--workspace", "W-1")[1]["reason"], "target_not_pinned")
+        self.assertEqual(run("step", *ids, "--step", "started")[1]["reason"], "target_not_pinned")
+
+    def test_a_workspace_named_after_the_yes_is_a_change(self):
+        ids = ("check", "--month-dir", self.m, "--proposal", "bills-1", "--item", self.k1, "--toolkit", "books_app")
+        run("approve", "--month-dir", self.m, "--proposal", "bills-1", "--approver", "A Reviewer")
+        code, out = run(*ids, "--workspace", "W-2")
+        self.assertEqual((code, out["reason"], out["approved"], out["now"]),
+                         (1, "target_changed", TARGET, {"toolkit": "books_app", "workspace": "W-2"}))
+        self.assertEqual(run(*ids)[1]["target"], TARGET)
 
     def test_bad_proposals(self):
         self.assertEqual(run("approve", "--month-dir", self.m, "--proposal", "none", "--approver", "A")[1]["reason"], "proposal_not_found")
