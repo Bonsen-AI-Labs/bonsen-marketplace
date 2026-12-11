@@ -61,7 +61,7 @@ class Month(unittest.TestCase):
         cal = close.calendar({"pack": pack("calendar"), "registrations": ["tds", "professional_tax"], "from": "2026-06-01", "to": "2026-06-30", "as_of": "2026-06-01"})
         self.assertEqual([(r["key"], r["due"]) for r in cal["rows"]], [("tds_deposit", "2026-06-07"), ("professional_tax", "2026-06-20")])
 
-        plan = payment_list.plan({"as_of": "2026-06-01", "bills": [{"id": "b1", "vendor": "Kite Design", "bill_number": "K-9", "bill_date": "2026-05-10",
+        plan = payment_list.plan({"as_of": "2026-06-01", "currency": "INR", "bills": [{"id": "b1", "vendor": "Kite Design", "bill_number": "K-9", "bill_date": "2026-05-10",
                                                                     "balance": 118000, "tax_to_withhold": bills["rows"][0]["tax"]}]})
         self.assertEqual(plan["rows"][0]["pay"], 108000)
 

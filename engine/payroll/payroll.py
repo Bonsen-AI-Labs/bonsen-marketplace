@@ -5,7 +5,14 @@ Python 3.9+, standard library only. JSON in, JSON out. No knowledge of any app, 
 Every rate, slab and rule comes from the input (a country table plus the company's policy), so
 the same script serves any company. Nothing is rounded or summed by a model.
 
-    payroll.py run --in payroll_input.json [--out result.json]
+    payroll.py run    --in payroll_input.json [--out result.json]
+    payroll.py record --in result.json [--history history.json] [--csv payout.csv] [--replace]
+
+`record` saves what follows a posted journal, from the saved result of `run`: the month's line in the
+payroll history, and the payout list (employee id, name, amount, reference; never bank details). It is
+safe to run again after a run that stopped: the same month with the same figures changes nothing, and
+the payout file is written again from the same result. A month already in the history with other
+figures is refused unless `--replace` is given (only when the user says this run replaces the earlier one).
 
 Input:
   {
@@ -24,10 +31,17 @@ Input:
                    "components": [{"name": "Basic", "percent_of_gross": 50},
                                   {"name": "HRA", "percent_of": "Basic", "percent": 80},
                                   {"name": "Allowance", "remainder": true}]}],
-    "inputs": {"<emp id>": {"unpaid_leave_days": 1, "reimbursement": 0, "advance": 0, "arrear": 0, "working_days": 22}},
+    "inputs": {"<emp id>": {"unpaid_leave_days": 1, "reimbursement": 0, "advance": 0, "arrear": 0, "working_days": 22,
+                            "claims": [{"id": "C00012", "amount": 100, "payable_account": "Employee Claims Payable"}]}},
     "history": {"2026-04": {"<emp id>": {"leave_cut": 0, "tax": 9000, "earned": 100000}}},   # earlier months, as `month_entry` gave them
     "ytd": {"<emp id>": {"leave_cut": 0, "tax": 0, "earned": 0, "months": 6}}   # or the totals of the earlier months of this tax year
   }
+
+Two ways to pay an employee back with the salary, never both for the same money:
+  claims         expense claims already posted to the books (expense, owed to the employee). The journal
+                 debits the payable account the claim was posted to, so the amount owed is cleared and the
+                 expense is not booked a second time. Each has the claim's id; an id is paid once.
+  reimbursement  an amount that is not in the books yet. The journal books it as an expense.
 
 `history` may hold any months: only those of this tax year before `month` are added up. The
 result's `month_entry` is this month's line to add to it. An account name in `accounts` may
@@ -45,6 +59,7 @@ Exit code 0 on success, 1 on wrong input. Tests: tests/test_payroll.py.
 
 import argparse
 import calendar
+import csv
 import json
 import sys
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
@@ -198,6 +213,12 @@ def pay_one(emp, inp, ytd, month, policy, table):
         raise BadInput(f"employee {emp['id']}: leave cut is more than the gross")
     earned = gross - leave_cut
     arrear, reimb, advance = D(inp.get("arrear")), D(inp.get("reimbursement")), D(inp.get("advance"))
+    claims = []
+    for c in inp.get("claims") or []:
+        if not str(c.get("id") or "").strip() or D(c.get("amount")) <= 0:
+            raise BadInput(f"employee {emp['id']}: a claim needs its id and an amount above 0")
+        claims.append({"id": str(c["id"]).strip(), "amount": num(D(c["amount"])), "payable_account": c.get("payable_account") or ""})
+    claims_paid = sum((D(c["amount"]) for c in claims), ZERO)
     served, remaining = months_in_service(emp, month, table)
     extra = D(emp.get("extra_annual_income"))
     method = (policy.get("tax") or {}).get("method", "remaining_months")
@@ -242,7 +263,7 @@ def pay_one(emp, inp, ytd, month, policy, table):
                           "employer": num(rupee(base * D(s.get("employer_rate")) / 100, mode))})
     pt = professional_tax(policy, month, earned)
     stat_emp = sum((D(s["employee"]) for s in statutory), ZERO)
-    net_exact = earned + arrear + reimb - advance - tax - pt - stat_emp
+    net_exact = earned + arrear + reimb + claims_paid - advance - tax - pt - stat_emp
     net = rupee(net_exact)
     if net < 0:
         raise BadInput(f"employee {emp['id']}: net pay is below 0")
@@ -252,7 +273,7 @@ def pay_one(emp, inp, ytd, month, policy, table):
     return {
         "emp_id": emp["id"], "name": emp.get("name", ""), "monthly_gross": num(gross), "components": {k: num(v) for k, v in comps.items()},
         "unpaid_leave_days": num(leave_days), "day_rate_days": num(days), "leave_cut": num(leave_cut), "earned": num(earned),
-        "arrear": num(arrear), "reimbursement": num(reimb), "advance": num(advance),
+        "arrear": num(arrear), "reimbursement": num(reimb), "claims": claims, "claims_settled": num(claims_paid), "advance": num(advance),
         "tax": num(tax), "tax_working": work, "professional_tax": num(pt), "statutory": statutory,
         "net_pay": num(net), "rounding": num(net - net_exact), "payment_reference": ref,
         "leave_assumed": "unpaid_leave_days" not in inp,
@@ -263,6 +284,7 @@ def pay_one(emp, inp, ytd, month, policy, table):
 
 def journal(rows, month, policy):
     acc = {"salary_expense": "Salaries and Wages", "reimbursement_expense": "Employee Reimbursements",
+           "claim_payable": "Employee Claims Payable",
            "employer_contribution_expense": "Employer Contributions", "tax_payable": "Tax Withheld on Salary Payable",
            "professional_tax_payable": "Professional Tax Payable", "advance": "Employee Advances",
            "salary_payable": "Salaries Payable", "rounding": "Rounding Off", **(policy.get("accounts") or {})}
@@ -279,6 +301,8 @@ def journal(rows, month, policy):
 
         add(dr, name("salary_expense"), D(r["earned"]) + D(r["arrear"]))
         add(dr, name("reimbursement_expense"), r["reimbursement"])
+        for c in r.get("claims") or []:   # already an expense in the books: clear what is owed, book no expense
+            add(dr, (c.get("payable_account") or acc["claim_payable"]).format(name=r["name"], emp_id=r["emp_id"]), c["amount"])
         add(cr, acc["tax_payable"], r["tax"])
         add(cr, acc["professional_tax_payable"], r["professional_tax"])
         add(cr, name("advance"), r["advance"])
@@ -331,6 +355,10 @@ def run(data):
     unknown = sorted(set(inputs) - set(ids))
     if unknown:
         raise BadInput(f"inputs name unknown employees: {unknown}")
+    claim_ids = [str(c.get("id") or "").strip() for i in inputs.values() for c in i.get("claims") or []]
+    twice = sorted({c for c in claim_ids if c and claim_ids.count(c) > 1})
+    if twice:
+        raise BadInput(f"a claim is paid once: {twice} listed more than once")
     rows = [pay_one(e, inputs.get(e["id"]) or {}, ytd_in.get(e["id"]) or {}, month, policy, table) for e in data["employees"]]
     ytd_out = {}
     for r in rows:
@@ -357,7 +385,7 @@ def run(data):
         warnings.append("arrears are paid but are not in the tax projection of the level method. Check the tax on them.")
     return {
         "month": month, "rows": rows,
-        "totals": {k: total(k) for k in ("monthly_gross", "leave_cut", "earned", "arrear", "reimbursement", "advance", "tax", "professional_tax", "net_pay")}
+        "totals": {k: total(k) for k in ("monthly_gross", "leave_cut", "earned", "arrear", "reimbursement", "claims_settled", "advance", "tax", "professional_tax", "net_pay")}
         | {"statutory": {k: {"employee": num(v["employee"]), "employer": num(v["employer"])} for k, v in stat_totals.items()}},
         "payments": [{"emp_id": r["emp_id"], "name": r["name"], "amount": r["net_pay"], "reference": r["payment_reference"]} for r in rows],
         "journal": journal(rows, month, policy), "ytd": ytd_out,
@@ -366,15 +394,56 @@ def run(data):
     }
 
 
+def record(result, history_path=None, csv_path=None, replace=False):
+    """Save the month's history line and the payout list from a saved result. Safe to repeat."""
+    if not history_path and not csv_path:
+        raise BadInput("give --history, --csv or both")
+    month, entry = result["month"], result["month_entry"]
+    out = {"month": month}
+    if history_path:
+        path = Path(history_path)
+        history = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        if month not in history:
+            out["history"] = "added"
+        elif json.dumps(history[month], sort_keys=True) == json.dumps(entry, sort_keys=True):
+            out["history"] = "unchanged"
+        elif replace:
+            out["history"] = "replaced"
+        else:
+            raise BadInput(f"{month} is in the payroll history with other figures. Nothing was changed: "
+                           "use --replace only when the user says this run replaces the earlier one")
+        if out["history"] != "unchanged":
+            history[month] = entry
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps(dict(sorted(history.items())), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            tmp.replace(path)
+    if csv_path:
+        path = Path(csv_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["Employee id", "Name", "Amount", "Reference"])
+            for pay in result["payments"]:
+                w.writerow([pay["emp_id"], pay["name"], f"{D(pay['amount']):.2f}", pay["reference"]])
+        out.update(payout=str(path), payments=len(result["payments"]), total=num(sum((D(x["amount"]) for x in result["payments"]), ZERO)))
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("command", choices=["run"])
+    p.add_argument("command", choices=["run", "record"])
     p.add_argument("--in", dest="src", required=True, help="input JSON file, or - for stdin")
     p.add_argument("--out", help="also write the result to this file")
+    p.add_argument("--history", help="record only: the entity's payroll history file")
+    p.add_argument("--csv", help="record only: where to write the payout list")
+    p.add_argument("--replace", action="store_true", help="record only: replace a month that is in the history with other figures")
     a = p.parse_args(argv)
     try:
         data = json.load(sys.stdin) if a.src == "-" else json.loads(Path(a.src).read_text(encoding="utf-8"))
-        out = run(data)
+        if a.command == "run" and (a.history or a.csv or a.replace):
+            raise BadInput("--history, --csv and --replace go with `record` only")
+        out = run(data) if a.command == "run" else record(data, a.history, a.csv, a.replace)
     except (BadInput, KeyError, ValueError, ArithmeticError, OSError) as e:
         print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
         return 1

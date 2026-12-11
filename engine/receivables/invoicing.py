@@ -5,6 +5,7 @@ Python 3.9+, standard library only. JSON in, JSON out. Every rate, rule and patt
 the input (the company's profile), so nothing about any one company is built in.
 
     invoicing.py build    --in input.json     lines, quantities, tax, adjustments, totals, dates, number
+    invoicing.py spec     --in input.json     everything a PDF invoice prints, as one snapshot to approve
     invoicing.py aging    --in input.json     unpaid invoices by age, with the reminder stage of each
     invoicing.py receipts --in input.json     match money received to unpaid invoices
 
@@ -17,8 +18,19 @@ the input (the company's profile), so nothing about any one company is built in.
     "adjustments": [{"description": "...", "amount": -30, "apply": true}],
     "numbering": {"pattern": "{prefix}{fy2}{seq:03d}", "prefix": "INV", "year_start_month": 4,
                   "last_number": "INV26041", "last_date": "2026-10-31"},
-    "round_total": "none" | "unit"
+    "round_total": "none" | "unit",
+    "amount_decimals": 2               # decimals of the currency (0 or 3 for some currencies). Default 2.
   }
+
+A unit `rate` is kept exactly as given (0.0125 stays 0.0125). Only the line amount, the tax and the
+totals are rounded, to the decimals of the currency. So quantity times the printed rate gives the amount.
+
+`spec` input: {"invoice": <the result of build>, "title", "currency_symbol", "date_format",
+               "seller": {"name", "lines", "ids"}, "buyer": {"name", "lines", "ids"}, "notes": [],
+               "payment": {"title", "lines"}, "footer", "labels": {"subtotal", "tax", "rounding", "total"}}
+It returns the full spec for render_invoice.py: the built figures, copied and never worked out again,
+with every block the PDF prints. That one object is what the user approves and what is rendered,
+so a later change of the profile cannot change an approved invoice.
 
 A line takes `quantity`, or a `quantity_rule`: quantity = base less each deduction. The optional
 `check` works out a second figure the same way and compares it with `stated` (what the user
@@ -40,6 +52,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 ZERO = Decimal(0)
+SHOWN = 5  # how many ways to explain a receipt a person is shown
 
 
 class BadInput(Exception):
@@ -124,6 +137,16 @@ def next_number(n, on):
 
 def build(data):
     on = date.fromisoformat(data["date"])
+    places = int(data.get("amount_decimals", 2))
+    if not 0 <= places <= 4:
+        raise BadInput("amount_decimals is the currency's decimals: 0 to 4")
+
+    def q2(x):  # an amount in the currency's own decimals
+        return x.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+
+    def num(x):
+        return qty(q2(x))
+
     lines, sub, tax = [], ZERO, ZERO
     for i, line in enumerate(data.get("lines") or [], 1):
         q, work = line_quantity(line, i)
@@ -131,8 +154,9 @@ def build(data):
         t = q2(amount * D(line.get("tax_percent")) / 100)
         sub += amount
         tax += t
-        lines.append({"description": line.get("description", ""), "quantity": qty(q), "rate": num(D(line["rate"])),
+        lines.append({"description": line.get("description", ""), "quantity": qty(q), "rate": qty(D(line["rate"])),   # the rate as quoted
                       "amount": num(amount), "tax_percent": float(D(line.get("tax_percent"))), "tax": num(t),
+                      **({"unit": line["unit"]} if line.get("unit") else {}),
                       **({"quantity_working": work} if work else {})})
     if not lines:
         raise BadInput("an invoice needs at least one line")
@@ -147,10 +171,39 @@ def build(data):
     if total < 0:
         raise BadInput("invoice total is below 0")
     out = {"date": on.isoformat(), "due_date": (on + timedelta(days=int(data.get("terms_days", 0)))).isoformat(),
-           "currency": data.get("currency"), "lines": lines, "subtotal": num(sub), "tax": num(tax),
+           "currency": data.get("currency"), "amount_decimals": places, "lines": lines, "subtotal": num(sub), "tax": num(tax),
            "adjustments": adjustments, "adjustment_total": num(adj), "rounding": num(rounding), "total": num(total)}
     if data.get("numbering"):
         out["number"], out["sequence"] = next_number(data["numbering"], on)
+    return out
+
+
+def spec(data):
+    """The whole PDF invoice as one object: the built figures plus every block that is printed."""
+    inv = data["invoice"]
+    if not inv.get("number"):
+        raise BadInput("a PDF invoice needs its number: build it with `numbering`")
+    for block in ("seller", "buyer"):
+        if not (data.get(block) or {}).get("name"):
+            raise BadInput(f"the spec needs the {block} block with its name")
+    labels = {"subtotal": "Sub total", "tax": "Tax", "rounding": "Rounding", "total": "Total", **(data.get("labels") or {})}
+    totals = [{"label": labels["subtotal"], "amount": inv["subtotal"]}]
+    if D(inv.get("tax")):
+        totals.append({"label": labels["tax"], "amount": inv["tax"]})
+    totals += [{"label": a["description"], "amount": a["amount"]} for a in inv.get("adjustments") or []]
+    if D(inv.get("rounding")):
+        totals.append({"label": labels["rounding"], "amount": inv["rounding"]})
+    totals.append({"label": labels["total"], "amount": inv["total"], "bold": True})
+    out = {"title": data.get("title", "INVOICE"), "number": inv["number"], "date": inv["date"], "due_date": inv.get("due_date"),
+           "currency": inv.get("currency"), "currency_symbol": data.get("currency_symbol", ""),
+           "seller": data["seller"], "buyer": data["buyer"],
+           "lines": [{k: line[k] for k in ("description", "quantity", "unit", "rate", "amount") if k in line} for line in inv["lines"]],
+           "totals": totals, "notes": list(data.get("notes") or []), "total": inv["total"]}
+    for key in ("date_format", "payment", "footer"):
+        if data.get(key):
+            out[key] = data[key]
+    if inv.get("amount_decimals") is not None:
+        out["amount_decimals"] = inv["amount_decimals"]
     return out
 
 
@@ -238,18 +291,23 @@ def receipts(data):
         return None, gap, None
 
     def fits(amount, cands):
-        """Every invoice, or set of one customer's invoices in one currency, that explains the amount."""
+        """Every invoice, or set of one customer's invoices in one currency, that explains the amount.
+
+        All set sizes are searched: one invoice that fits is the answer only when no other invoice
+        and no other set fits too. The search stops once there are more ways than a person is shown.
+        """
+        found = []
+        ordered = sorted(cands, key=lambda i: (i["due_date"], str(i["id"])))
         for n in range(1, max_n + 1):
-            found = []
-            for combo in itertools.combinations(sorted(cands, key=lambda i: (i["due_date"], str(i["id"]))), n):
+            for combo in itertools.combinations(ordered, n):
                 if len({i["customer"] for i in combo}) > 1 or len({cur(i) for i in combo}) > 1:
                     continue
                 how, gap, pct = explain(amount, combo)
                 if how:
                     found.append((combo, how, gap, pct))
-            if found:
-                return found
-        return []
+                    if len(found) > SHOWN:
+                        return found
+        return found
 
     for r in data["receipts"]:
         amount = D(r["amount"])
@@ -287,15 +345,15 @@ def receipts(data):
             row.update(status="matched", invoices=[i["id"] for i in combo], customer=combo[0]["customer"], how=how,
                        difference=num(gap), withheld_percent=pct, matched_on=basis, named_in_narration=basis == "named in the narration")
         elif found:
-            row.update(status="review", why="more than one invoice or set fits",
-                       candidates=[[i["id"] for i in c[0]] for c in found[:5]])
+            row.update(status="review", why="more than one invoice or set of invoices explains this amount",
+                       candidates=[[i["id"] for i in c[0]] for c in found[:SHOWN]])
         elif basis != "amount only":
             # The payer is known and its invoices do not explain the amount. Another customer's
             # invoice of the same amount is shown as a lead, and never matched.
             others = fits(amount, [i for i in pool if i not in cands])
             row.update(status="review", customer=r.get("customer") or cands[0]["customer"],
                        why=f"the payer is known ({basis}) and its unpaid invoices do not explain this amount",
-                       candidates=[[i["id"] for i in c[0]] for c in others[:5]])
+                       candidates=[[i["id"] for i in c[0]] for c in others[:SHOWN]])
         else:
             row.update(status="unmatched", why="no unpaid invoice fits this amount")
     return {"rows": out, "matched": sum(1 for r in out if r["status"] == "matched"),
@@ -306,13 +364,13 @@ def receipts(data):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("command", choices=["build", "aging", "receipts"])
+    p.add_argument("command", choices=["build", "spec", "aging", "receipts"])
     p.add_argument("--in", dest="src", required=True)
     p.add_argument("--out")
     a = p.parse_args(argv)
     try:
         data = json.load(sys.stdin) if a.src == "-" else json.loads(Path(a.src).read_text(encoding="utf-8"))
-        out = {"build": build, "aging": aging, "receipts": receipts}[a.command](data)
+        out = {"build": build, "spec": spec, "aging": aging, "receipts": receipts}[a.command](data)
     except (BadInput, KeyError, ValueError, ArithmeticError, OSError) as e:
         print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
         return 1

@@ -24,6 +24,10 @@ from the table in the input (a country pack, or the company's own), so no rule i
                               "limit": 5000000, "used": 1200000, "kinds": ["rent_property"]}}}
   }
 
+Each row gives `tax` (the exact amount to withhold on the bill), `taxable_base` (the part of the bill it
+is worked out on) and `whole_bill`. When `whole_bill` is false, the rate applied to the whole bill gives
+another amount: post the `tax` amount itself, never only the rate.
+
 Thresholds (each optional, the payment is taxed when any one is passed):
   single    one bill above this amount
   annual    the vendor's total for the tax year above this amount; the first time it is passed,
@@ -104,7 +108,8 @@ def bills(data):
         kind = b.get("kind") or "none"
         base = D(b["amount"]) - D(b.get("tax_in_amount"))
         row = {"id": b["id"], "vendor": b["vendor"], "date": b["date"], "kind": kind, "base": num(base),
-               "code": None, "rate": 0, "tax": 0, "catch_up": 0, "reason": "", "review": False, "notes": []}
+               "code": None, "rate": 0, "taxable_base": 0, "whole_bill": True, "tax": 0, "catch_up": 0,
+               "reason": "", "review": False, "notes": []}
         rows.append(row)
         if kind == "none":
             row["reason"] = "no tax to withhold on this kind of payment"
@@ -164,13 +169,18 @@ def bills(data):
             row["notes"].append("vendor's tax id was not checked")
         row["rate"] = float(rate)
         row["tax"] = num(round_tax(taxable * rate / 100, mode))
+        row["taxable_base"] = num(taxable)
         if taxable != base:
-            row["notes"].append(f"tax on {num(taxable)}, the part above the threshold")
+            row["whole_bill"] = False
+            row["notes"].append(f"tax on {num(taxable)}, the part above the threshold: the amount to post is {row['tax']}, "
+                                "not the rate on the whole bill")
         if catch_up_base > 0:
             row["catch_up"] = num(round_tax(catch_up_base * rate / 100, mode))
             row["review"] = True
             row["notes"].append(f"year threshold passed with this bill: tax on {num(catch_up_base)} of earlier bills is also due")
-        withheld_base[key] = before + base
+        # Only what this bill covers counts as covered: its own taxed part, and the earlier bills in its catch-up.
+        # An earlier bill below the limits stays uncovered until the year threshold brings it in.
+        withheld_base[key] = base_done + taxable + catch_up_base
         row["reason"] = why
     total = sum((D(r["tax"]) + D(r["catch_up"]) for r in rows), ZERO)
     by_code = {}

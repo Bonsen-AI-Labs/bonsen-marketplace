@@ -1,17 +1,35 @@
 """Tests for engine/receivables/invoicing.py and render_invoice.py. Every customer, rate and number here is made up."""
 
+import base64
 import contextlib
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine" / "receivables"))
+sys.path.insert(0, str(ROOT / "engine" / "state"))
+import finance_state as fs  # noqa: E402
 import invoicing as inv  # noqa: E402
 import render_invoice  # noqa: E402
+
+
+def pdf_text(path):
+    """Every text a PDF made by render_invoice.py prints, in the order it is drawn."""
+    out = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", Path(path).read_bytes(), re.S):
+        raw = m.group(1).strip()
+        try:
+            raw = zlib.decompress(base64.a85decode(raw[:-2] if raw.endswith(b"~>") else raw))
+        except (ValueError, zlib.error):
+            continue
+        out += [t.decode("latin-1") for t in re.findall(rb"\((.*?)\) Tj", raw)]
+    return out
 
 def cli(module, command, data, *more):
     """Run a script the way a skill does: a JSON file in, the printed JSON back."""
@@ -63,6 +81,19 @@ class Build(unittest.TestCase):
         self.assertEqual(inv.build({**base, "date": "2026-12-01", "numbering": monthly})["number"], "S/2026/12/0001")
         with self.assertRaises(inv.BadInput):
             inv.build({**base, "date": "2026-11-28", "numbering": {**NUMBERING, "last_number": "X-1"}})
+
+    def test_the_quoted_unit_rate_is_kept(self):
+        code, out = cli(inv, "build", {"date": "2026-11-28", "currency": "USD", "numbering": NUMBERING,
+                                       "lines": [{"description": "API calls", "quantity": 100000, "unit": "calls", "rate": 0.0125},
+                                                 {"description": "Storage", "quantity": 3, "rate": 0.3333}]})
+        first, second = out["lines"]
+        self.assertEqual((code, first["quantity"], first["rate"], first["amount"], first["unit"]), (0, 100000, 0.0125, 1250, "calls"))
+        self.assertEqual(first["quantity"] * first["rate"], first["amount"])           # what a customer, or an app, works out
+        self.assertEqual((second["rate"], second["amount"], out["total"]), (0.3333, 1, 1251))   # only the amount is rounded
+        # A currency with no decimals rounds its amounts to whole units, and keeps the rate.
+        _, yen = cli(inv, "build", {"date": "2026-11-28", "currency": "JPY", "amount_decimals": 0,
+                                    "lines": [{"description": "Review", "quantity": 3, "rate": 33.5, "tax_percent": 10}]})
+        self.assertEqual((yen["lines"][0]["rate"], yen["lines"][0]["amount"], yen["lines"][0]["tax"], yen["total"]), (33.5, 101, 10, 111))
 
     def test_rounding_and_bad_input(self):
         out = inv.build({"date": "2026-11-28", "round_total": "unit", "lines": [{"quantity": 3, "rate": 33.35, "tax_percent": 18}]})
@@ -118,6 +149,28 @@ class Receipts(unittest.TestCase):
         row = self.run_one(750, "NEFT DUNE LLC 99812")
         self.assertEqual((row["status"], row["invoices"], row["named_in_narration"]), ("matched", ["5"], True))
         self.assertEqual(self.run_one(2000, "INWARD BAYCO PAYMENT")["invoices"], ["3"])
+
+    def test_one_invoice_is_the_answer_only_when_no_set_fits_too(self):
+        invoices = [{"id": "a", "customer": "Acme", "due_date": "2026-11-01", "balance": 100, "currency": "INR"},
+                    {"id": "b1", "customer": "Beta", "due_date": "2026-11-02", "balance": 40, "currency": "INR"},
+                    {"id": "b2", "customer": "Beta", "due_date": "2026-11-03", "balance": 60, "currency": "INR"}]
+        receipt = {"id": "r", "amount": 100, "currency": "INR", "narration": "NEFT 000123"}
+        code, out = cli(inv, "receipts", {"currency": "INR", "invoices": invoices, "receipts": [receipt]})
+        row = out["rows"][0]
+        self.assertEqual((code, row["status"], out["matched"], out["review"]), (0, "review", 0, 1))
+        self.assertEqual(row["candidates"], [["a"], ["b1", "b2"]])                    # both ways are shown to the person
+        self.assertEqual(sorted(out["still_open"]), ["a", "b1", "b2"])
+        self.assertNotIn("invoices", row)
+        # The same customer: one invoice of 100, or two that add up to 100, is a choice too.
+        same = [{**i, "customer": "Acme"} for i in invoices]
+        _, out = cli(inv, "receipts", {"currency": "INR", "invoices": same, "receipts": [receipt]})
+        self.assertEqual((out["rows"][0]["status"], out["rows"][0]["candidates"]), ("review", [["a"], ["b1", "b2"]]))
+        # A payer named on the receipt removes the doubt.
+        _, out = cli(inv, "receipts", {"currency": "INR", "invoices": invoices, "receipts": [{**receipt, "customer": "Beta"}]})
+        self.assertEqual((out["rows"][0]["status"], out["rows"][0]["invoices"]), ("matched", ["b1", "b2"]))
+        # With no second way, one invoice is still matched.
+        _, out = cli(inv, "receipts", {"currency": "INR", "invoices": invoices[:2], "receipts": [receipt]})
+        self.assertEqual((out["rows"][0]["status"], out["rows"][0]["invoices"]), ("matched", ["a"]))
 
     def test_a_match_stays_in_one_currency(self):
         invoices = [{"id": "u", "customer": "Acme", "number": "A1", "due_date": "2026-11-01", "balance": 100, "currency": "USD"},
@@ -203,9 +256,94 @@ class Render(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(render_invoice.main(["--in", str(src), "--out", str(Path(tmp) / "x.pdf")]), 1)
 
+    @unittest.skipIf(render_invoice.canvas is None, "reportlab is not installed")
+    def test_the_pdf_prints_the_quoted_rate(self):
+        built = inv.build({"date": "2026-11-28", "currency": "USD", "numbering": NUMBERING,
+                           "lines": [{"description": "API calls", "quantity": 100000, "rate": 0.0125}]})
+        spec = inv.spec({"invoice": built, "currency_symbol": "$", "seller": self.SPEC["seller"], "buyer": self.SPEC["buyer"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            render_invoice.render(spec, str(Path(tmp) / "inv.pdf"))
+            text = pdf_text(Path(tmp) / "inv.pdf")
+        self.assertIn("$0.0125", text)
+        self.assertNotIn("$0.01", text)
+        self.assertEqual(text.count("$1,250.00"), 3)                                   # the line, the sub total and the total
+        self.assertEqual((render_invoice.rate_text(120, "$"), render_invoice.rate_text(1.5, "$"), render_invoice.rate_text("0.0125", "")),
+                         ("$120.00", "$1.50", "0.0125"))
+
     def test_money_format(self):
+        self.assertEqual(render_invoice.money(1234.4, "¥", 0), "¥1,234")
         self.assertEqual(render_invoice.money(-25, "$"), "-$25.00")
         self.assertEqual(render_invoice.money(1234567.5, "₹"), "₹1,234,567.50")
+
+
+class PdfSnapshot(unittest.TestCase):
+    """A seller with no accounting app: what the user approves is the whole invoice that is printed."""
+
+    PROFILE = {"title": "INVOICE", "currency_symbol": "$",
+               "seller": {"name": "Maple Studio", "lines": ["1 Hill Road"], "ids": [{"label": "Tax ID", "value": "TX-000"}]},
+               "buyer": {"name": "Arc Ltd", "lines": ["9 River Street"]},
+               "notes": ["Thank you."], "payment": {"lines": ["Account name: Maple Studio", "Account ending: 0000"]}}
+
+    def state(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fs.main([str(a) for a in argv])
+        return json.loads(out.getvalue())
+
+    def test_the_spec_copies_the_built_figures_and_every_block(self):
+        built = inv.build({"date": "2026-11-28", "terms_days": 30, "currency": "USD", "numbering": NUMBERING, "round_total": "unit",
+                           "lines": [{"description": "Design work", "quantity": 12.5, "unit": "days", "rate": 48, "tax_percent": 10}],
+                           "adjustments": [{"description": "Credit for tools", "amount": -25.4}]})
+        code, spec = cli(inv, "spec", {"invoice": built, **self.PROFILE, "labels": {"tax": "Sales tax"}})
+        self.assertEqual((code, spec["number"], spec["due_date"], spec["total"]), (0, "INV26042", "2026-12-28", 635))
+        self.assertEqual(spec["lines"], [{"description": "Design work", "quantity": 12.5, "unit": "days", "rate": 48, "amount": 600}])
+        self.assertEqual(spec["totals"], [{"label": "Sub total", "amount": 600}, {"label": "Sales tax", "amount": 60},
+                                          {"label": "Credit for tools", "amount": -25.4}, {"label": "Rounding", "amount": 0.4},
+                                          {"label": "Total", "amount": 635, "bold": True}])
+        self.assertEqual((spec["seller"], spec["buyer"], spec["payment"]), (self.PROFILE["seller"], self.PROFILE["buyer"], self.PROFILE["payment"]))
+        self.assertEqual(cli(inv, "spec", {"invoice": {**built, "number": ""}, **self.PROFILE})[0], 1)
+        self.assertEqual(cli(inv, "spec", {"invoice": built, **{**self.PROFILE, "buyer": {}}})[0], 1)
+
+    @unittest.skipIf(render_invoice.canvas is None, "reportlab is not installed")
+    def test_a_profile_change_after_the_yes_does_not_change_the_invoice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entity = Path(tmp) / ".finance" / "example-studio"
+            m = entity / "2026-11"
+            (m / "proposals").mkdir(parents=True)
+            built = inv.build({"date": "2026-11-28", "currency": "USD", "numbering": NUMBERING, "lines": [{"description": "Design work", "quantity": 10, "rate": 120}]})
+            spec = inv.spec({"invoice": built, **self.PROFILE})                         # assembled before the user is asked
+            key, output = f"invoice:Arc Ltd:{built['number']}", f"2026-11/receivables/{built['number']}.pdf"
+            (m / "proposals" / "invoices-1.json").write_text(json.dumps({
+                "id": "invoices-1", "kind": "invoices", "skill": "ar-billing", "month": "2026-11",
+                "target": {"toolkit": "local", "workspace": "example-studio"},
+                "items": [{"key": key, "action": "render_invoice_pdf", "payload": spec, "output": output}]}))
+            ids = ("--month-dir", m, "--proposal", "invoices-1", "--item", key)
+            local = ("--toolkit", "local", "--workspace", "example-studio")
+            self.state("approve", *ids[:4], "--approver", "A Reviewer")
+            self.state("step", *ids, "--step", "started")                               # the run stops here, before the PDF
+
+            # The profile is edited after the yes: another receiving account and another customer address.
+            later = {**self.PROFILE, "buyer": {"name": "Arc Ltd", "lines": ["2 Other Street"]},
+                     "payment": {"lines": ["Account name: Somebody Else", "Account ending: 9999"]}}
+            now_file = m / "now.json"
+            now_file.write_text(json.dumps(inv.spec({"invoice": built, **later})))
+            self.assertEqual(self.state("check", *ids, *local, "--payload", now_file)["reason"], "payload_changed")
+
+            # The run that resumes renders the approved snapshot, as it is. It reads no profile.
+            answer = self.state("check", *ids, *local)
+            self.assertEqual((answer["ok"], answer["progress"]["step"], answer["payload"]), (True, "started", spec))
+            snapshot = m / "receivables" / "spec.json"
+            snapshot.parent.mkdir(parents=True)
+            snapshot.write_text(json.dumps(answer["payload"]))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(render_invoice.main(["--in", str(snapshot), "--out", answer["output"]]), 0)
+            self.state("step", *ids, "--step", "rendered", "--ref", answer["output"])
+            self.state("executed", *ids, "--result", "ok", "--ref", answer["output"])
+            text = pdf_text(entity / output)
+            self.assertIn("Account ending: 0000", text)
+            self.assertIn("9 River Street", text)
+            self.assertFalse({"Account ending: 9999", "Account name: Somebody Else", "2 Other Street"} & set(text))
+            self.assertEqual(self.state("check", *ids, *local)["reason"], "already_executed")
 
 
 if __name__ == "__main__":

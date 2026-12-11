@@ -16,6 +16,7 @@ plan (short of cash, later, on hold, or unknown) is refused.
 `plan` input:
   {
     "as_of": "2026-11-28",
+    "currency": "INR",                 # the currency of the cash and of the payout file. Required.
     "horizon_days": 7,                 # pay everything due up to as_of + horizon
     "cash_available": 900000,          # optional: stop when the cash is used
     "keep_cash": 200000,               # optional: cash that must stay in the bank
@@ -23,14 +24,20 @@ plan (short of cash, later, on hold, or unknown) is refused.
     "small_supplier": {"max_days_with_agreement": 45, "days_without_agreement": 15,
                        "classes": ["micro", "small"]},     # optional legal payment limit for small suppliers
     "bills": [{"id", "vendor", "bill_number", "bill_date", "due_date", "accepted_date",
-               "balance": 11800, "tax_to_withhold": 200, "hold": false, "hold_reason": ""}],
+               "balance": 11800, "tax_to_withhold": 200, "hold": false, "hold_reason": "",
+               "currency": "EUR", "settlement_amount": 17650}],   # only for a bill in another currency
     "vendors": {"<vendor>": {"class": "micro" | "small" | "medium" | "none", "agreed_days": 30,
                              "hold": false, "payout": {"name": "...", "account_last4": "1234"}}},
     "reference": "{vendor} {bill_number}"
   }
 
 `balance` is what the books show as unpaid. `tax_to_withhold` is tax still to take off at payment
-(0 when the bill is already net of it). Order: overdue small suppliers, small suppliers due,
+(0 when the bill is already net of it). Both are in the bill's currency.
+
+Every amount of the plan and of the payout file is in `currency`. No rate is ever assumed. A bill
+in another currency is planned only with `settlement_amount`: the amount in `currency` that a
+person confirmed will pay it (from the bank's quote or the payment platform). Without it the bill
+goes to `review`: it uses no cash in the plan and cannot be exported. Order: overdue small suppliers, small suppliers due,
 other overdue, then by pay-by date.
 
 Exit code 0 on success, 1 on wrong input. Tests: tests/test_payment_list.py.
@@ -70,7 +77,10 @@ def plan(data):
     small = data.get("small_supplier") or {}
     classes = set(small.get("classes") or [])
     vendors = data.get("vendors") or {}
-    rows, held = [], []
+    unit = str(data.get("currency") or "").strip().upper()
+    if not unit:
+        raise BadInput("give `currency`: the currency of the cash and of the payout file")
+    rows, held, review = [], [], []
     for b in data["bills"]:
         v = vendors.get(b["vendor"]) or {}
         balance = D(b["balance"])
@@ -87,18 +97,32 @@ def plan(data):
             else:
                 legal = start + timedelta(days=int(small.get("days_without_agreement", 15)))
         pay_by = min(due, legal) if legal else due
-        pay = balance - D(b.get("tax_to_withhold"))
-        if pay < 0:
+        net = balance - D(b.get("tax_to_withhold"))
+        if net < 0:
             raise BadInput(f"bill {b['id']}: tax to withhold is more than the balance")
+        bill_unit = str(b.get("currency") or unit).strip().upper()
+        foreign = bill_unit != unit
+        pay = net
+        if foreign:
+            pay = D(b["settlement_amount"]) if b.get("settlement_amount") not in (None, "") else None
+            if pay is not None and pay <= 0:
+                raise BadInput(f"bill {b['id']}: settlement_amount must be above 0")
+        elif b.get("settlement_amount") not in (None, "") and D(b["settlement_amount"]) != net:
+            raise BadInput(f"bill {b['id']}: settlement_amount is only for a bill in another currency than {unit}")
         row = {"id": b["id"], "vendor": b["vendor"], "bill_number": b.get("bill_number", ""), "bill_date": b["bill_date"],
                "due_date": due.isoformat(), "legal_limit": legal.isoformat() if legal else None, "pay_by": pay_by.isoformat(),
                "days_overdue": max(0, (as_of - pay_by).days), "small_supplier": is_small,
-               "balance": num(balance), "tax_to_withhold": num(D(b.get("tax_to_withhold"))), "pay": num(pay),
+               "bill_currency": bill_unit, "balance": num(balance), "tax_to_withhold": num(D(b.get("tax_to_withhold"))),
+               "net_in_bill_currency": num(net), "pay": None if pay is None else num(pay), "currency": unit,
                "reference": (data.get("reference") or "{vendor} {bill_number}").format(
                    vendor=b["vendor"], bill_number=b.get("bill_number", ""), id=b["id"]).strip(),
                "payout": v.get("payout")}
         if b.get("hold") or v.get("hold"):
             held.append({**row, "decision": "hold", "why": b.get("hold_reason") or "on hold"})
+            continue
+        if pay is None:
+            review.append({**row, "decision": "review", "why": f"the bill is in {bill_unit}: give the confirmed amount in {unit} "
+                           "that pays it (settlement_amount), or pay it outside this list"})
             continue
         overdue = pay_by < as_of
         row["rank"] = 0 if (is_small and overdue) else 1 if (is_small and pay_by <= horizon) else 2 if overdue else 3
@@ -123,19 +147,24 @@ def plan(data):
         return num(sum((D(r[key]) for r in rows if sel(r)), ZERO))
 
     return {
-        "as_of": data["as_of"], "window_end": horizon.isoformat(), "rows": rows, "held": held,
+        "as_of": data["as_of"], "window_end": horizon.isoformat(), "currency": unit, "rows": rows, "held": held, "review": review,
         "totals": {"pay_now": total(lambda r: r["decision"] == "pay"), "tax_to_withhold": total(lambda r: r["decision"] == "pay", "tax_to_withhold"),
                    "short": total(lambda r: r["decision"] == "short"), "later": total(lambda r: r["decision"] == "later"),
-                   "held": num(sum((D(r["pay"]) for r in held), ZERO)),
+                   "held": num(sum((D(r["pay"]) for r in held), ZERO)),   # bills with an amount in `currency`
                    "cash_left": None if cash is None else num(cash - spent)},
         "alerts": [f"{r['vendor']} {r['bill_number']}: small supplier, {r['days_overdue']} days past the legal limit"
                    for r in rows if r["small_supplier"] and r["days_overdue"] > 0]
-                  + [f"{r['vendor']} {r['bill_number']}: cannot be paid from the cash given" for r in rows if r["decision"] == "short"],
+                  + [f"{r['vendor']} {r['bill_number']}: cannot be paid from the cash given" for r in rows if r["decision"] == "short"]
+                  + [f"{r['vendor']} {r['bill_number']}: {r['net_in_bill_currency']} {r['bill_currency']} is not in the plan, "
+                     f"no confirmed amount in {unit}" for r in review],
     }
 
 
 def export(data):
     """The approved rows of a saved plan, and nothing else."""
+    unit = data["plan"].get("currency")
+    if not unit:
+        raise BadInput("the plan names no currency: build the plan again")
     rows = {str(r["id"]): r for r in data["plan"]["rows"]}
     approved = [str(i) for i in data.get("approved") or []]
     if not approved:
@@ -146,7 +175,9 @@ def export(data):
     if bad:
         raise BadInput(f"not a pay row of the plan: {', '.join(bad)}. Build the plan again before these are paid.")
     chosen = [rows[i] for i in approved]
-    return {"as_of": data["plan"]["as_of"], "rows": chosen, "count": len(chosen),
+    if any(r.get("currency") != unit or r.get("pay") is None for r in chosen):
+        raise BadInput(f"a row has no amount in {unit}: build the plan again")
+    return {"as_of": data["plan"]["as_of"], "currency": unit, "rows": chosen, "count": len(chosen),
             "total": num(sum((D(r["pay"]) for r in chosen), ZERO)),
             "tax_to_withhold": num(sum((D(r["tax_to_withhold"]) for r in chosen), ZERO))}
 
@@ -154,10 +185,10 @@ def export(data):
 def write_csv(path, rows):
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["Vendor", "Beneficiary name", "Account ending", "Amount", "Reference", "Bill", "Pay by"])
+        w.writerow(["Vendor", "Beneficiary name", "Account ending", "Amount", "Currency", "Reference", "Bill", "Pay by"])
         for r in rows:
             p = r.get("payout") or {}
-            w.writerow([r["vendor"], p.get("name", ""), p.get("account_last4", ""), f"{D(r['pay']):.2f}", r["reference"], r["bill_number"], r["pay_by"]])
+            w.writerow([r["vendor"], p.get("name", ""), p.get("account_last4", ""), f"{D(r['pay']):.2f}", r["currency"], r["reference"], r["bill_number"], r["pay_by"]])
 
 
 def main(argv=None):

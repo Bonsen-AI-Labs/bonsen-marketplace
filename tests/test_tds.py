@@ -115,6 +115,34 @@ class Bills(unittest.TestCase):
         self.assertEqual(rows["b1"]["tax"], 200)                                          # 0.1% of 200,000
         self.assertEqual(rows["b1"]["catch_up"], 0)
 
+    def test_the_exact_amount_on_a_bill_that_crosses_the_threshold(self):
+        vendors = {"Mill Supply": {**FIRM, "paid_this_year": {"goods": 4990000}}, "Kite Design": FIRM}
+        code, out = cli(tds, "bills", {"table": TABLE, "vendors": vendors,
+                                       "bills": [bill("b1", "Mill Supply", "goods", 20000), bill("b2", "Kite Design", "service", 40000)]})
+        crossing, plain = out["rows"]
+        # 0.1% of the 10,000 above the threshold is 10. The rate on the whole bill would be 20.
+        self.assertEqual((code, crossing["tax"], crossing["taxable_base"], crossing["whole_bill"], crossing["base"]), (0, 10, 10000, False, 20000))
+        self.assertNotEqual(crossing["tax"], crossing["base"] * crossing["rate"] / 100)
+        self.assertTrue(any("amount to post is 10" in n for n in crossing["notes"]))
+        self.assertEqual((plain["tax"], plain["taxable_base"], plain["whole_bill"]), (800, 40000, True))
+
+    def test_an_earlier_bill_below_the_limits_stays_uncovered(self):
+        vendors = {"Kite Design": FIRM}
+        days = ("2026-11-03", "2026-11-10", "2026-11-17")
+        b1, b2, b3 = (bill(f"b{n}", "Kite Design", "service", amount, day=day) for n, (amount, day) in enumerate(zip((20000, 40000, 50000), days), 1))
+        _, together = cli(tds, "bills", {"table": TABLE, "bills": [b1, b2, b3], "vendors": vendors})
+        r1, r2, r3 = together["rows"]
+        # 20,000 is below every limit. 40,000 is above the single-bill limit: 800, and it covers only itself.
+        # 50,000 takes the year above 100,000: 1,000, and the 20,000 that was never taxed comes in: 400.
+        self.assertEqual([(r["tax"], r["catch_up"]) for r in (r1, r2, r3)], [(0, 0), (800, 0), (1000, 400)])
+        self.assertEqual((together["total_tax"], together["review"]), (2200, ["b3"]))
+        # The same bills, the first two already in the books with what was withheld on each.
+        history = [{"vendor": "Kite Design", "kind": "service", "date": days[0], "amount": 20000, "withheld": False},
+                   {"vendor": "Kite Design", "kind": "service", "date": days[1], "amount": 40000, "withheld": True}]
+        code, later = cli(tds, "bills", {"table": TABLE, "bills": [b3], "vendors": vendors, "history": history})
+        self.assertEqual((code, later["rows"][0]), (0, r3))
+        self.assertEqual((r2["tax"] + later["total_tax"], later["review"]), (together["total_tax"], ["b3"]))
+
     def test_no_tax_id_takes_the_higher_rate(self):
         _, rows = run([bill("b1", "Kite Design", "advice", 60000)], {"Kite Design": {**FIRM, "has_tax_id": False}})
         self.assertEqual((rows["b1"]["rate"], rows["b1"]["tax"]), (20.0, 12000))

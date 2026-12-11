@@ -36,6 +36,8 @@ ENTITY_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 LEGACY_TOP = ("profile", "gather", "gather.json", "review.json", "review")
 INDEXES = ("review.json", "gather.json")  # files that keep links to workbooks
 LOCAL = "local"  # target.toolkit of a document made in the work folder (no app): target.workspace is the entity id
+LOCK_TASK = "close-month.lock"
+ENTITY_WIDE = ("claim:",)  # item keys that name one thing for the whole entity: written once, in whatever month
 PLAN = "migration.json"  # the move plan, kept in the root while a migration is not finished
 
 
@@ -391,6 +393,7 @@ def cmd_status(a):
             raise Refused("blocked_needs_note")
         if not re.match(r"^[a-z0-9-]+(\.[A-Za-z0-9_-]+)+$", a.task):
             raise Refused("bad_task", hint="<skill>.<mode>[.<account>]")
+        guard_lock(d, close, a.task, a.status)
         close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
         write_json(path, close)
     open_tasks = sorted(t for t, v in close["tasks"].items() if v["status"] != "done")
@@ -398,6 +401,24 @@ def cmd_status(a):
     unfinished = [{"proposal": pid, "item": key, **progress(log, pid, digest, key)} for key, pid, digest in open_writes(log)]
     return {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks, "unfinished": unfinished,
             "lock_cycle": lock_cycle(log)}
+
+
+def guard_lock(d, close, task, status):
+    """The tracker never says more, or less, than the approval log: a month is `done` locked only after the
+    lock of its current cycle was written, and a locked month's tasks change only after `reopen`."""
+    recorded = (close["tasks"].get(task) or {}).get("status")
+    locked = (close["tasks"].get(LOCK_TASK) or {}).get("status") == "done"
+    if status == recorded:
+        return  # a retry of the same status changes nothing that matters
+    if locked:
+        raise Refused("month_locked", task=task, hint="the month is locked. Reopen it first: reopen --month-dir ... --approver ... --reason ...")
+    if task == LOCK_TASK and status == "done":
+        log = events(d)
+        cycle = lock_cycle(log)
+        names = same_write(d.name, f"lock:{d.name}:{cycle}")
+        if not any(e["event"] == "executed" and e["item"] in names and e["result"] == "ok" for e in log):
+            raise Refused("lock_not_executed", lock_item=f"lock:{d.name}:{cycle}",
+                          hint="the lock is done only after its approved item was written: approve, check, lock the period in the app, executed")
 
 
 def lock_cycle(log):
@@ -525,6 +546,8 @@ def verdict(d, pid, key):
                       **({"written_as": other_key} if other_key != key else {}),
                       hint=f"an earlier write of this item stopped under proposal {other}. Finish it with --proposal {other} --item {other_key}, "
                            f"its saved file unchanged, or settle it with: executed --proposal {other} --item {other_key} --result ok|failed --ref <the app's id>")
+    if key.startswith(ENTITY_WIDE):
+        other_months(d, key)
     cycle = re.fullmatch(rf"lock:{re.escape(d.name)}:(\d+)", key)
     if cycle and int(cycle.group(1)) != lock_cycle(log):
         raise Refused("wrong_lock_cycle", item=key, lock_cycle=lock_cycle(log),
@@ -535,6 +558,21 @@ def verdict(d, pid, key):
     if approvals[-1]["hash"] != digest:
         raise Refused("changed_after_approval", item=key)
     return prop, digest, log
+
+
+def other_months(d, key):
+    """An item that is one thing for the whole entity (an expense claim) is written once. Refuse it here
+    when another month of the entity wrote it, or started to write it and did not finish."""
+    for m in sorted(p for p in d.resolve().parent.iterdir() if p.is_dir() and MONTH.match(p.name) and p.name != d.name):
+        log = events(m)
+        done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
+        if done:
+            raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""), month=m.name, proposal=done[-1]["proposal"])
+        for item, pid, digest in open_writes(log):
+            if item == key:
+                raise Refused("unfinished_write", item=key, month=m.name, proposal=pid, **progress(log, pid, digest, key),
+                              hint=f"a write of this item stopped in {m.name} under proposal {pid}. Finish or settle it there "
+                                   f"(--month-dir of {m.name}, --proposal {pid}) before it is written in another month")
 
 
 def open_writes(log):

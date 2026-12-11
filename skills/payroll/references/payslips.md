@@ -4,7 +4,7 @@ Make one payslip per employee from the approved result. Nothing is worked out he
 
 1. **One document per employee**, in the host's document or PDF tool. Each holds only that employee's row:
    - Company name, month, employee name and id, unpaid leave days.
-   - Earnings: each pay component, arrears, reimbursement. Deductions: leave cut, tax withheld, professional tax, each statutory deduction, advance recovered.
+   - Earnings: each pay component, arrears, reimbursement, expense claims paid back (`claims_settled`). Deductions: leave cut, tax withheld, professional tax, each statutory deduction, advance recovered.
    - Net pay, and the payment reference.
    - Year to date: earned and tax withheld, from the result's `ytd`.
 2. **Check** each payslip's net pay equals `net_pay` in the result, as text, before it is shown.

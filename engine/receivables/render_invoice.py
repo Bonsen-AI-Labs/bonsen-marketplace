@@ -11,7 +11,7 @@ Spec:
   {
     "title": "TAX INVOICE",
     "number": "INV26042", "date": "2026-11-30", "due_date": "2026-12-30", "date_format": "%d/%m/%Y",
-    "currency_symbol": "$",
+    "currency_symbol": "$", "amount_decimals": 2,
     "seller": {"name": "...", "lines": ["address line", "..."], "ids": [{"label": "Tax ID", "value": "..."}]},
     "buyer":  {"name": "...", "lines": ["..."], "ids": []},
     "lines": [{"description": "first line\nsecond line", "quantity": 10, "unit": "days", "rate": 120, "amount": 1200}],
@@ -20,14 +20,17 @@ Spec:
     "payment": {"title": "Payment details", "lines": ["Account name: ...", "..."]},
     "footer": "..."
   }
+A unit rate is printed as quoted (0.0125, not 0.01), so quantity times rate gives the line amount.
+The spec comes from `invoicing.py spec`, saved in the approved proposal: render from that, as it is.
 
-Exit code 0 on success, 1 on wrong input. Tests: tests/test_render_invoice.py.
+Exit code 0 on success, 1 on wrong input. Tests: tests/test_invoicing.py.
 """
 
 import argparse
 import json
 import sys
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 try:
@@ -43,9 +46,16 @@ INK, MUTED, RULE, BAND = "#1a1a1a", "#666666", "#cfcfcf", "#f2f2f2"
 LEFT, RIGHT, TOP, BOTTOM = 18, 18, 18, 20  # page margins in mm
 
 
-def money(x, symbol):
+def money(x, symbol, places=2):
     x = float(x)
-    return f"{'-' if x < 0 else ''}{symbol}{abs(x):,.2f}"
+    return f"{'-' if x < 0 else ''}{symbol}{abs(x):,.{places}f}"
+
+
+def rate_text(x, symbol):
+    """A unit rate as quoted: two decimals, or more when the rate has more (0.0125 stays 0.0125)."""
+    d = Decimal(str(x))
+    places = max(2, -d.normalize().as_tuple().exponent)
+    return f"{'-' if d < 0 else ''}{symbol}{abs(d):,.{places}f}"
 
 
 def show_date(s, fmt):
@@ -117,6 +127,7 @@ def render(spec, path):
         if key not in spec:
             raise ValueError(f"spec needs {key!r}")
     sym, fmt = spec.get("currency_symbol", ""), spec.get("date_format", "%d %b %Y")
+    places = int(spec.get("amount_decimals", 2))
     p = Page(path, spec)
     mid = (p.x0 + p.x1) / 2
 
@@ -153,8 +164,8 @@ def render(spec, path):
         qty = line.get("quantity", "")
         unit = f" {line['unit']}" if line.get("unit") else ""
         p.text(cols["qty"], f"{qty:g}{unit}" if isinstance(qty, (int, float)) else f"{qty}{unit}", right=True)
-        p.text(cols["rate"], money(line["rate"], sym) if line.get("rate") is not None else "", right=True)
-        p.text(cols["amount"] - 2 * mm, money(line["amount"], sym), right=True)
+        p.text(cols["rate"], rate_text(line["rate"], sym) if line.get("rate") is not None else "", right=True)
+        p.text(cols["amount"] - 2 * mm, money(line["amount"], sym, places), right=True)
         for i, part in enumerate(parts):
             p.text(p.x0 + 2 * mm, part, "Helvetica-Bold" if i == 0 and len(parts) > 1 else "Helvetica")
             p.y -= 4.4 * mm
@@ -166,7 +177,7 @@ def render(spec, path):
     for t in spec["totals"]:
         font = "Helvetica-Bold" if t.get("bold") else "Helvetica"
         p.text(cols["rate"], t["label"], font, 10 if t.get("bold") else 9, right=True)
-        p.text(cols["amount"] - 2 * mm, money(t["amount"], sym), font, 10 if t.get("bold") else 9, right=True)
+        p.text(cols["amount"] - 2 * mm, money(t["amount"], sym, places), font, 10 if t.get("bold") else 9, right=True)
         p.y -= 6 * mm
 
     def block(title, lines):

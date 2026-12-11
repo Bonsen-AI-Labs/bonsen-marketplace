@@ -21,7 +21,7 @@ def bill(i, vendor, bill_date, balance, due=None, **more):
 
 
 def data(bills, **more):
-    return {"as_of": "2026-11-28", "horizon_days": 7, "small_supplier": SMALL, "bills": bills,
+    return {"as_of": "2026-11-28", "currency": "INR", "horizon_days": 7, "small_supplier": SMALL, "bills": bills,
             "vendors": {"Tiny Print": {"class": "micro"}, "Small Tools": {"class": "small", "agreed_days": 60},
                         "Big Cloud": {"class": "none", "payout": {"name": "Big Cloud Ltd", "account_last4": "4321"}}}, **more}
 
@@ -104,7 +104,8 @@ class Plan(unittest.TestCase):
             with payout.open() as f:
                 rows = list(csv.reader(f))
             self.assertEqual(len(rows), 2)
-            self.assertEqual(rows[1][:5], ["Big Cloud", "Big Cloud Ltd", "4321", "7000.50", "Big Cloud N-a"])
+            self.assertEqual(rows[0][3:5], ["Amount", "Currency"])
+            self.assertEqual(rows[1][:6], ["Big Cloud", "Big Cloud Ltd", "4321", "7000.50", "INR", "Big Cloud N-a"])
 
     def test_export_refuses_what_the_plan_did_not_offer(self):
         plan = pl.plan(data([bill("a", "Big Cloud", "2026-10-01", 7000, due="2026-10-31"), bill("e", "Big Cloud", "2026-11-20", 9000, due="2026-12-20")]))
@@ -112,6 +113,55 @@ class Plan(unittest.TestCase):
             with self.assertRaises(pl.BadInput):
                 pl.export({"plan": plan, "approved": approved})
         self.assertEqual(pl.export({"plan": plan, "approved": ["a"]})["total"], 7000)
+
+
+class Currencies(unittest.TestCase):
+    """Every amount of the plan is in the currency of the cash. No rate is assumed."""
+
+    def two(self, **eur):
+        return data([bill("u", "Big Cloud", "2026-10-01", 100, due="2026-10-31"),
+                     bill("e", "Far Supplies", "2026-10-02", 200, due="2026-11-01", currency="EUR", **eur)],
+                    currency="USD", cash_available=300)
+
+    def test_a_plan_needs_its_currency(self):
+        with self.assertRaises(pl.BadInput):
+            pl.plan({**data([bill("u", "Big Cloud", "2026-10-01", 100)]), "currency": ""})
+
+    def test_cash_is_never_spent_on_another_currency_at_one_to_one(self):
+        out = pl.plan(self.two())
+        self.assertEqual([(r["id"], r["decision"], r["pay"], r["currency"]) for r in out["rows"]], [("u", "pay", 100, "USD")])
+        (waits,) = out["review"]
+        self.assertEqual((waits["id"], waits["decision"], waits["pay"], waits["bill_currency"], waits["net_in_bill_currency"]),
+                         ("e", "review", None, "EUR", 200))
+        self.assertEqual((out["currency"], out["totals"]["pay_now"], out["totals"]["cash_left"]), ("USD", 100, 200))
+        self.assertTrue(any("200 EUR" in a and "USD" in a for a in out["alerts"]))
+        with self.assertRaises(pl.BadInput):                       # a bill with no amount in USD is never in the payout file
+            pl.export({"plan": out, "approved": ["u", "e"]})
+
+    def test_a_confirmed_amount_is_what_the_plan_spends(self):
+        out = pl.plan(self.two(settlement_amount=230))             # a person confirmed: 230 USD pays the 200 EUR
+        by = {r["id"]: r for r in out["rows"]}
+        self.assertEqual((by["u"]["decision"], by["e"]["decision"], by["e"]["pay"]), ("pay", "short", 230))   # 100 + 230 is above 300
+        self.assertEqual(out["totals"]["cash_left"], 200)
+        out = pl.plan({**self.two(settlement_amount=180)})
+        by = {r["id"]: r for r in out["rows"]}
+        self.assertEqual((by["e"]["decision"], by["e"]["pay"], by["e"]["balance"], by["e"]["bill_currency"], by["e"]["currency"]),
+                         ("pay", 180, 200, "EUR", "USD"))
+        self.assertEqual((out["totals"]["pay_now"], out["totals"]["cash_left"]), (280, 20))
+        with tempfile.TemporaryDirectory() as tmp:
+            payout = Path(tmp) / "payout.csv"
+            done = pl.export({"plan": out, "approved": ["u", "e"]})
+            pl.write_csv(payout, done["rows"])
+            with payout.open() as f:
+                rows = list(csv.DictReader(f))
+        self.assertEqual((done["currency"], done["total"]), ("USD", 280))
+        self.assertEqual([(r["Amount"], r["Currency"]) for r in rows], [("100.00", "USD"), ("180.00", "USD")])
+
+    def test_a_settlement_amount_is_only_for_another_currency(self):
+        with self.assertRaises(pl.BadInput):
+            pl.plan(data([bill("u", "Big Cloud", "2026-10-01", 100, settlement_amount=90)]))
+        with self.assertRaises(pl.BadInput):                       # a plan saved before currencies cannot be exported
+            pl.export({"plan": {"as_of": "2026-11-28", "rows": [{"id": "u", "decision": "pay", "pay": 100}]}, "approved": ["u"]})
 
 
 if __name__ == "__main__":

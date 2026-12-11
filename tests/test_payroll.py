@@ -97,6 +97,42 @@ class Run(unittest.TestCase):
         self.assertLessEqual({"Staff Cost", "PF Dues", "Salaries Payable", "Employee Advances", "Employee Reimbursements", "Rounding Off"}, accounts)
         self.assertEqual(j["date"], "2026-10-31")
 
+    def test_a_posted_claim_is_settled_and_not_expensed_again(self):
+        # The claim was posted earlier: Dr Travel Expense 100, Cr Claims Payable - E01 100.
+        claim_journal = [{"account": "Travel Expense", "debit": 100, "credit": 0}, {"account": "Claims Payable - E01", "debit": 0, "credit": 100}]
+        plain = payroll.run(base())
+        data = base(accounts={"claim_payable": "Claims Payable - {emp_id}"})
+        data["inputs"]["E01"]["claims"] = [{"id": "C00001", "amount": 100}]
+        out = payroll.run(data)
+        row = out["rows"][0]
+        self.assertEqual((row["claims_settled"], row["reimbursement"], out["totals"]["claims_settled"]), (100, 0, 100))
+        self.assertEqual(row["net_pay"], plain["rows"][0]["net_pay"] + 100)                 # the payout carries the claim
+        self.assertEqual(out["payments"][0]["amount"], row["net_pay"])
+        net = {}
+        for line in claim_journal + out["journal"]["lines"]:
+            net[line["account"]] = net.get(line["account"], 0) + Decimal(str(line["debit"])) - Decimal(str(line["credit"]))
+        self.assertEqual(net["Claims Payable - E01"], 0)                                    # what was owed is cleared
+        self.assertEqual(net["Travel Expense"], 100)                                        # one expense, from the claim
+        self.assertNotIn("Employee Reimbursements", net)                                    # and no second one
+        self.assertEqual(net["Salaries and Wages"], Decimal(str(plain["journal"]["lines"][0]["debit"])))
+        self.assertEqual(-net["Salaries Payable"], row["net_pay"])
+        self.assertEqual(sum(net.values()), 0)
+        # The account a claim was posted to wins over the default.
+        data["inputs"]["E01"]["claims"] = [{"id": "C00001", "amount": 60, "payable_account": "Card Claims - {name}"}, {"id": "C00002", "amount": 40}]
+        accounts = {x["account"]: x["debit"] for x in payroll.run(data)["journal"]["lines"]}
+        self.assertEqual((accounts["Card Claims - Asha Rao"], accounts["Claims Payable - E01"]), (60, 40))
+
+    def test_a_claim_is_paid_once(self):
+        data = base()
+        data["employees"].append({"id": "E02", "name": "Ben Roy", "monthly_gross": 20000, "components": COMPONENTS})
+        data["inputs"]["E01"]["claims"] = [{"id": "C00001", "amount": 100}]
+        data["inputs"]["E02"] = {"unpaid_leave_days": 0, "claims": [{"id": "C00001", "amount": 100}]}
+        with self.assertRaises(payroll.BadInput):
+            payroll.run(data)
+        data["inputs"]["E02"]["claims"] = [{"id": "", "amount": 100}]
+        with self.assertRaises(payroll.BadInput):
+            payroll.run(data)
+
     def test_one_account_per_employee(self):
         data = base(accounts={"salary_expense": "Salary Expense - {name}", "salary_payable": "Salary Payable - {emp_id}"})
         accounts = {x["account"] for x in payroll.run(data)["journal"]["lines"]}
@@ -179,6 +215,41 @@ class Pack(unittest.TestCase):
             out = payroll.run(data)
             self.assertGreaterEqual(out["rows"][0]["tax"], 0, name)
             self.assertEqual(payroll.yearly_tax(Decimal(table["rebate"]["income_up_to"]) + Decimal(table["standard_deduction"]), table), 0, name)
+
+
+class Record(unittest.TestCase):
+    """What follows a posted journal is saved from the saved result, and can be saved again."""
+
+    def call(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = payroll.main([str(a) for a in argv])
+        return code, json.loads(out.getvalue())
+
+    def test_history_and_payout_can_be_saved_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            src, result = tmp / "in.json", tmp / "result.json"
+            src.write_text(json.dumps(base()))
+            self.assertEqual(self.call("run", "--in", src, "--out", result)[0], 0)
+            history, payout = tmp / "payroll" / "history.json", tmp / "2026-10" / "payroll" / "payout.csv"
+            code, out = self.call("record", "--in", result, "--history", history)
+            self.assertEqual((code, out["history"]), (0, "added"))
+            code, out = self.call("record", "--in", result, "--history", history, "--csv", payout)
+            self.assertEqual((code, out["history"], out["payments"], out["total"]), (0, "unchanged", 1, 79947))
+            self.assertEqual(json.loads(history.read_text()), {"2026-10": {"E01": {"leave_cut": 10000, "tax": 10053, "earned": 90000}}})
+            self.assertEqual(payout.read_text().splitlines(), ["Employee id,Name,Amount,Reference", "E01,Asha Rao,79947.00,SALARY 2026-10 E01"])
+            # Another result for the same month never replaces the saved one in silence.
+            other = base()
+            other["inputs"]["E01"]["unpaid_leave_days"] = 0
+            src.write_text(json.dumps(other))
+            self.call("run", "--in", src, "--out", result)
+            code, out = self.call("record", "--in", result, "--history", history)
+            self.assertEqual(code, 1)
+            self.assertEqual(json.loads(history.read_text())["2026-10"]["E01"]["leave_cut"], 10000)
+            self.assertEqual(self.call("record", "--in", result, "--history", history, "--replace")[1]["history"], "replaced")
+            self.assertEqual(self.call("record", "--in", result)[0], 1)
+            self.assertEqual(self.call("run", "--in", src, "--csv", payout)[0], 1)
 
 
 if __name__ == "__main__":

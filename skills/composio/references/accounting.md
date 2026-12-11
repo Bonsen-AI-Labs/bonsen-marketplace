@@ -18,7 +18,7 @@ Skills name an operation, never a tool. Find the tool for it with `COMPOSIO_SEAR
 | Write | Rule |
 | --- | --- |
 | Draft bill, draft invoice | Draft first when the app has drafts |
-| Tax to withhold on a bill | Pick the app's existing tax by rate and code. Never create a tax |
+| Tax to withhold on a bill | Pick the app's existing tax by rate and code. Never create a tax. The amount the app holds must equal the amount worked out: when only a part of the bill is taxed and the app can only apply the rate to the whole bill, leave it for the user |
 | Vendor payment, customer payment | Applied to its bill or invoice, on the bank or clearing account the profile names |
 | Journal | Balanced, checked by `journals.py`, with its reference |
 | Attach a file | Only to a record this run created |

@@ -6,7 +6,7 @@ Lock the month in the accounting app so nothing in it changes. `STATE` is `pytho
 2. **Last look:** the trial balance balances, every bank account's reconciliation shows no difference, no proposal of the month is approved but not written, and the earlier month is locked. Show each as yes or no.
 3. **Proposal.** Save `ENTITY/<month>/proposals/lock-<n>.json`, one item, `key` `lock:<month>:<lock_cycle>`, with the new lock date (the last day of the month). `lock_cycle` comes from `STATE status --month-dir ENTITY/<month>`: 1 for the first lock, one more after each reopening. Never count it yourself. Ask: "Lock the books up to <date>?"
 4. **On yes:** `STATE approve`, `STATE check`, set the lock date in the app (operation: lock a period), read it back, `STATE executed`. The app has no lock, or no tool for it: tell the user where to set it in the app, and mark the item written only after they say it is done.
-5. **Status.** Task `close-month.lock`, `done`.
+5. **Status.** Task `close-month.lock`, `done`. The script takes `done` only after the lock of this cycle has its `STATE executed` line (`lock_not_executed` otherwise). From then on it refuses a change to any task of the month (`month_locked`) until `STATE reopen`: reading the status, and setting a task to the status it already has, still work.
 
 ## Reopening
 

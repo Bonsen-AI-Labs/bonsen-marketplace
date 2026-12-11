@@ -571,6 +571,32 @@ class LockCycleTests(Base):
                 jsonschema.validate(json.loads(line), schema("approval-event"))
             jsonschema.validate(json.loads((self.m / "close.json").read_text()), schema("close"))
 
+    def test_the_tracker_agrees_with_the_approval_log(self):
+        lock_done = ("status", "--month-dir", self.m, "--task", "close-month.lock", "--status", "done", "--at", AT)
+        task = ("status", "--month-dir", self.m, "--task", "ap-bills.post", "--at", AT)
+        # No lock was written: the tracker cannot say the month is locked. An approval alone is not a lock.
+        code, out = run(*lock_done)
+        self.assertEqual((code, out["reason"], out["lock_item"]), (1, "lock_not_executed", "lock:2026-11:1"))
+        self.assertEqual(run(*task, "--status", "in_progress")[0], 0)
+        self.assertEqual(run("status", "--month-dir", self.m, "--task", "close-month.lock", "--status", "pending_approval")[0], 0)
+        self.assertEqual(self.lock("lock-1", "lock:2026-11:1")[0], 0)
+        # Locked: reading works, the same status again works, a change needs the reopen flow.
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["tasks"]["close-month.lock"]["status"], "done")
+        self.assertEqual(run(*lock_done)[0], 0)
+        self.assertEqual(run(*task, "--status", "in_progress")[0], 0)
+        for change in ((*task, "--status", "done"), ("status", "--month-dir", self.m, "--task", "payroll.run", "--status", "in_progress"),
+                       ("status", "--month-dir", self.m, "--task", "close-month.lock", "--status", "in_progress")):
+            code, out = run(*change)
+            self.assertEqual((code, out["reason"]), (1, "month_locked"))
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["lock_cycle"], 1)
+        # After a reopen the tasks move again, and `done` waits for the lock of the new cycle.
+        run("reopen", "--month-dir", self.m, "--approver", "A Reviewer", "--reason", "a late bill", "--at", AT)
+        self.assertEqual(run(*task, "--status", "done")[0], 0)
+        code, out = run(*lock_done)
+        self.assertEqual((code, out["reason"], out["lock_item"]), (1, "lock_not_executed", "lock:2026-11:2"))
+        self.assertEqual(self.lock("lock-2", "lock:2026-11:2")[0], 0)
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["tasks"]["close-month.lock"]["status"], "done")
+
     def test_reopen_needs_a_locked_month_and_a_reason(self):
         ids = ("reopen", "--month-dir", self.m, "--approver", "A Reviewer")
         self.assertEqual(run(*ids, "--reason", "a late bill")[1]["reason"], "not_locked")
@@ -750,6 +776,57 @@ class ClaimTests(Base):
         # A claim that comes back with another receipt is shown as changed.
         changed = self.claim("--source", "form-row-1", "--receipt", self.receipt("hotel-2.txt", "hotel, 7500.00"))[1]
         self.assertEqual((changed["id"], changed["receipt_changed"]), (mine["id"], True))
+
+    def month_post(self, month, pid, key, stop_after=None):
+        """Approve and write one claim in a month. `stop_after` cuts the run after that step."""
+        m = self.e / month
+        self.proposal(m, pid, keys=(key,))
+        run("approve", "--month-dir", m, "--proposal", pid, "--approver", "A Reviewer", "--at", AT)
+        ids = ("--month-dir", m, "--proposal", pid, "--item", key)
+        code, out = run("check", *ids, "--toolkit", "books_app")
+        if code:
+            return out
+        run("step", *ids, "--step", "started", "--at", AT)
+        if stop_after == "started":
+            return {"stopped": "started"}
+        run("executed", *ids, "--result", "ok", "--ref", "X-9", "--at", AT)
+        return {"written": month}
+
+    def test_a_posted_claim_is_not_posted_again_in_a_later_month(self):
+        key = self.claim("--source", "form-row-3")[1]["key"]
+        self.assertEqual(self.month_post("2026-11", "claims-1", key), {"written": "2026-11"})
+        # December reads the same form row again: the same id, and the write is refused at every step.
+        self.assertEqual(self.claim("--source", "form-row-3")[1]["key"], key)
+        out = self.month_post("2026-12", "claims-1", key)
+        self.assertEqual((out["reason"], out["month"], out["proposal"], out["ref"]), ("already_executed", "2026-11", "claims-1", "X-9"))
+        ids = ("--month-dir", self.e / "2026-12", "--proposal", "claims-1", "--item", key)
+        self.assertEqual(run("step", *ids, "--step", "started")[1]["reason"], "already_executed")
+        self.assertEqual(run("executed", *ids, "--result", "ok")[1]["reason"], "already_executed")
+        self.assertFalse(any(e["event"] != "approved" for e in fs.events(self.e / "2026-12")))
+
+    def test_a_claim_not_posted_moves_to_a_later_month(self):
+        key = self.claim("--source", "form-row-4")[1]["key"]
+        m = self.e / "2026-11"
+        self.proposal(m, "claims-1", keys=(key,))                 # proposed and approved in November, never written
+        run("approve", "--month-dir", m, "--proposal", "claims-1", "--approver", "A Reviewer", "--at", AT)
+        self.assertEqual(self.month_post("2026-12", "claims-1", key), {"written": "2026-12"})
+        code, out = run("check", "--month-dir", m, "--proposal", "claims-1", "--item", key, "--toolkit", "books_app")
+        self.assertEqual((code, out["reason"], out["month"]), (1, "already_executed", "2026-12"))
+
+    def test_a_claim_write_that_stopped_is_finished_in_its_own_month(self):
+        key = self.claim("--source", "form-row-5")[1]["key"]
+        self.assertEqual(self.month_post("2026-11", "claims-1", key, stop_after="started"), {"stopped": "started"})
+        out = self.month_post("2026-12", "claims-7", key)         # the app may hold the expense: December cannot start a second one
+        self.assertEqual((out["reason"], out["month"], out["proposal"], out["step"]), ("unfinished_write", "2026-11", "claims-1", "started"))
+        ids = ("--month-dir", self.e / "2026-11", "--proposal", "claims-1", "--item", key)
+        self.assertEqual(run("check", *ids, "--toolkit", "books_app")[1]["progress"]["step"], "started")
+        run("executed", *ids, "--result", "ok", "--ref", "X-9", "--at", AT)
+        self.assertEqual(self.month_post("2026-12", "claims-8", key)["reason"], "already_executed")
+        # A write that failed in its month frees the claim for a later one.
+        other = self.claim("--source", "form-row-6")[1]["key"]
+        self.month_post("2026-11", "claims-2", other, stop_after="started")
+        run("executed", "--month-dir", self.e / "2026-11", "--proposal", "claims-2", "--item", other, "--result", "failed", "--at", AT)
+        self.assertEqual(self.month_post("2026-12", "claims-9", other), {"written": "2026-12"})
 
     def test_refusals(self):
         self.assertEqual(self.claim()[1]["reason"], "employee_and_source_or_receipt_required")
