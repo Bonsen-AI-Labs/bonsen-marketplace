@@ -1,0 +1,113 @@
+"""Offline declaration checks. No connectors, credentials or tenant data."""
+
+import copy
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import jsonschema
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class WorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads((ROOT / "workflows.json").read_text())
+        cls.schema = json.loads((ROOT / "schemas/workflows.schema.json").read_text())
+
+    def validate(self, manifest, root=ROOT):
+        return subprocess.run(
+            ["node", "--input-type=module", "-e",
+             "import {validateWorkflows} from './scripts/validate-workflows.mjs';"
+             "import {readFileSync} from 'node:fs';"
+             "const errors=validateWorkflows(process.argv[1],JSON.parse(readFileSync(0,'utf8')));"
+             "console.log(errors.join('\\n'));process.exit(errors.length?1:0);", str(root)],
+            cwd=ROOT, input=json.dumps(manifest), capture_output=True, text=True,
+        )
+
+    def test_manifest_matches_schema_and_repository(self):
+        jsonschema.Draft202012Validator.check_schema(self.schema)
+        jsonschema.validate(self.manifest, self.schema)
+        result = self.validate(self.manifest)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        modes = [(w["id"], m["id"]) for w in self.manifest["workflows"] for m in w["modes"]]
+        self.assertEqual(set(modes), {
+            ("setup", "setup"), *(('ap-bills', m) for m in ('gather', 'scan', 'extract', 'post', 'summary')),
+            *(('bank-and-recon', m) for m in ('convert', 'code', 'reconcile')),
+        })
+        enabled = [(w["id"], m["id"]) for w in self.manifest["workflows"] for m in w["modes"] if m["hosted"]["enabled"]]
+        self.assertEqual(enabled, [("ap-bills", "extract")])
+
+    def test_rejects_unsafe_or_incomplete_declarations(self):
+        def extract(doc):
+            return doc["workflows"][1]["modes"][2]
+
+        mutations = {
+            "unknown field": lambda d: d.update(unrecognised=True),
+            "model field": lambda d: extract(d).update(model="small"),
+            "nested model": lambda d: extract(d)["hosted"].update(model="small"),
+            "duplicate workflow": lambda d: d["workflows"].append(copy.deepcopy(d["workflows"][0])),
+            "duplicate mode": lambda d: d["workflows"][1]["modes"].append(copy.deepcopy(extract(d))),
+            "missing mode": lambda d: d["workflows"][1]["modes"].pop(),
+            "enable post": lambda d: d["workflows"][1]["modes"][3]["hosted"].update(enabled=True),
+            "disabled without reason": lambda d: d["workflows"][0]["modes"][0]["hosted"].update(reason=""),
+            "accounting flag": lambda d: extract(d).update(accounting_write=True),
+            "accounting mutation": lambda d: extract(d)["permissions"][1]["write"].append({"action": "create_bill", "scope": "workspace"}),
+            "storage mutation": lambda d: extract(d)["permissions"][0]["write"].append({"action": "upload", "scope": "folder"}),
+            "extra review operation": lambda d: extract(d)["permissions"][2]["write"].append({"action": "create_workbook", "scope": "any"}),
+            "unscoped read": lambda d: extract(d)["permissions"][0]["read"][0].update(scope="any"),
+            "path traversal": lambda d: extract(d)["references"].append("../AGENTS.md"),
+            "missing reference": lambda d: extract(d)["references"].append("skills/ap-bills/references/missing.md"),
+            "wrong reference order": lambda d: d["workflows"][1]["modes"][1]["references"].reverse(),
+            "foreign script": lambda d: extract(d)["engine_capabilities"][0].update(module="bank/convert_statement.py"),
+            "unsafe state operation": lambda d: extract(d)["engine_capabilities"][0]["operations"].append("approve"),
+            "no month": lambda d: extract(d).update(inputs=[i for i in extract(d)["inputs"] if i["id"] != "month"]),
+            "no skip proof": lambda d: extract(d).update(acceptance=[a for a in extract(d)["acceptance"] if a["id"] != "skip-only-rerun"]),
+            "duplicate criterion": lambda d: extract(d)["acceptance"].append(copy.deepcopy(extract(d)["acceptance"][0])),
+            "unknown close status": lambda d: d["outcomes"].update(completed="complete"),
+        }
+        for label, mutate in mutations.items():
+            with self.subTest(label=label):
+                doc = copy.deepcopy(self.manifest)
+                mutate(doc)
+                result = self.validate(doc)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_schema_rejects_unknown_fields_and_invalid_types(self):
+        for mutate in (
+            lambda d: d.update(model="small"),
+            lambda d: d["workflows"][0]["modes"][0]["hosted"].update(enabled="false"),
+            lambda d: d["workflows"][0]["modes"][0]["inputs"][0].update(type="untyped"),
+            lambda d: d["workflows"][0]["modes"][0]["hosted"].pop("reason"),
+            lambda d: d["workflows"][1]["modes"][2]["permissions"][0]["write"].append({"action": "upload", "scope": "folder"}),
+        ):
+            doc = copy.deepcopy(self.manifest)
+            mutate(doc)
+            with self.assertRaises(jsonschema.ValidationError):
+                jsonschema.validate(doc, self.schema)
+
+    def test_rejects_symlinked_references_and_modified_script_copies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("schemas", "skills", "engine"):
+                shutil.copytree(ROOT / name, root / name)
+            baseline = self.validate(self.manifest, root)
+            self.assertEqual(baseline.returncode, 0, baseline.stdout + baseline.stderr)
+            reference = root / "skills/ap-bills/references/extract.md"
+            original = reference.read_text()
+            reference.unlink()
+            reference.symlink_to(ROOT / "skills/ap-bills/references/extract.md")
+            result = self.validate(self.manifest, root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("symlinked", result.stdout)
+            reference.unlink()
+            reference.write_text(original)
+            script = root / "skills/ap-bills/scripts/finance_state.py"
+            script.write_text(script.read_text() + "\n# unexpected change\n")
+            result = self.validate(self.manifest, root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("differs from engine source", result.stdout)

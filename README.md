@@ -43,6 +43,10 @@ Invoices, results, your company's rules and the approval log stay in `.finance/<
 
 Edit `plugin.src.json`, never the generated manifests. Run `node scripts/build-manifests.mjs`, then `node scripts/validate.mjs`. See [AGENTS.md](AGENTS.md).
 
+[workflows.json](workflows.json) declares entry skills, ordered mode references, typed inputs, logical app permissions, engine capability references and evidence-based acceptance criteria. Its contract is [schemas/workflows.schema.json](schemas/workflows.schema.json). Hosted S2 enables only `ap-bills extract`, subject to trusted company/account/resource preflight and an authorised existing review sheet. All other modes carry a disabled reason. The declaration grants no app access; a host must enforce its permissions and every completion criterion. Existing interactive skills retain their behaviour.
+
+Validation checks the schema, mode routing against the actual skills, file paths, script ownership and the extraction-only policy. The Node validator intentionally supports only the JSON Schema keywords used by this schema and rejects unsupported keywords. Run `python3 -m unittest discover -s tests -v` with `xlrd==2.0.1` and `jsonschema==4.23.0` installed for the offline script and workflow tests, including independent Draft 2020-12 schema checks. Workflow declarations and their schema participate in the normal plugin version-bump checks.
+
 | Folder | Holds |
 | --- | --- |
 | `skills/` | One skill per workflow. Its steps are modes in `references/`. |

@@ -1,0 +1,482 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bonsen Finance workflow declarations",
+  "description": "Declarative S2 capability ceiling, not authority to run apps. Validate repository paths, ownership, mode routing and unique ids with scripts/validate.mjs. All acceptance criteria must pass; disabled modes grant no execution. No model routing fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "outcomes",
+    "workflows"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "outcomes": {
+      "const": {
+        "initial": "not_started",
+        "completed": "done",
+        "waiting_for_authorisation": "pending_approval",
+        "incomplete": "in_progress",
+        "failed": "blocked"
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/workflow"
+      },
+      "minItems": 3
+    }
+  },
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "required",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "array",
+            "object",
+            "boolean"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "items": {
+          "const": "string"
+        },
+        "schema": {
+          "type": "string",
+          "pattern": "^(skills|schemas)/[A-Za-z0-9_./-]+$"
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "scope"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "read",
+        "write"
+      ],
+      "properties": {
+        "app": {
+          "enum": [
+            "sources",
+            "storage",
+            "accounting",
+            "review",
+            "email"
+          ]
+        },
+        "read": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/operation"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "write": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/operation"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      }
+    },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "evidence",
+        "predicate"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "predicate": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "operations"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_/-]+\\.py$"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "hosted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "references",
+        "inputs",
+        "apps",
+        "permissions",
+        "accounting_write",
+        "engine_capabilities",
+        "acceptance",
+        "hosted"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(skills|schemas)/[A-Za-z0-9_./-]+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/input"
+          },
+          "minItems": 1
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "sources",
+              "storage",
+              "accounting",
+              "review",
+              "email"
+            ]
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/permission"
+          },
+          "minItems": 0
+        },
+        "accounting_write": {
+          "type": "boolean"
+        },
+        "engine_capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/engine"
+          },
+          "minItems": 0
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/criterion"
+          },
+          "minItems": 1
+        },
+        "hosted": {
+          "$ref": "#/$defs/hosted"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "id": {
+                "const": "extract"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "hosted": {
+                "const": {
+                  "enabled": true
+                }
+              },
+              "permissions": {
+                "const": [
+                  {
+                    "app": "storage",
+                    "read": [
+                      {
+                        "action": "list",
+                        "scope": "configured-folder-and-selected-month-descendants"
+                      },
+                      {
+                        "action": "read",
+                        "scope": "configured-folder-and-selected-month-descendants"
+                      },
+                      {
+                        "action": "download",
+                        "scope": "configured-folder-and-selected-month-descendants"
+                      }
+                    ],
+                    "write": []
+                  },
+                  {
+                    "app": "accounting",
+                    "read": [
+                      {
+                        "action": "vendors.read",
+                        "scope": "selected-accounting-workspace"
+                      },
+                      {
+                        "action": "bills.last-12-months.read",
+                        "scope": "selected-accounting-workspace"
+                      },
+                      {
+                        "action": "chart-of-accounts.read",
+                        "scope": "selected-accounting-workspace"
+                      }
+                    ],
+                    "write": []
+                  },
+                  {
+                    "app": "review",
+                    "read": [
+                      {
+                        "action": "read",
+                        "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                      }
+                    ],
+                    "write": [
+                      {
+                        "action": "month-tab.update",
+                        "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                      },
+                      {
+                        "action": "accounts-tab.update",
+                        "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                      },
+                      {
+                        "action": "validation-and-dropdowns.update",
+                        "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "engine_capabilities": {
+                "const": [
+                  {
+                    "module": "state/finance_state.py",
+                    "operations": [
+                      "status.read",
+                      "status.persist.ap-bills.extract"
+                    ]
+                  }
+                ]
+              },
+              "inputs": {
+                "const": [
+                  {
+                    "id": "entity",
+                    "type": "string",
+                    "required": true,
+                    "description": "Exactly one canonical company entity, selected by trusted run context.",
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  {
+                    "id": "month",
+                    "type": "string",
+                    "required": true,
+                    "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+                    "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "hosted": {
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "enabled": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "id": {
+                "const": "post"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "accounting_write": {
+                "const": true
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "accounting_write": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "entry_skill",
+        "shared_skills",
+        "modes"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "setup",
+            "ap-bills",
+            "bank-and-recon"
+          ]
+        },
+        "entry_skill": {
+          "type": "string",
+          "pattern": "^(skills|schemas)/[A-Za-z0-9_./-]+$"
+        },
+        "shared_skills": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(skills|schemas)/[A-Za-z0-9_./-]+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mode"
+          },
+          "minItems": 1
+        }
+      }
+    }
+  }
+}
