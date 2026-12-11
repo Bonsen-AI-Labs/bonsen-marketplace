@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine" / "close"))
 import close  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "engine" / "state"))
+import finance_state  # noqa: E402
+
 TEMPLATE = {"phases": ["collect", "record", "report", "lock"], "lock_task": "close.lock", "tasks": [
     {"key": "bills.extract", "name": "Extract bills", "phase": "collect"},
     {"key": "bills.gather", "name": "Gather bills", "phase": "collect", "required": False},
@@ -139,6 +142,65 @@ class Checklist(unittest.TestCase):
         self.assertIn("gst_monthly, gst_quarterly", cal["error"])
 
 
+class BankAccountParts(unittest.TestCase):
+    """Two accounts with the same last four digits are two accounts, through the commands the skills run."""
+
+    TWO = [{"id": "acct-a", "ending": "1234"}, {"id": "acct-b", "ending": "1234"}]
+
+    def month(self, tmp, *records):
+        """Record bank tasks as /bank-and-recon does (finance_state.py status), and return close.json."""
+        m = Path(tmp) / "example-co" / "2026-11"
+        m.mkdir(parents=True)
+        for key in records:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = finance_state.main(["status", "--month-dir", str(m), "--task", key, "--status", "done", "--at", "2026-12-01T00:00:00Z"])
+            self.assertEqual(code, 0, out.getvalue())
+        return json.loads((m / "close.json").read_text())
+
+    def shipped(self, close_json, accounts):
+        per = [t["key"] for t in SHIPPED["tasks"] if t.get("per")]
+        tasks = {t["key"]: task("done") for t in SHIPPED["tasks"] if t["key"] != SHIPPED["lock_task"] and t["key"] not in per}
+        tasks.update(close_json["tasks"])
+        return cli(close, "checklist", {"template": SHIPPED, "close": {**close_json, "tasks": tasks},
+                                         "registrations": ["tds", "gst_monthly", "payroll", "sales", "claims"], "parts": {"bank_accounts": accounts}})
+
+    def test_a_done_account_keeps_its_twin_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorded = self.month(tmp, "bank-and-recon.convert.acct-a", "bank-and-recon.reconcile.acct-a")
+            code, out = self.shipped(recorded, self.TWO)
+            rows = {t["key"]: t for t in out["tasks"]}
+            self.assertEqual((code, out["ready_to_lock"]), (0, False))
+            for key in ("bank-and-recon.convert", "bank-and-recon.reconcile"):
+                self.assertEqual((rows[key]["status"], rows[key]["missing_parts"]), ("in_progress", ["acct-b"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            recorded = self.month(tmp, *(f"bank-and-recon.{m}.{a}" for m in ("convert", "reconcile") for a in ("acct-a", "acct-b")))
+            self.assertEqual(self.shipped(recorded, self.TWO)[1]["ready_to_lock"], True)
+
+    def test_an_account_listed_twice_is_refused(self):
+        for accounts in (["1234", "1234"], self.TWO + [{"id": "acct-a", "ending": "9999"}], [{"id": "bad id"}]):
+            with self.subTest(accounts=accounts):
+                code, out = self.shipped({"schema": 1, "month": "2026-11", "tasks": {}}, accounts)
+                self.assertEqual((code, out["ok"]), (1, False))
+        with self.assertRaises(close.BadInput):
+            close.checklist({"template": SHIPPED, "close": {}, "registrations": [], "parts": {"bank_accounts": ["1234", "1234"]}})
+
+    def test_a_record_by_ending_only_counts_only_when_it_is_not_shared(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorded = self.month(tmp, "bank-and-recon.convert.1234", "bank-and-recon.reconcile.1234")
+            # One account with that ending: the old record is that account's.
+            _, out = self.shipped(recorded, [{"id": "acct-a", "ending": "1234"}, {"id": "acct-c", "ending": "5678"}])
+            rows = {t["key"]: t for t in out["tasks"]}
+            self.assertEqual((rows["bank-and-recon.reconcile"]["missing_parts"], rows["bank-and-recon.reconcile"]["ambiguous_records"]), (["acct-c"], []))
+            # Two accounts share it: the old record stands for neither, and is shown to be recorded again.
+            _, out = self.shipped(recorded, self.TWO)
+            rows = {t["key"]: t for t in out["tasks"]}
+            self.assertFalse(out["ready_to_lock"])
+            self.assertEqual(rows["bank-and-recon.reconcile"]["missing_parts"], ["acct-a", "acct-b"])
+            self.assertEqual(rows["bank-and-recon.reconcile"]["ambiguous_records"], ["bank-and-recon.reconcile.1234"])
+            self.assertIn("record each account again by its id", rows["bank-and-recon.reconcile"]["note"])
+
+
 PACK = {"year_start_month": 4, "as_of": "2026-01-01", "rules": [
     {"key": "withheld", "name": "Deposit tax withheld", "needs": "tds", "frequency": "monthly", "day": 7, "exceptions": {"3": "04-30"}},
     {"key": "statement", "name": "Quarterly statement", "needs": "tds", "frequency": "quarterly", "day": 31, "months_after": 1, "exceptions": {"Q4": "05-31"}},
@@ -179,6 +241,23 @@ class Calendar(unittest.TestCase):
         # A rule with one date a year keeps the year as its period.
         _, out = cli(close, "calendar", {**data, "registrations": ["llp"]})
         self.assertEqual(sorted(r["done_key"] for r in out["rows"]), ["llp_accounts:2026", "llp_annual_return:2026"])
+
+    def test_a_completion_saved_for_the_whole_year_marks_nothing_and_is_shown(self):
+        data = {"pack": SHIPPED_PACK, "registrations": ["advance_tax"], "from": "2026-04-01", "to": "2027-03-31", "as_of": "2026-12-20",
+                "done": ["advance_tax:2026"]}
+        code, out = cli(close, "calendar", data)
+        self.assertEqual(code, 0)
+        self.assertEqual([r["status"] for r in out["rows"]], ["overdue", "overdue", "overdue", "upcoming"])
+        [entry] = out["ambiguous_done"]
+        self.assertEqual(entry["done"], "advance_tax:2026")
+        self.assertIn("advance_tax:2026-06-15", entry["candidates"])
+        # Corrected to the instalment the user names: that one only is done, and nothing is left to correct.
+        _, out = cli(close, "calendar", {**data, "done": ["advance_tax:2026-06-15"]})
+        self.assertEqual(([r["status"] for r in out["rows"]], out["ambiguous_done"]), (["done", "overdue", "overdue", "upcoming"], []))
+        # A year key of a rule with one date is not ambiguous.
+        _, out = cli(close, "calendar", {**data, "registrations": ["llp"], "done": ["llp_accounts:2026"]})
+        self.assertEqual(out["ambiguous_done"], [])
+        self.assertIn("done", [r["status"] for r in out["rows"]])
 
     def test_quarter_end_is_skipped_and_day_is_clamped(self):
         out = close.calendar({"pack": PACK, "registrations": ["quarterly", "tds"], "from": "2026-05-01", "to": "2026-08-31"})

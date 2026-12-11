@@ -502,20 +502,33 @@ def cmd_approve(a):
                       "approver": a.approver.strip(), "via": a.via, "at": now(a.at)})
 
 
+def same_write(month, key):
+    """The item keys that name one write. A lock saved before lock cycles (`lock:<month>`) is cycle 1."""
+    if key in (f"lock:{month}", f"lock:{month}:1"):
+        return {f"lock:{month}", f"lock:{month}:1"}
+    return {key}
+
+
 def verdict(d, pid, key):
     prop, keys, digest = load_proposal(d, pid)
     if key not in keys:
         raise Refused("unknown_item", item=key)
     log = events(d)
-    done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
+    names = same_write(d.name, key)
+    done = [e for e in log if e["event"] == "executed" and e["item"] in names and e["result"] == "ok"]
     if done:
-        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""))
-    stopped = [w for w in open_writes(log) if w[0] == key and w[1:] != (pid, digest)]
+        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""), **({"written_as": done[-1]["item"]} if done[-1]["item"] != key else {}))
+    stopped = [w for w in open_writes(log) if w[0] in names and w != (key, pid, digest)]
     if stopped:  # only the approved proposal that started a write may finish it
-        _, other, other_digest = stopped[0]
-        raise Refused("unfinished_write", item=key, proposal=other, **progress(log, other, other_digest, key),
-                      hint=f"an earlier write of this item stopped under proposal {other}. Finish it with --proposal {other}, "
-                           f"its saved file unchanged, or settle it with: executed --proposal {other} --result ok|failed --ref <the app's id>")
+        other_key, other, other_digest = stopped[0]
+        raise Refused("unfinished_write", item=key, proposal=other, **progress(log, other, other_digest, other_key),
+                      **({"written_as": other_key} if other_key != key else {}),
+                      hint=f"an earlier write of this item stopped under proposal {other}. Finish it with --proposal {other} --item {other_key}, "
+                           f"its saved file unchanged, or settle it with: executed --proposal {other} --item {other_key} --result ok|failed --ref <the app's id>")
+    cycle = re.fullmatch(rf"lock:{re.escape(d.name)}:(\d+)", key)
+    if cycle and int(cycle.group(1)) != lock_cycle(log):
+        raise Refused("wrong_lock_cycle", item=key, lock_cycle=lock_cycle(log),
+                      hint=f"the next lock of this month is lock:{d.name}:{lock_cycle(log)}. A month is locked again only after STATE reopen")
     approvals = [e for e in log if e["event"] == "approved" and e["proposal"] == pid and key in e["items"]]
     if not approvals:
         raise Refused("not_approved", item=key)

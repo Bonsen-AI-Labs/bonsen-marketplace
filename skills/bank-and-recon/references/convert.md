@@ -58,4 +58,4 @@ Ask which accounting app the user imports into when you don't know. Use `zoho-bo
 
    Offer to upload the CSV next to the statement in their storage, and do it only on yes. To code the lines to GL accounts, the CSV is the bank file `/bank-and-recon code` takes.
 
-7. **Status** (only when the run is for an entity and a month). Set the close status as the skill's "Every run" says: task `bank-and-recon.convert.<account ending>`, `done` when the checks passed and the user says the file is imported, or when the account has a live bank feed and no file is needed, `in_progress` with what is missing otherwise.
+7. **Status** (only when the run is for an entity and a month). Set the close status as the skill's "Every run" says: task `bank-and-recon.convert.<account id>` (the skill's "Account ids"; the statement's bank and account ending find it, and the user says which when more than one account fits), `done` when the checks passed and the user says the file is imported, or when the account has a live bank feed and no file is needed, `in_progress` with what is missing otherwise.

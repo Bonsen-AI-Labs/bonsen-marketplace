@@ -578,6 +578,39 @@ class LockCycleTests(Base):
         self.assertEqual(run(*ids, "--reason", " ")[1]["reason"], "approver_and_reason_required")
         self.assertEqual(run("status", "--month-dir", self.m)[1]["lock_cycle"], 1)
 
+    def test_a_lock_saved_before_lock_cycles_is_cycle_one(self):
+        # Written under the old key: a retry under the new key writes nothing.
+        self.assertEqual(self.lock("lock-1", "lock:2026-11")[0], 0)
+        for pid, key in (("lock-2", "lock:2026-11:1"), ("lock-3", "lock:2026-11")):
+            code, out = self.lock(pid, key)
+            self.assertEqual((code, out["reason"]), (1, "already_executed"))
+        self.assertEqual(self.lock("lock-4", "lock:2026-11:2")[1]["reason"], "wrong_lock_cycle")   # not reopened
+        # Reopen and lock again as usual.
+        code, out = run("reopen", "--month-dir", self.m, "--approver", "A Reviewer", "--reason", "a late bill", "--at", AT)
+        self.assertEqual((code, out["lock_item"]), (0, "lock:2026-11:2"))
+        self.assertEqual(self.lock("lock-5", "lock:2026-11")[1]["reason"], "already_executed")
+        self.assertEqual(self.lock("lock-6", "lock:2026-11:3")[1]["reason"], "wrong_lock_cycle")
+        self.assertEqual(self.lock("lock-7", "lock:2026-11:2")[0], 0)
+        self.assertEqual(self.lock("lock-8", "lock:2026-11:2")[1]["reason"], "already_executed")
+
+    def test_an_unfinished_lock_under_the_old_key_is_finished_under_its_own_proposal(self):
+        old = self.m / "proposals" / "lock-1.json"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_text(json.dumps({"id": "lock-1", "kind": "lock", "skill": "close-month", "month": "2026-11", "target": TARGET,
+                                   "items": [{"key": "lock:2026-11", "action": "lock_period", "payload": {"lock_date": "2026-11-30"}}]}))
+        ids = ("--month-dir", self.m, "--proposal", "lock-1", "--item", "lock:2026-11")
+        run("approve", "--month-dir", self.m, "--proposal", "lock-1", "--approver", "A Reviewer", "--at", AT)
+        run("step", *ids, "--step", "started", "--at", AT)
+        st = run("status", "--month-dir", self.m)[1]
+        self.assertEqual([(u["proposal"], u["item"]) for u in st["unfinished"]], [("lock-1", "lock:2026-11")])
+        code, out = self.lock("lock-2", "lock:2026-11:1")
+        self.assertEqual((code, out["reason"], out["proposal"], out["written_as"], out["step"]), (1, "unfinished_write", "lock-1", "lock:2026-11", "started"))
+        # Finished where it started; the new key then sees it as written.
+        self.assertEqual(run("check", *ids, "--toolkit", "books_app")[0], 0)
+        run("executed", *ids, "--result", "ok", "--ref", "L-1", "--at", AT)
+        code, out = run("check", "--month-dir", self.m, "--proposal", "lock-2", "--item", "lock:2026-11:1", "--toolkit", "books_app")
+        self.assertEqual((code, out["reason"], out["written_as"]), (1, "already_executed", "lock:2026-11"))
+
 
 class LocalDocumentTests(Base):
     """A seller with no accounting app: the approved invoice is a file in its own entity folder."""

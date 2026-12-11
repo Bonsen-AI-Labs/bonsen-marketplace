@@ -12,13 +12,18 @@ data (a template and a country pack), so a company can change both without chang
   {"template": { ... },                     # close_checklist.json, or the company's own copy
    "close": { ... },                        # <month>/close.json as finance_state.py wrote it (or {})
    "registrations": ["tds", "gst_monthly"], # a task that `needs` something not listed is left out
-   "parts": {"bank_accounts": ["1111", "2222"]},   # what a task with `per` must be done for, one by one
+   "parts": {"bank_accounts": [{"id": "hdfc-current", "ending": "1111"}, {"id": "icici-card", "ending": "1111"}]},
+                                            # what a task with `per` must be done for, one by one
    "skip": ["ap-bills.gather"],             # tasks this company does not do
    "extra": [{"key": "close-month.custom.rent-review", "name": "...", "phase": "adjust", "after": []}]}
 
 A task in the template covers every recorded task that starts with its key. A task with
 `"per": "bank_accounts"` is done only when `<key>.<part>` is recorded done for every part in
 `parts.bank_accounts`: an account with no entry keeps the task open. The list is required for such a task.
+A part is its lasting id (text, or {"id", "ending"}): two accounts with the same last four digits are
+two parts. Two parts with the same id are refused. A record made by ending only (`<key>.1111`, before
+ids) counts for the one part with that ending; when several parts share it, it counts for none and is
+listed in `ambiguous_records` for a person to record again by id.
 
 Registrations are one list for both commands. A key that ends in `_monthly` or `_quarterly` also
 counts as its base key, so `gst_monthly` turns on the tasks that need `gst` and the monthly dates.
@@ -43,6 +48,7 @@ Exit code 0 on success, 1 on wrong input. Tests: tests/test_close.py.
 import argparse
 import calendar as cal
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -67,15 +73,50 @@ def registered(keys):
     return have
 
 
+PART_ID = re.compile(r"^[A-Za-z0-9_-]+$")   # a part ends a task key: <skill>.<mode>.<part>
+
+
+def parse_parts(name, given):
+    """The parts a task is done for, each {"id", "ending"}. Ids are unique and fit a task key."""
+    if not isinstance(given, list):
+        raise BadInput(f"give parts.{name} (an empty list when there are none)")
+    parts = []
+    for p in given:
+        p = {"id": p} if not isinstance(p, dict) else p
+        pid, ending = str(p.get("id") or ""), str(p.get("ending") or "")
+        if not PART_ID.match(pid):
+            raise BadInput(f"parts.{name}: {pid!r} is not an id (letters, digits, - and _ only)")
+        parts.append({"id": pid, "ending": ending})
+    ids = [p["id"] for p in parts]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        raise BadInput(f"parts.{name}: {', '.join(dupes)} is listed twice. Each account needs its own id")
+    return parts
+
+
 def task_status(key, recorded, expected=None):
     """Status of a template task from the recorded tasks that are it or start with it.
 
-    `expected` lists the parts (accounts) the task must be recorded for: one that is missing keeps it open.
+    `expected` lists the parts (accounts, as parse_parts gives them) the task must be recorded for:
+    one that is missing keeps it open. A record by ending only stands for a part only when no other
+    part shares that ending.
     """
     hits = {k: v for k, v in recorded.items() if k == key or k.startswith(key + ".")}
-    missing = [p for p in expected or [] if f"{key}.{p}" not in recorded]
+    missing, ambiguous = [], []
+    ids = {p["id"] for p in expected or []}
+    for p in expected or []:
+        if f"{key}.{p['id']}" in recorded:
+            continue
+        legacy = f"{key}.{p['ending']}"
+        sharing = [q["id"] for q in expected if q["ending"] == p["ending"]]
+        if p["ending"] and p["ending"] not in ids and legacy in recorded:
+            if len(sharing) == 1:
+                continue
+            if legacy not in ambiguous:
+                ambiguous.append(legacy)
+        missing.append(p["id"])
     if not hits:
-        return ("done" if expected == [] else "not_started"), "", [], missing
+        return ("done" if expected == [] else "not_started"), "", [], missing, ambiguous
     statuses = [v["status"] for v in hits.values()]
     if all(s == "done" for s in statuses) and not missing:
         status = "done"
@@ -88,7 +129,10 @@ def task_status(key, recorded, expected=None):
     notes = [f"{k[len(key) + 1:] or key}: {v['note']}" if len(hits) > 1 else v["note"] for k, v in sorted(hits.items()) if v.get("note")]
     if missing:
         notes.append("not recorded yet: " + ", ".join(missing))
-    return status, "; ".join(notes), sorted(hits), missing
+    for legacy in ambiguous:
+        notes.append(f"{legacy[len(key) + 1:]} was recorded by its last four digits, which more than one account has: "
+                     "record each account again by its id")
+    return status, "; ".join(notes), sorted(hits), missing, ambiguous
 
 
 def checklist(data):
@@ -109,11 +153,11 @@ def checklist(data):
         if t.get("per"):
             if not isinstance(parts.get(t["per"]), list):
                 raise BadInput(f"task {t['key']} is done once for each of {t['per']}: give parts.{t['per']} (an empty list when there are none)")
-            expected = [str(p) for p in parts[t["per"]]]
-        status, note, recorded_as, missing = task_status(t["key"], recorded, expected)
+            expected = parse_parts(t["per"], parts[t["per"]])
+        status, note, recorded_as, missing, ambiguous = task_status(t["key"], recorded, expected)
         status_of[t["key"]] = status
         rows.append({"key": t["key"], "name": t["name"], "phase": t.get("phase", ""), "required": t.get("required", True),
-                     "status": status, "note": note, "recorded_as": recorded_as, "missing_parts": missing,
+                     "status": status, "note": note, "recorded_as": recorded_as, "missing_parts": missing, "ambiguous_records": ambiguous,
                      "after": [a for a in t.get("after") or [] if a in keys]})
     for r in rows:
         r["waits_for"] = [a for a in r["after"] if status_of[a] != "done"]
@@ -218,6 +262,15 @@ def calendar(data):
         due = date.fromisoformat(x["due"])
         if start <= due <= end:
             rows.append({"key": x["key"], "name": x["name"], "period": x.get("period", ""), "due": due})
+    # A completion saved by year for a rule with several dates (before each instalment had its own key)
+    # does not say which instalment was paid. It marks nothing and is shown for a person to correct.
+    multi = {r["key"]: r["dates"] for r in pack["rules"] if r.get("frequency") == "dates" and len(r.get("dates") or []) > 1}
+    ambiguous = []
+    for d in sorted(done):
+        k, _, period = d.rpartition(":")
+        if k in multi and re.fullmatch(r"\d{4}", period):
+            ambiguous.append({"done": d, "candidates": [f"{k}:{period}-{text}" for text in multi[k]],
+                              "why": "saved for the whole year: say which instalments were paid and save their done_key in its place"})
     out = []
     for r in sorted(rows, key=lambda r: (r["due"], r["key"])):
         left = (r["due"] - as_of).days
@@ -227,7 +280,7 @@ def calendar(data):
     return {"from": data["from"], "to": data["to"], "as_of": as_of.isoformat(), "rows": out,
             "overdue": [r["done_key"] for r in out if r["status"] == "overdue"],
             "due_soon": [r["done_key"] for r in out if r["status"] == "due_soon"],
-            "pack_as_of": pack.get("as_of"), "note": pack.get("note")}
+            "ambiguous_done": ambiguous, "pack_as_of": pack.get("as_of"), "note": pack.get("note")}
 
 
 def main(argv=None):
