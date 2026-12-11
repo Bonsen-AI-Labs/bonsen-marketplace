@@ -393,7 +393,7 @@ def cmd_status(a):
             raise Refused("blocked_needs_note")
         if not re.match(r"^[a-z0-9-]+(\.[A-Za-z0-9_-]+)+$", a.task):
             raise Refused("bad_task", hint="<skill>.<mode>[.<account>]")
-        if not guard_lock(d, close, a.task, a.status):  # in a locked month the same status again changes nothing
+        if not guard_lock(d, close, a.task, a.status, a.note):  # in a locked month the same status again changes nothing
             close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
             write_json(path, close)
     open_tasks = sorted(t for t, v in close["tasks"].items() if v["status"] != "done")
@@ -403,7 +403,7 @@ def cmd_status(a):
             "lock_cycle": lock_cycle(log)}
 
 
-def guard_lock(d, close, task, status):
+def guard_lock(d, close, task, status, note=None):
     """The tracker never says more, or less, than the approval log: a month is `done` locked only after the
     lock of its current cycle was written, and a locked month's tasks change only after `reopen`.
 
@@ -412,8 +412,8 @@ def guard_lock(d, close, task, status):
     """
     recorded = (close["tasks"].get(task) or {}).get("status")
     locked = (close["tasks"].get(LOCK_TASK) or {}).get("status") == "done"
-    if status == recorded:
-        return locked
+    if status == recorded and not (locked and note and note != close["tasks"][task].get("note")):
+        return locked  # a new note in a locked month is a change: it falls through to month_locked
     if locked:
         raise Refused("month_locked", task=task, hint="the month is locked. Reopen it first: reopen --month-dir ... --approver ... --reason ...")
     if task == LOCK_TASK and status == "done":

@@ -607,10 +607,14 @@ class LockCycleTests(Base):
         done = ("status", "--month-dir", m2, "--task", "close-month.lock", "--status", "done")
         self.assertEqual(run(*done, "--note", self.lock_with_note, "--at", AT)[0], 0)
         before = (m2 / "close.json").read_text()
-        for retry in (done, (*done, "--note", "another reason"), (*done, "--at", "2026-12-01T08:00:00Z"),
-                      ("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "blocked", "--note", "all good now")):
+        for retry in (done, (*done, "--note", self.lock_with_note), (*done, "--at", "2026-12-01T08:00:00Z"),
+                      ("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "blocked", "--note", "two bills wait for the vendor")):
             code, out = run(*retry)
             self.assertEqual((code, out["tasks"]["close-month.lock"]), (0, {"status": "done", "note": self.lock_with_note, "updated_at": AT}))
+            self.assertEqual((m2 / "close.json").read_text(), before)
+        for new_note in ((*done, "--note", "another reason"),            # a new note is a change: reopen first
+                         ("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "blocked", "--note", "all good now")):
+            self.assertEqual(run(*new_note)[1]["reason"], "month_locked")
             self.assertEqual((m2 / "close.json").read_text(), before)
         self.assertEqual(run("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "done")[1]["reason"], "month_locked")
         self.m = first
@@ -621,6 +625,26 @@ class LockCycleTests(Base):
         self.assertEqual((code, out["reason"], out["lock_item"]), (1, "lock_not_executed", "lock:2026-11:2"))
         self.assertEqual(self.lock("lock-2", "lock:2026-11:2")[0], 0)
         self.assertEqual(run("status", "--month-dir", self.m)[1]["tasks"]["close-month.lock"]["status"], "done")
+
+    def test_a_new_note_in_a_locked_month_needs_a_reopen(self):
+        why = "locked with ap-bills.post open: the user said so"
+        run("status", "--month-dir", self.m, "--task", "ap-bills.post", "--status", "in_progress", "--note", "two bills wait", "--at", AT)
+        self.m.joinpath("proposals").mkdir(parents=True, exist_ok=True)
+        self.m.joinpath("proposals", "lock-1.json").write_text(json.dumps({"id": "lock-1", "target": TARGET,
+            "items": [{"key": "lock:2026-11:1", "action": "lock_period", "payload": {"lock_date": "2026-11-30"}}]}))
+        ids = ("--month-dir", self.m, "--proposal", "lock-1", "--item", "lock:2026-11:1")
+        run("approve", *ids[:4], "--approver", "A Reviewer", "--at", AT)
+        run("executed", *ids, "--result", "ok", "--at", AT)
+        lock_done = ("status", "--month-dir", self.m, "--task", "close-month.lock", "--status", "done")
+        self.assertEqual(run(*lock_done, "--note", why, "--at", AT)[0], 0)
+        saved = (self.m / "close.json").read_bytes()
+        later = "2026-12-01T09:00:00Z"
+        self.assertEqual(run(*lock_done, "--note", why, "--at", later)[0], 0)          # the same note again: no change
+        for change in ((*lock_done, "--note", "another reason", "--at", later),
+                       ("status", "--month-dir", self.m, "--task", "ap-bills.post", "--status", "in_progress", "--note", "fixed", "--at", later)):
+            code, out = run(*change)
+            self.assertEqual((code, out["reason"]), (1, "month_locked"))
+        self.assertEqual((self.m / "close.json").read_bytes(), saved)
 
     def test_reopen_needs_a_locked_month_and_a_reason(self):
         ids = ("reopen", "--month-dir", self.m, "--approver", "A Reviewer")

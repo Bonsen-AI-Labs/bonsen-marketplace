@@ -229,13 +229,15 @@ class Record(unittest.TestCase):
     def test_history_and_payout_can_be_saved_again(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            src, result = tmp / "in.json", tmp / "result.json"
+            src, result, posted = tmp / "in.json", tmp / "result.json", tmp / "posted.json"
             src.write_text(json.dumps(base()))
             self.assertEqual(self.call("run", "--in", src, "--out", result)[0], 0)
+            self.assertEqual(self.call("record", "--in", result, "--csv", tmp / "x.csv")[0], 1)   # a result is not the approved posting
+            posted.write_text(json.dumps(json.loads(result.read_text())["posting"]))
             history, payout = tmp / "payroll" / "history.json", tmp / "2026-10" / "payroll" / "payout.csv"
-            code, out = self.call("record", "--in", result, "--history", history)
+            code, out = self.call("record", "--in", posted, "--history", history)
             self.assertEqual((code, out["history"]), (0, "added"))
-            code, out = self.call("record", "--in", result, "--history", history, "--csv", payout)
+            code, out = self.call("record", "--in", posted, "--history", history, "--csv", payout)
             self.assertEqual((code, out["history"], out["payments"], out["total"]), (0, "unchanged", 1, 79947))
             self.assertEqual(json.loads(history.read_text()), {"2026-10": {"E01": {"leave_cut": 10000, "tax": 10053, "earned": 90000}}})
             self.assertEqual(payout.read_text().splitlines(), ["Employee id,Name,Amount,Reference", "E01,Asha Rao,79947.00,SALARY 2026-10 E01"])
@@ -244,10 +246,11 @@ class Record(unittest.TestCase):
             other["inputs"]["E01"]["unpaid_leave_days"] = 0
             src.write_text(json.dumps(other))
             self.call("run", "--in", src, "--out", result)
-            code, out = self.call("record", "--in", result, "--history", history)
+            posted.write_text(json.dumps(json.loads(result.read_text())["posting"]))
+            code, out = self.call("record", "--in", posted, "--history", history)
             self.assertEqual(code, 1)
             self.assertEqual(json.loads(history.read_text())["2026-10"]["E01"]["leave_cut"], 10000)
-            self.assertEqual(self.call("record", "--in", result, "--history", history, "--replace")[1]["history"], "replaced")
+            self.assertEqual(self.call("record", "--in", posted, "--history", history, "--replace")[1]["history"], "replaced")
             self.assertEqual(self.call("record", "--in", result)[0], 1)
             self.assertEqual(self.call("run", "--in", src, "--csv", payout)[0], 1)
 

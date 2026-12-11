@@ -50,6 +50,7 @@ class FakeBooks:
             raise Stopped(point)
 
     def create_journal(self, payload):
+        self.stop("before_create")  # `started` is logged, the call never reached the app
         journal_id = f"J-{len(self.journals) + 1}"
         self.journals[journal_id] = json.loads(json.dumps(payload))
         self.stop("after_create")  # the app has the journal, the answer never arrived
@@ -190,6 +191,79 @@ class PayrollPostFlow(unittest.TestCase):
         self.app.journals["J-9"] = {"reference": REF, "lines": []}   # posted by hand, with no proposal of this month
         self.assertIn("already in the books", self.post())
         self.assertEqual(len(self.app.journals), 1)
+
+
+class Resumes(unittest.TestCase):
+    """A stop before the create reached the app, and a journal approved before the posting held the pay sheet."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.entity = Path(self.tmp.name) / ".finance" / "example-trading"
+        self.m = self.entity / MONTH
+        (self.m / "payroll").mkdir(parents=True)
+        self.app = FakeBooks()
+
+    def run_payroll(self, a, b):
+        src = self.m / "payroll" / "input.json"
+        src.write_text(json.dumps({
+            "month": MONTH, "tax_table": TABLE, "policy": {"leave": {"day_rate": {"basis": "fixed", "days": 30}}, "tax": {"method": "remaining_months"}},
+            "employees": [{"id": "A", "name": "Emp A", "monthly_gross": a}, {"id": "B", "name": "Emp B", "monthly_gross": b}],
+            "inputs": {"A": {"unpaid_leave_days": 0}, "B": {"unpaid_leave_days": 0}}}))
+        return call(payroll, "run", "--in", src, "--out", self.m / "payroll" / "result.json")
+
+    def payout(self):
+        return (self.m / "payroll" / "payout.csv").read_text().splitlines()[1:]
+
+    def test_a_stop_after_started_with_no_journal_in_the_app_creates_it_once(self):
+        first = self.run_payroll(1200, 800)
+        chart = [line["account"] for line in first["journal"]["lines"]]
+        self.app.stop_at = "before_create"
+        with self.assertRaises(Stopped):
+            post_payroll(self.app, self.entity, chart)
+        self.assertEqual(self.app.journals, {})
+        self.assertEqual([(u["step"], u["ref"]) for u in call(fs, "status", "--month-dir", self.m)["unfinished"]], [("started", "")])
+        self.assertEqual(post_payroll(self.app, self.entity, chart), "posted: J-1")
+        self.assertEqual(len(self.app.journals), 1)
+        self.assertEqual(self.payout(), ["A,Emp A,1200.00,SALARY 2026-10 A", "B,Emp B,800.00,SALARY 2026-10 B"])
+        self.assertEqual(call(fs, "status", "--month-dir", self.m)["unfinished"], [])
+
+    def record(self, *more):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = payroll.main(["record", "--in", str(self.m / "payroll" / "posted.json"),
+                                 "--csv", str(self.m / "payroll" / "payout.csv"), *map(str, more)])
+        return code, json.loads(out.getvalue())
+
+    def test_a_journal_approved_without_its_pay_sheet_needs_the_users_word(self):
+        first = self.run_payroll(1200, 800)
+        ids = ("--month-dir", self.m, "--proposal", "payroll-1", "--item", KEY)
+        prop = self.m / "proposals" / "payroll-1.json"           # saved the old way: the journal alone
+        prop.parent.mkdir(parents=True)
+        prop.write_text(json.dumps({"id": "payroll-1", "target": {"toolkit": "books_app"},
+                                    "items": [{"key": KEY, "action": "create_journal", "payload": first["journal"]}]}))
+        call(fs, "approve", *ids[:4], "--approver", "A Reviewer")
+        call(fs, "step", *ids, "--step", "started")
+        call(fs, "executed", *ids, "--result", "ok", "--ref", "J-1")
+        answer = call(fs, "check", *ids, "--toolkit", "books_app")
+        self.assertEqual((answer["reason"], answer["payload"]), ("already_executed", first["journal"]))
+        (self.m / "payroll" / "posted.json").write_text(json.dumps(answer["payload"]))
+        result = self.m / "payroll" / "result.json"
+        code, out = self.record()
+        self.assertEqual(code, 1)
+        self.assertIn("--result", out["error"])
+        self.run_payroll(1500, 1000)                            # another journal: never this pay sheet
+        self.assertIn("not the approved one", self.record("--result", result, "--confirmed")[1]["error"])
+        self.run_payroll(800, 1200)                             # the same journal pays other people: only the user can tell
+        code, out = self.record("--result", result)
+        self.assertEqual(code, 1)
+        self.assertIn('"amount": 800', out["error"])
+        self.assertFalse((self.m / "payroll" / "payout.csv").exists())
+        self.run_payroll(1200, 800)
+        self.assertEqual(self.record("--result", result, "--confirmed")[0], 0)
+        self.assertEqual(self.payout(), ["A,Emp A,1200.00,SALARY 2026-10 A", "B,Emp B,800.00,SALARY 2026-10 B"])
+        (self.m / "payroll" / "posted.json").write_text(json.dumps(first["posting"]))
+        self.assertEqual(self.record("--result", result, "--confirmed")[0], 1)   # a posting with its pay sheet needs neither
 
 
 if __name__ == "__main__":
