@@ -117,6 +117,46 @@ def post_bill(app, month_dir, proposal_id, key, record, settings, recover=False)
     return f"created as draft: {bill_id}"
 
 
+def withhold(app_mode, bill_total, tds):
+    """"Tax to withhold" step 5 of post-bills.md for one bill, against an app that takes an exact
+    amount ("amount") or only a rate on the whole bill ("rate_only"). Returns (tax the app holds, report)."""
+    if not tds["tax"]:
+        return 0, "no tax"
+    if tds["whole_bill"]:
+        held = bill_total * tds["rate"] / 100                      # the app applies its matching tax
+    elif app_mode == "amount":
+        held = tds["tax"]                                          # the exact amount is sent
+    else:
+        return 0, "enter by hand"                                  # a rate on the whole bill would be wrong: not set
+    return (held, "set") if held == tds["tax"] else (held, "differs: left for the user")   # read back
+
+
+class WithholdingAmountTests(unittest.TestCase):
+    """A bill that crosses a limit is taxed on a part only. The approved payload carries the amount."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "engine" / "tax"))
+        import tds
+        table = {"kinds": {"goods": {"code": {"other": "G1"}, "rate": {"other": 0.1}, "threshold": {"annual": 5000000, "on_excess_only": True}},
+                           "fee": {"code": {"other": "F1"}, "rate": {"other": 10}}}}
+        vendors = {"Mill Supply": {"payee_type": "other", "has_tax_id": True, "resident": True, "paid_this_year": {"goods": 4990000}}}
+        rows = tds.bills({"table": table, "vendors": vendors, "bills": [
+            {"id": "b1", "vendor": "Mill Supply", "date": "2026-11-10", "kind": "goods", "amount": 20000},
+            {"id": "b2", "vendor": "Mill Supply", "date": "2026-11-11", "kind": "fee", "amount": 5000}]})["rows"]
+        self.crossing, self.plain = ({k: r[k] for k in ("code", "rate", "taxable_base", "tax", "whole_bill")} for r in rows)
+
+    def test_the_payload_carries_the_amount_and_the_app_holds_it(self):
+        self.assertEqual((self.crossing["tax"], self.crossing["taxable_base"]), (10, 10000))
+        self.assertEqual(withhold("amount", 20000, self.crossing), (10, "set"))
+        self.assertEqual(withhold("amount", 5000, self.plain), (500, "set"))
+        self.assertEqual(withhold("rate_only", 5000, self.plain), (500, "set"))
+
+    def test_an_app_that_only_applies_the_rate_never_books_the_whole_bill(self):
+        self.assertEqual(withhold("rate_only", 20000, self.crossing), (0, "enter by hand"))   # 20 is never booked
+        # A tax applied by the app in another way is caught when the bill is read back.
+        self.assertEqual(withhold("amount", 20000, {**self.crossing, "whole_bill": True}), (20, "differs: left for the user"))
+
+
 class PostFlowTests(unittest.TestCase):
     KEY = "bill:Example, Inc:INV-7"
 

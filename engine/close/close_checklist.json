@@ -1,0 +1,28 @@
+{
+  "note": "The month's tasks in the order they are done. A company can keep its own copy in its profile. `needs` leaves a task out unless the company has that registration or feature (`gst_monthly` and `gst_quarterly` both count as `gst`). `after` lists the tasks that must be done first. A task with `required: false` does not block the lock. A task with `per` is done once for each part the run gives (each bank and card account): a part with no entry keeps it open.",
+  "phases": ["collect", "record", "reconcile", "tax", "adjust", "report", "lock"],
+  "lock_task": "close-month.lock",
+  "tasks": [
+    {"key": "ap-bills.gather", "name": "Gather vendor invoices from mail, chats and notes", "phase": "collect", "required": false},
+    {"key": "ap-bills.extract", "name": "Extract and review the month's vendor invoices", "phase": "collect"},
+    {"key": "ap-bills.claims", "name": "Collect expense claims and card spends", "phase": "collect", "needs": "claims"},
+    {"key": "bank-and-recon.convert", "name": "Get every bank and card statement into the books", "phase": "collect", "per": "bank_accounts"},
+    {"key": "ap-bills.post", "name": "Post the reviewed bills, with tax to withhold", "phase": "record", "after": ["ap-bills.extract"]},
+    {"key": "ar-billing.invoice", "name": "Invoice customers for the month's work", "phase": "record", "needs": "sales"},
+    {"key": "payroll.run", "name": "Work out the month's salaries", "phase": "record", "needs": "payroll"},
+    {"key": "payroll.post", "name": "Post the payroll journal and pay salaries", "phase": "record", "needs": "payroll", "after": ["payroll.run"]},
+    {"key": "ap-payments.plan", "name": "Vendor payment list", "phase": "record", "required": false, "after": ["ap-bills.post"]},
+    {"key": "bank-and-recon.code", "name": "Code bank and card lines, match payments and receipts", "phase": "reconcile", "after": ["bank-and-recon.convert", "ap-bills.post"]},
+    {"key": "ar-billing.receipts", "name": "Match money received to customer invoices", "phase": "reconcile", "needs": "sales", "after": ["bank-and-recon.convert"]},
+    {"key": "ar-billing.collect", "name": "Customers: what is owed by age, and reminders", "phase": "reconcile", "needs": "sales", "required": false},
+    {"key": "bank-and-recon.reconcile", "name": "Reconcile every bank and card account", "phase": "reconcile", "per": "bank_accounts", "after": ["bank-and-recon.code"]},
+    {"key": "tax-compliance.tds", "name": "Tax withheld: month total and deposit", "phase": "tax", "needs": "tds", "after": ["ap-bills.post"]},
+    {"key": "tax-compliance.gst-match", "name": "Match input tax credit to the tax portal", "phase": "tax", "needs": "gst", "after": ["ap-bills.post"]},
+    {"key": "tax-compliance.gst-returns", "name": "Work out the indirect tax return", "phase": "tax", "needs": "gst", "after": ["tax-compliance.gst-match"]},
+    {"key": "close-month.adjust", "name": "Adjusting entries: prepaid costs, depreciation, accruals, unbilled revenue, currency", "phase": "adjust", "after": ["bank-and-recon.reconcile"]},
+    {"key": "reporting-fpa.statements", "name": "Profit and loss, balance sheet, cash flow", "phase": "report", "after": ["close-month.adjust"]},
+    {"key": "reporting-fpa.flux", "name": "Explain the changes against last month and the budget", "phase": "report", "after": ["reporting-fpa.statements"]},
+    {"key": "close-month.binder", "name": "Close binder: reconciliations, schedules and statements in one place", "phase": "report", "required": false, "after": ["reporting-fpa.statements"]},
+    {"key": "close-month.lock", "name": "Lock the month in the accounting app", "phase": "lock", "after": ["reporting-fpa.flux"]}
+  ]
+}

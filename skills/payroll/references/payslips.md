@@ -1,0 +1,15 @@
+# Payslips mode
+
+Make one payslip per employee from the payroll that was posted. Nothing is worked out here, and nothing is read from `ENTITY/<month>/payroll/result.json`: a later run can replace that file, and a payslip must show what the employee was paid.
+
+0. **The posted payroll.** `ENTITY/<month>/payroll/posted.json` is the pay sheet the user approved in post mode. Write it fresh from the approval log: `STATE check --month-dir ENTITY/<month> --proposal <id> --item journal:PAYROLL-<month> --save ENTITY/<month>/payroll/posted.json` on the month's payroll proposal (the one in `ENTITY/<month>/proposals/` with that item). `already_executed` with `saved`: go on. `already_executed` naming another `proposal`: check that one. No `payload`: the proposal changed after the post; stop and tell the user. Any other answer: the month's payroll is not posted. Final payslips come after `post`; until then the user may review drafts made from `result.json`, each marked "Draft: not posted", never saved to the payslip folder or sent. Then run `python3 "SCRIPTS/payroll.py" payslips --in ENTITY/<month>/payroll/posted.json --month <month> --out ENTITY/<month>/payroll/payslips.json`. Every figure on a payslip is copied from its entry there.
+   - A posting saved before it held the employees' rows: the script asks for `--result ENTITY/<month>/payroll/result.json` and uses it only when its journal, payments and history line equal the approved ones. Equal totals do not prove the components or the year to date, so the script then prints the rows and year to date it would take: show them, and add `--confirmed` only when the user says they are the payroll that was posted (`source` says so).
+   - It refuses when the result on file is another pay sheet: the rows of the posted payroll are not on file. Make no payslip from the new figures. Ask the user for the pay sheet they approved, or tell them payslips for this month cannot be made from the files.
+1. **One document per employee**, in the host's document or PDF tool. Each holds only that employee's entry:
+   - Company name, month, employee name and id, unpaid leave days.
+   - Earnings: each pay component, arrears, reimbursement, expense claims paid back (`claims_settled`). Deductions: leave cut, tax withheld, professional tax, each statutory deduction, advance recovered.
+   - Net pay, and the payment reference.
+   - Year to date: earned and tax withheld, from the entry's `ytd`.
+2. **Check** each payslip's net pay equals the entry's `payment.amount`, the amount approved for that employee, as text, before it is shown.
+3. **Show** the list of payslips to the user. Save them where `sheet.store_in` in the payroll profile says, only after the user's yes for that folder.
+4. **Send** only when the user asks, each to that employee's own address, one email per employee, through the email app in the settings. Show the list of addresses first and wait for the yes. Never send one employee's payslip to another person, and never send the pay sheet.

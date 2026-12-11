@@ -1,0 +1,149 @@
+{
+  "country": "IN",
+  "as_of": "2026-12-09",
+  "note": "Secondary sources, read on the as_of date. Confirm against the official notification before the first use and after every budget. A company can override any value in its profile. Dates are not moved for holidays or for extensions the government gives.",
+  "sources": [
+    "https://www.keka.com/statutory-compliance-calendar",
+    "https://remunance.com/blog/employer-contributions-india/"
+  ],
+  "year_start_month": 4,
+  "rules": [
+    {
+      "key": "tds_deposit",
+      "name": "Deposit tax withheld (TDS) for the month",
+      "needs": "tds",
+      "frequency": "monthly",
+      "day": 7,
+      "exceptions": {
+        "3": "04-30"
+      }
+    },
+    {
+      "key": "gst_outward",
+      "name": "File the outward supplies return (GSTR-1)",
+      "needs": "gst_monthly",
+      "frequency": "monthly",
+      "day": 11
+    },
+    {
+      "key": "gst_summary",
+      "name": "File the summary return and pay GST (GSTR-3B)",
+      "needs": "gst_monthly",
+      "frequency": "monthly",
+      "day": 20
+    },
+    {
+      "key": "gst_outward_quarterly",
+      "name": "File the quarterly outward supplies return (GSTR-1)",
+      "needs": "gst_quarterly",
+      "frequency": "quarterly",
+      "day": 13,
+      "months_after": 1
+    },
+    {
+      "key": "gst_summary_quarterly",
+      "name": "File the quarterly summary return (GSTR-3B): day 22 or 24 by state",
+      "needs": "gst_quarterly",
+      "frequency": "quarterly",
+      "day": 22,
+      "months_after": 1
+    },
+    {
+      "key": "gst_quarterly_payment",
+      "name": "Pay GST for the month (quarterly filers, months 1 and 2 of the quarter)",
+      "needs": "gst_quarterly",
+      "frequency": "monthly",
+      "day": 25,
+      "skip_quarter_end": true
+    },
+    {
+      "key": "pf",
+      "name": "Pay provident fund and file the monthly return",
+      "needs": "pf",
+      "frequency": "monthly",
+      "day": 15
+    },
+    {
+      "key": "esi",
+      "name": "Pay state insurance contributions",
+      "needs": "esi",
+      "frequency": "monthly",
+      "day": 15
+    },
+    {
+      "key": "professional_tax",
+      "name": "Pay professional tax withheld (date varies by state: 20 in Karnataka)",
+      "needs": "professional_tax",
+      "frequency": "monthly",
+      "day": 20
+    },
+    {
+      "key": "tds_return",
+      "name": "File the quarterly TDS statements (Form 138 salary, Form 140 others)",
+      "needs": "tds",
+      "frequency": "quarterly",
+      "day": 31,
+      "months_after": 1,
+      "exceptions": {
+        "Q4": "05-31"
+      }
+    },
+    {
+      "key": "advance_tax",
+      "name": "Pay the advance tax instalment",
+      "needs": "advance_tax",
+      "frequency": "dates",
+      "dates": [
+        "06-15",
+        "09-15",
+        "12-15",
+        "03-15"
+      ]
+    },
+    {
+      "key": "gst_annual",
+      "name": "File the GST annual return",
+      "needs": "gst_annual",
+      "frequency": "dates",
+      "dates": [
+        "12-31"
+      ]
+    },
+    {
+      "key": "llp_annual_return",
+      "name": "File the LLP annual return (Form 11)",
+      "needs": "llp",
+      "frequency": "dates",
+      "dates": [
+        "05-30"
+      ]
+    },
+    {
+      "key": "llp_accounts",
+      "name": "File the LLP statement of account and solvency (Form 8)",
+      "needs": "llp",
+      "frequency": "dates",
+      "dates": [
+        "10-30"
+      ]
+    },
+    {
+      "key": "income_tax_return",
+      "name": "File the income tax return (31 Oct when a tax audit applies, else check the notified date)",
+      "needs": "income_tax",
+      "frequency": "dates",
+      "dates": [
+        "10-31"
+      ]
+    },
+    {
+      "key": "tax_audit",
+      "name": "File the tax audit report, when an audit applies",
+      "needs": "tax_audit",
+      "frequency": "dates",
+      "dates": [
+        "09-30"
+      ]
+    }
+  ]
+}

@@ -7,14 +7,25 @@ Every company does the same task its own way: who is billed and at what rate, wh
 | `ENTITY/profile/<skill>.md` | Rules and methods in plain words: what to do, in what order, the exceptions, where each input comes from | The model |
 | `ENTITY/profile/<skill>.json` | Values a script calculates with: rates, limits, tables, options. Also lists the app has no field for | Scripts |
 
-One file pair per workflow skill (`ap-bills`, `bank-and-recon`, and so on). Settings that connect apps stay in `ENTITY/settings.json`.
+One file pair per workflow skill:
+
+| Skill | Its profile typically holds |
+| --- | --- |
+| `ap-bills` | Which invoices are personal, each vendor's account, kind of payment for tax withheld, lower-rate certificates, the expense policy |
+| `ap-payments` | Payment days, small suppliers, holds, cash to keep, who approves above what amount |
+| `ar-billing` | Customers, rates, how billable quantities are found, numbering, invoice wording, reminder stages, how receipts are booked |
+| `payroll` | Employees and pay, the leave and tax method, statutory deductions, accounts, where each month's inputs come from |
+| `bank-and-recon` | Coding rules, accounts, materiality |
+| `tax-compliance` | Registrations, the company's own tax tables, positions it takes, confirmed pack dates |
+| `close-month` | Prepaid, fixed asset and accrual schedules, tasks skipped or added, the binder folder |
+| `reporting-fpa` | Thresholds, account groups, forecast rules, who gets the pack | Settings that connect apps stay in `ENTITY/settings.json`.
 
 ## What goes where
 
 - **A rule or a method** ("travel invoices are personal unless they name the company", "bill hours from the timesheet, one line per person") goes in the `.md`, one rule per line, with the date and who said it.
 - **A number a calculation uses** (a rate, a limit, a percentage, a rounding rule, a day count) goes in the `.json`, never only in the `.md`. The model never does the arithmetic: it passes the `.json` to the skill's script. A method the scripts can't follow yet is written in the `.md` with the line `Not automated: calculate by hand`, and the skill tells the user so instead of calculating.
 - **Records the accounting app already holds** (vendors, customers, items, tax rates) are not copied: save only the id or name that finds them.
-- **Secrets** (passwords, keys, full bank account or card numbers, identity numbers) are never saved. Keep the last four digits at most.
+- **Secrets** (passwords, keys, full bank account or card numbers, identity numbers) are never saved. Keep the last four digits at most. One exception: the payment details a seller prints on its own invoices may be saved in `ar-billing.json`, because every invoice it sends already shows them.
 
 ## Order of authority
 

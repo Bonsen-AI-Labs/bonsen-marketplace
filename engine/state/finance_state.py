@@ -8,8 +8,10 @@ nothing about any app, host or model: it reads and writes files under the folder
     finance_state.py settings --root .finance --id ID
     finance_state.py migrate  --root .finance [--id ID] [--map CLIENT=ENTITY]... [--dry-run]
     finance_state.py status   --month-dir DIR [--task T --status S [--note N]]
+    finance_state.py reopen   --month-dir DIR --approver NAME --reason TEXT
+    finance_state.py claim    --root .finance --id ID --employee E [--source S] [--receipt FILE]
     finance_state.py approve  --month-dir DIR --proposal ID --approver NAME [--via chat] [--item KEY]...
-    finance_state.py check    --month-dir DIR --proposal ID --item KEY [--toolkit T] [--workspace W] [--payload FILE]
+    finance_state.py check    --month-dir DIR --proposal ID --item KEY [--toolkit T] [--workspace W] [--payload FILE] [--save FILE]
     finance_state.py step     --month-dir DIR --proposal ID --item KEY --step NAME [--ref R]
     finance_state.py executed --month-dir DIR --proposal ID --item KEY --result ok|failed [--ref R]
 
@@ -31,8 +33,11 @@ from pathlib import Path
 STATUSES = ("not_started", "in_progress", "pending_approval", "blocked", "done")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 ENTITY_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-LEGACY_TOP = ("gather", "gather.json", "review.json", "review")
+LEGACY_TOP = ("profile", "gather", "gather.json", "review.json", "review")
 INDEXES = ("review.json", "gather.json")  # files that keep links to workbooks
+LOCAL = "local"  # target.toolkit of a document made in the work folder (no app): target.workspace is the entity id
+LOCK_TASK = "close-month.lock"
+ENTITY_WIDE = ("claim:",)  # item keys that name one thing for the whole entity: written once, in whatever month
 PLAN = "migration.json"  # the move plan, kept in the root while a migration is not finished
 
 
@@ -196,6 +201,8 @@ def cmd_settings(a):
         missing.append("company.currency")
     if not isinstance(company.get("gstin"), str):  # "" is the user's answer that the company has none
         missing.append("company.gstin")
+    if not (st.get("compliance") or {}).get("country"):
+        missing.append("compliance")
     accounting = st.get("accounting") or {}
     return {"entity": a.id, "complete": not missing, "missing": missing,
             "can_post": not missing and bool(accounting.get("toolkit"))}
@@ -386,12 +393,89 @@ def cmd_status(a):
             raise Refused("blocked_needs_note")
         if not re.match(r"^[a-z0-9-]+(\.[A-Za-z0-9_-]+)+$", a.task):
             raise Refused("bad_task", hint="<skill>.<mode>[.<account>]")
-        close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
-        write_json(path, close)
+        if not guard_lock(d, close, a.task, a.status, a.note):  # in a locked month the same status again changes nothing
+            close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
+            write_json(path, close)
     open_tasks = sorted(t for t, v in close["tasks"].items() if v["status"] != "done")
     log = events(d)
     unfinished = [{"proposal": pid, "item": key, **progress(log, pid, digest, key)} for key, pid, digest in open_writes(log)]
-    return {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks, "unfinished": unfinished}
+    return {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks, "unfinished": unfinished,
+            "lock_cycle": lock_cycle(log)}
+
+
+def guard_lock(d, close, task, status, note=None):
+    """The tracker never says more, or less, than the approval log: a month is `done` locked only after the
+    lock of its current cycle was written, and a locked month's tasks change only after `reopen`.
+
+    Returns True when nothing is to be written: the month is locked and the task has this status already.
+    Its note (for a lock, the reason a person gave to lock with a task open) and its time are evidence.
+    """
+    recorded = (close["tasks"].get(task) or {}).get("status")
+    locked = (close["tasks"].get(LOCK_TASK) or {}).get("status") == "done"
+    if status == recorded and not (locked and note and note != close["tasks"][task].get("note")):
+        return locked  # a new note in a locked month is a change: it falls through to month_locked
+    if locked:
+        raise Refused("month_locked", task=task, hint="the month is locked. Reopen it first: reopen --month-dir ... --approver ... --reason ...")
+    if task == LOCK_TASK and status == "done":
+        log = events(d)
+        cycle = lock_cycle(log)
+        names = same_write(d.name, f"lock:{d.name}:{cycle}")
+        if not any(e["event"] == "executed" and e["item"] in names and e["result"] == "ok" for e in log):
+            raise Refused("lock_not_executed", lock_item=f"lock:{d.name}:{cycle}",
+                          hint="the lock is done only after its approved item was written: approve, check, lock the period in the app, executed")
+    return False
+
+
+def lock_cycle(log):
+    """1 for the first lock of a month, plus 1 for each time a person reopened it."""
+    return 1 + sum(1 for e in log if e.get("event") == "reopened")
+
+
+def cmd_reopen(a):
+    """Reopen a locked month. The next lock is a new write: its item key carries the new cycle."""
+    d = month_dir(a.month_dir)
+    path = d / "close.json"
+    close = read_json(path) if path.is_file() else {"schema": 1, "month": d.name, "tasks": {}}
+    if (close["tasks"].get(a.task) or {}).get("status") != "done":
+        raise Refused("not_locked", task=a.task)
+    if not (a.approver or "").strip() or not (a.reason or "").strip():
+        raise Refused("approver_and_reason_required")
+    at = now(a.at)
+    cycle = lock_cycle(events(d)) + 1
+    append(d, {"event": "reopened", "task": a.task, "cycle": cycle, "approver": a.approver.strip(), "reason": a.reason.strip(), "at": at})
+    close["tasks"][a.task] = {"status": "in_progress", "note": f"reopened by {a.approver.strip()}: {a.reason.strip()}", "updated_at": at}
+    write_json(path, close)
+    return {"reopened": True, "month": d.name, "lock_cycle": cycle, "lock_item": f"lock:{d.name}:{cycle}"}
+
+
+# ---------------------------------------------------------------- expense claims
+
+def cmd_claim(a):
+    """Give an expense claim its lasting id. The same claim sent again gets the same id, so it is posted once.
+
+    A claim is known by where it came from (`--source`: the form row, the message) or, with no source, by the
+    bytes of its receipt. Two claims of one person with the same date and amount stay two claims.
+    """
+    if a.id not in entities(a.root):
+        raise Refused("unknown_entity", entities=entities(a.root))
+    employee, source = (a.employee or "").strip(), (a.source or "").strip()
+    digest = hashlib.sha256(Path(a.receipt).read_bytes()).hexdigest() if a.receipt else ""
+    if not employee or not (source or digest):
+        raise Refused("employee_and_source_or_receipt_required")
+    path = Path(a.root) / a.id / "payables" / "claims.json"
+    reg = read_json(path) if path.is_file() else {"schema": 1, "claims": []}
+    mine = [c for c in reg["claims"] if c["employee"] == employee]
+    found = next((c for c in mine if source and c.get("source") == source), None) \
+        or next((c for c in mine if not source and digest and c.get("receipt_sha256") == digest), None)
+    new = found is None
+    if new:
+        found = {"id": f"C{len(reg['claims']) + 1:05d}", "employee": employee, "source": source,
+                 "receipt_sha256": digest, "at": now(a.at)}
+        reg["claims"].append(found)
+        write_json(path, reg)
+    same = sorted(c["id"] for c in reg["claims"] if digest and c.get("receipt_sha256") == digest and c["id"] != found["id"])
+    changed = bool(digest) and bool(found.get("receipt_sha256")) and found["receipt_sha256"] != digest
+    return {"id": found["id"], "key": f"claim:{found['id']}", "new": new, "same_receipt_as": same, "receipt_changed": changed}
 
 
 # ---------------------------------------------------------------- proposals and approvals
@@ -444,26 +528,61 @@ def cmd_approve(a):
                       "approver": a.approver.strip(), "via": a.via, "at": now(a.at)})
 
 
+def same_write(month, key):
+    """The item keys that name one write. A lock saved before lock cycles (`lock:<month>`) is cycle 1."""
+    if key in (f"lock:{month}", f"lock:{month}:1"):
+        return {f"lock:{month}", f"lock:{month}:1"}
+    return {key}
+
+
 def verdict(d, pid, key):
     prop, keys, digest = load_proposal(d, pid)
     if key not in keys:
         raise Refused("unknown_item", item=key)
     log = events(d)
-    done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
+    names = same_write(d.name, key)
+    done = [e for e in log if e["event"] == "executed" and e["item"] in names and e["result"] == "ok"]
     if done:
-        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""))
-    stopped = [w for w in open_writes(log) if w[0] == key and w[1:] != (pid, digest)]
+        # The proposal that wrote the item, unchanged since: give its approved values back, so steps that
+        # follow the write (a file, a register) are finished from what was approved and from nothing newer.
+        mine = (done[-1]["proposal"], done[-1].get("hash"), done[-1]["item"]) == (pid, digest, key)
+        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""), proposal=done[-1]["proposal"],
+                      **({"payload": next(i for i in prop["items"] if i["key"] == key).get("payload") or {}} if mine else {}),
+                      **({"written_as": done[-1]["item"]} if done[-1]["item"] != key else {}))
+    stopped = [w for w in open_writes(log) if w[0] in names and w != (key, pid, digest)]
     if stopped:  # only the approved proposal that started a write may finish it
-        _, other, other_digest = stopped[0]
-        raise Refused("unfinished_write", item=key, proposal=other, **progress(log, other, other_digest, key),
-                      hint=f"an earlier write of this item stopped under proposal {other}. Finish it with --proposal {other}, "
-                           f"its saved file unchanged, or settle it with: executed --proposal {other} --result ok|failed --ref <the app's id>")
+        other_key, other, other_digest = stopped[0]
+        raise Refused("unfinished_write", item=key, proposal=other, **progress(log, other, other_digest, other_key),
+                      **({"written_as": other_key} if other_key != key else {}),
+                      hint=f"an earlier write of this item stopped under proposal {other}. Finish it with --proposal {other} --item {other_key}, "
+                           f"its saved file unchanged, or settle it with: executed --proposal {other} --item {other_key} --result ok|failed --ref <the app's id>")
+    if key.startswith(ENTITY_WIDE):
+        other_months(d, key)
+    cycle = re.fullmatch(rf"lock:{re.escape(d.name)}:(\d+)", key)
+    if cycle and int(cycle.group(1)) != lock_cycle(log):
+        raise Refused("wrong_lock_cycle", item=key, lock_cycle=lock_cycle(log),
+                      hint=f"the next lock of this month is lock:{d.name}:{lock_cycle(log)}. A month is locked again only after STATE reopen")
     approvals = [e for e in log if e["event"] == "approved" and e["proposal"] == pid and key in e["items"]]
     if not approvals:
         raise Refused("not_approved", item=key)
     if approvals[-1]["hash"] != digest:
         raise Refused("changed_after_approval", item=key)
     return prop, digest, log
+
+
+def other_months(d, key):
+    """An item that is one thing for the whole entity (an expense claim) is written once. Refuse it here
+    when another month of the entity wrote it, or started to write it and did not finish."""
+    for m in sorted(p for p in d.resolve().parent.iterdir() if p.is_dir() and MONTH.match(p.name) and p.name != d.name):
+        log = events(m)
+        done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
+        if done:
+            raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""), month=m.name, proposal=done[-1]["proposal"])
+        for item, pid, digest in open_writes(log):
+            if item == key:
+                raise Refused("unfinished_write", item=key, month=m.name, proposal=pid, **progress(log, pid, digest, key),
+                              hint=f"a write of this item stopped in {m.name} under proposal {pid}. Finish or settle it there "
+                                   f"(--month-dir of {m.name}, --proposal {pid}) before it is written in another month")
 
 
 def open_writes(log):
@@ -506,12 +625,31 @@ def target_of(prop, item):
     target = {k: v for k, v in (("toolkit", t.get("toolkit")), ("workspace", ws)) if v}
     if "toolkit" not in target:
         raise Refused("target_not_pinned", item=item, hint="the proposal names no app: save a new proposal with the target and ask again")
+    if target["toolkit"] == LOCAL and "workspace" not in target:
+        raise Refused("target_not_pinned", item=item, hint="a local document is pinned to its entity: save a new proposal with target.workspace = the entity id")
     return target
+
+
+def local_output(d, item):
+    """Where an approved local document is written: the item's `output`, a path inside the entity folder."""
+    out = item.get("output")
+    parts = Path(out).parts if isinstance(out, str) and out.strip() else ()
+    if not parts or Path(out).is_absolute() or ".." in parts:
+        raise Refused("output_not_pinned", item=item["key"],
+                      hint="a local document names its file in the proposal: item.output, a path inside the entity folder")
+    return str(d.parent / out)
 
 
 def cmd_check(a):
     d = month_dir(a.month_dir)
-    prop, digest, log = verdict(d, a.proposal, a.item)
+    try:
+        prop, digest, log = verdict(d, a.proposal, a.item)
+    except Refused as e:
+        # --save: the approved values of an item this unchanged proposal wrote, written from the log, never retyped
+        if a.save and e.out.get("reason") == "already_executed" and "payload" in e.out:
+            write_json(a.save, e.out["payload"])
+            e.out["saved"] = str(a.save)
+        raise
     item = next(i for i in prop["items"] if i["key"] == a.item)
     target = target_of(prop, a.item)
     given = {"toolkit": a.toolkit, "workspace": a.workspace}
@@ -520,10 +658,16 @@ def cmd_check(a):
         raise Refused("target_required", item=a.item, missing=missing, hint="pass the app and workspace this run writes to")
     if any(given[k] != target.get(k) for k in given):  # a workspace named now but not in the yes is a change too
         raise Refused("target_changed", item=a.item, approved=target, now={k: v for k, v in given.items() if v})
+    entity = d.resolve().parent.name
+    if target["toolkit"] == LOCAL and target["workspace"] != entity:
+        raise Refused("target_changed", item=a.item, approved=target, now={"toolkit": LOCAL, "workspace": entity},
+                      hint="a local document is written only in the entity the user approved it for")
+    output = local_output(d, item) if target["toolkit"] == LOCAL else None
     if a.payload and canon(read_json(a.payload)) != canon(item.get("payload") or {}):
         raise Refused("payload_changed", item=a.item, hint="save a new proposal and ask again")
     return {"ok": True, "proposal": a.proposal, "item": a.item, "hash": digest, "action": item.get("action"),
-            "payload": item.get("payload") or {}, "target": target, "progress": progress(log, a.proposal, digest, a.item)}
+            "payload": item.get("payload") or {}, "target": target, "progress": progress(log, a.proposal, digest, a.item),
+            **({"output": output} if output else {})}
 
 
 def cmd_step(a):
@@ -567,11 +711,17 @@ def parser():
     add("migrate", cmd_migrate, root, eid, (("--dry-run",), {"action": "store_true"}),
         (("--map",), {"action": "append", "metavar": "CLIENT=ENTITY", "help": "owner of a legacy journal file; repeat"}))
     add("status", cmd_status, md, at, (("--task",), {}), (("--status",), {}), (("--note",), {}))
+    add("reopen", cmd_reopen, md, at, (("--approver",), {"required": True}), (("--reason",), {"required": True}),
+        (("--task",), {"default": "close-month.lock"}))
+    add("claim", cmd_claim, root, (("--id",), {"required": True}), at, (("--employee",), {"required": True}),
+        (("--source",), {"help": "where the claim came from: the form row or the message id"}),
+        (("--receipt",), {"help": "the receipt file"}))
     add("approve", cmd_approve, md, prop, at, (("--approver",), {"required": True}),
         (("--via",), {"default": "chat"}),
         (("--item",), {"action": "append", "dest": "items", "help": "one exact item key; repeat (default: every item)"}))
     add("check", cmd_check, md, prop, item, (("--toolkit",), {}), (("--workspace",), {}),
-        (("--payload",), {"help": "JSON file with the values the run would send now"}))
+        (("--payload",), {"help": "JSON file with the values the run would send now"}),
+        (("--save",), {"help": "when this proposal already wrote the item: write its approved payload to this file"}))
     add("step", cmd_step, md, prop, item, at, ref, (("--step",), {"required": True}))
     add("executed", cmd_executed, md, prop, item, at, ref,
         (("--result",), {"required": True, "choices": ("ok", "failed")}))

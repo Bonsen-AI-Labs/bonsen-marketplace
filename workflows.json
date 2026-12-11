@@ -579,12 +579,18 @@
                 "step",
                 "executed"
               ]
+            },
+            {
+              "module": "tax/tds.py",
+              "operations": [
+                "bills"
+              ]
             }
           ],
           "acceptance": [
             {
               "id": "approved-resumable-drafts",
-              "description": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back as draft and source attached; report failures. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
+              "description": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back as draft and source attached; report failures. Tax to withhold comes only from the tax script and the approved payload, and is read back; a difference is reported. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
             }
           ],
           "hosted": {
@@ -670,6 +676,124 @@
           "hosted": {
             "enabled": false,
             "reason": "S2 summary generation and email are deferred."
+          }
+        },
+        {
+          "id": "claims",
+          "references": [
+            "skills/ap-bills/references/claims.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "sources",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "configured-claim-sources-and-receipts"
+                },
+                {
+                  "action": "download",
+                  "scope": "configured-claim-sources-and-receipts"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "bills.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "expenses.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "bank-and-card-debits.read",
+                  "scope": "selected-accounting-workspace"
+                }
+              ],
+              "write": [
+                {
+                  "action": "approved-expense.create",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                },
+                {
+                  "action": "approved-expense.attach-receipt",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                }
+              ]
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-claims-review-tab"
+                }
+              ],
+              "write": [
+                {
+                  "action": "claims-review.update",
+                  "scope": "authorised-claims-review-tab"
+                }
+              ]
+            },
+            {
+              "app": "email",
+              "read": [],
+              "write": [
+                {
+                  "action": "send-receipt-request",
+                  "scope": "card-holders-of-the-entity-only-on-current-user-yes"
+                }
+              ]
+            }
+          ],
+          "accounting_write": true,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "claim",
+                "status.read",
+                "status.persist.ap-bills.claims",
+                "check",
+                "approve",
+                "executed"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "claims-checked",
+              "description": "Every claim has a lasting id from the claim register and a decision. A claim with no readable receipt, a receipt used before, a changed receipt, an expense already in the books or a policy breach is held for review, never posted."
+            },
+            {
+              "id": "approved-claims-posted-once",
+              "description": "Only exact approved items and pinned targets are written after current user yes, one item per claim keyed by its claim id. A claim that any month posted or started is never posted again. ap-bills.claims is done when every claim has a decision and the approved ones are posted, pending_approval while rows wait."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 prohibits all accounting writes; claims and their approval mutations are deferred."
           }
         }
       ]
@@ -761,6 +885,13 @@
           ],
           "accounting_write": false,
           "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.bank-and-recon.convert"
+              ]
+            },
             {
               "module": "bank/convert_statement.py",
               "operations": [

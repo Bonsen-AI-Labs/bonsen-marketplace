@@ -2,7 +2,7 @@
 
 Claude prepares. A person reviews and signs off. Read only: nothing goes into the books without the user's yes in this conversation.
 
-Run per account, per month. Give the account and YYYY-MM, else ask.
+Run per account, per month. Give the account and YYYY-MM, else ask. The account is known by its id (the skill's "Account ids"), never by its last four digits alone.
 
 ## Step 1: Gather
 
@@ -83,7 +83,7 @@ Also escalate: one item above the review limit, total open items above materiali
 
 ## Step 7: Tell the user
 
-First set the close status as the skill's "Every run" says: task `bank-and-recon.reconcile.<account>`, `done` when the difference is 0.00 and nothing is escalated, else `blocked` with the reason in the note.
+First set the close status as the skill's "Every run" says: task `bank-and-recon.reconcile.<account id>` (the skill's "Account ids", the same id `convert` records), `done` when the difference is 0.00 and nothing is escalated, else `blocked` with the reason in the note.
 
 One line first: matched N of M lines, difference X, open items K (total). Then the escalated items, then the proposed entries. Don't state tax treatment as fact: flag it.
 

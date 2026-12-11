@@ -93,7 +93,7 @@ export function validateWorkflows(root, manifest) {
       mode.references.forEach(pathExists);
       const enabled = id === "ap-bills.extract";
       if (mode.hosted.enabled !== enabled) fail(`${id}: S2 enables only ap-bills.extract`);
-      if (mode.accounting_write !== (id === "ap-bills.post")) fail(`${id}: incorrect accounting-write flag`);
+      if (mode.accounting_write !== ["ap-bills.post", "ap-bills.claims"].includes(id)) fail(`${id}: incorrect accounting-write flag`);
       if (!mode.accounting_write && mode.permissions.some((p) => p.app === "accounting" && p.write.length)) fail(`${id}: accounting mutations require accounting_write`);
       unique(mode.inputs.map((i) => i.id), `${id} input ids`);
       unique(mode.permissions.map((p) => p.app), `${id} app permissions`);

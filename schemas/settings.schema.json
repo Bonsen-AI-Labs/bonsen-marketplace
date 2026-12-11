@@ -172,6 +172,32 @@
     },
     "recon": {
       "type": "object"
+    },
+    "compliance": {
+      "type": "object",
+      "description": "Decides which month-end tasks and due dates apply.",
+      "properties": {
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "entity_type": {
+          "type": "string"
+        },
+        "year_start_month": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "registrations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "uniqueItems": true
+        }
+      }
     }
   }
 }

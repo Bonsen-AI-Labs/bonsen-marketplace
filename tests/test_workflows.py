@@ -36,7 +36,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         modes = [(w["id"], m["id"]) for w in self.manifest["workflows"] for m in w["modes"]]
         self.assertEqual(set(modes), {
-            ("setup", "setup"), *(('ap-bills', m) for m in ('gather', 'scan', 'extract', 'post', 'summary')),
+            ("setup", "setup"), *(('ap-bills', m) for m in ('gather', 'scan', 'extract', 'post', 'summary', 'claims')),
             *(('bank-and-recon', m) for m in ('convert', 'code', 'reconcile')),
         })
         enabled = [(w["id"], m["id"]) for w in self.manifest["workflows"] for m in w["modes"] if m["hosted"]["enabled"]]
@@ -54,6 +54,9 @@ class WorkflowTests(unittest.TestCase):
             "duplicate mode": lambda d: d["workflows"][1]["modes"].append(copy.deepcopy(extract(d))),
             "missing mode": lambda d: d["workflows"][1]["modes"].pop(),
             "enable post": lambda d: d["workflows"][1]["modes"][3]["hosted"].update(enabled=True),
+            "enable claims": lambda d: d["workflows"][1]["modes"][5]["hosted"].update(enabled=True),
+            "claims without the accounting flag": lambda d: d["workflows"][1]["modes"][5].update(accounting_write=False),
+            "summary with an accounting write": lambda d: d["workflows"][1]["modes"][4].update(accounting_write=True),
             "disabled without reason": lambda d: d["workflows"][0]["modes"][0]["hosted"].update(reason=""),
             "accounting flag": lambda d: extract(d).update(accounting_write=True),
             "accounting mutation": lambda d: extract(d)["permissions"][1]["write"].append({"action": "create_bill", "scope": "workspace"}),
