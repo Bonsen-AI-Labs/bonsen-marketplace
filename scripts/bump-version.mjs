@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const base = process.argv[2];
 if (!base) { console.error("usage: bump-version.mjs <base-ref>"); process.exit(1); }
 const git = (...a) => execFileSync("git", a, { encoding: "utf8" });
-const changed = git("diff", "--name-only", `${base}...HEAD`, "--", "skills", "agents", "assets").trim();
+const changed = git("diff", "--name-only", `${base}...HEAD`, "--", "skills", "agents", "assets", "workflows.json", "schemas/workflows.schema.json").trim();
 const src = JSON.parse(readFileSync("plugin.src.json", "utf8"));
 const before = JSON.parse(git("show", `${base}:plugin.src.json`)).version;
 if (!changed || before !== src.version) { console.log("no bump needed"); process.exit(0); }

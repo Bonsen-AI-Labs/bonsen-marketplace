@@ -43,6 +43,12 @@ Invoices, results, your company's rules and the approval log stay in `.finance/<
 
 Edit `plugin.src.json`, never the generated manifests. Run `node scripts/build-manifests.mjs`, then `node scripts/validate.mjs`. See [AGENTS.md](AGENTS.md).
 
+[workflows.json](workflows.json) declares entry skills, ordered mode references, typed inputs, app permissions, engine capability references and stable acceptance IDs with informational descriptions. Logical apps derive from `permissions[].app`. Its schema is [schemas/workflows.schema.json](schemas/workflows.schema.json); [the hosted contract](docs/workflow-contract.md) maps each extract ID to one required host check and explains conditional evidence. Hosted S2 enables only `ap-bills extract`, requiring `review.format = app`, verified preconnected access and an existing authorised Composio workbook without fallback. Workbook-wide dedup lookup is read-only; writes stay on authorised month/Accounts tabs. All other modes carry a disabled reason. The declaration grants no app access; host checks enforce permissions and completion. Existing interactive skills retain their behaviour.
+
+Validation checks the schema, mode routing against the actual skills, file paths, script ownership and the extraction-only policy. The Node validator intentionally supports only the JSON Schema keywords used by this schema and rejects unsupported keywords. Run `python3 -m unittest discover -s tests -v` with `xlrd==2.0.1` and `jsonschema==4.23.0` installed for the offline script and workflow tests, including independent Draft 2020-12 schema checks. Workflow declarations and their schema participate in the normal plugin version-bump checks.
+
+The synthetic hosted-extract fixture tests declaration/seed shape only. Startup, unsupported-format rejection and prior-tab reconstruction still need executable offline host acceptance tests in Agents S2, as listed in the hosted contract. This repo contains no shadow host runtime or live connector proof.
+
 | Folder | Holds |
 | --- | --- |
 | `skills/` | One skill per workflow. Its steps are modes in `references/`. |
