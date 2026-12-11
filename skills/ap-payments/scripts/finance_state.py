@@ -11,7 +11,7 @@ nothing about any app, host or model: it reads and writes files under the folder
     finance_state.py reopen   --month-dir DIR --approver NAME --reason TEXT
     finance_state.py claim    --root .finance --id ID --employee E [--source S] [--receipt FILE]
     finance_state.py approve  --month-dir DIR --proposal ID --approver NAME [--via chat] [--item KEY]...
-    finance_state.py check    --month-dir DIR --proposal ID --item KEY [--toolkit T] [--workspace W] [--payload FILE]
+    finance_state.py check    --month-dir DIR --proposal ID --item KEY [--toolkit T] [--workspace W] [--payload FILE] [--save FILE]
     finance_state.py step     --month-dir DIR --proposal ID --item KEY --step NAME [--ref R]
     finance_state.py executed --month-dir DIR --proposal ID --item KEY --result ok|failed [--ref R]
 
@@ -642,7 +642,14 @@ def local_output(d, item):
 
 def cmd_check(a):
     d = month_dir(a.month_dir)
-    prop, digest, log = verdict(d, a.proposal, a.item)
+    try:
+        prop, digest, log = verdict(d, a.proposal, a.item)
+    except Refused as e:
+        # --save: the approved values of an item this unchanged proposal wrote, written from the log, never retyped
+        if a.save and e.out.get("reason") == "already_executed" and "payload" in e.out:
+            write_json(a.save, e.out["payload"])
+            e.out["saved"] = str(a.save)
+        raise
     item = next(i for i in prop["items"] if i["key"] == a.item)
     target = target_of(prop, a.item)
     given = {"toolkit": a.toolkit, "workspace": a.workspace}
@@ -713,7 +720,8 @@ def parser():
         (("--via",), {"default": "chat"}),
         (("--item",), {"action": "append", "dest": "items", "help": "one exact item key; repeat (default: every item)"}))
     add("check", cmd_check, md, prop, item, (("--toolkit",), {}), (("--workspace",), {}),
-        (("--payload",), {"help": "JSON file with the values the run would send now"}))
+        (("--payload",), {"help": "JSON file with the values the run would send now"}),
+        (("--save",), {"help": "when this proposal already wrote the item: write its approved payload to this file"}))
     add("step", cmd_step, md, prop, item, at, ref, (("--step",), {"required": True}))
     add("executed", cmd_executed, md, prop, item, at, ref,
         (("--result",), {"required": True, "choices": ("ok", "failed")}))

@@ -106,7 +106,8 @@ def post_payroll(app, entity, chart):
         call(fs, "executed", *ids, "--result", "ok", "--ref", journal_id)
         app.stop("after_journal")
     # Steps 5 and 6: from the approved posting, as `check` gave it. Safe to run again.
-    posted.write_text(json.dumps(answer["payload"]))
+    saved = call(fs, "check", *ids, "--toolkit", "books_app", "--save", posted)   # the approved payload, from the log
+    assert saved["reason"] == "already_executed" and saved["saved"] == str(posted), saved
     call(payroll, "record", "--in", posted, "--history", entity / "payroll" / "history.json")
     app.stop("after_history")
     call(payroll, "record", "--in", posted, "--csv", m / "payroll" / "payout.csv")
@@ -193,7 +194,7 @@ class PayrollPostFlow(unittest.TestCase):
         """Run a payroll command on the posted month, the way payslips mode and the tax deposit do."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = payroll.main([command, "--in", str(self.entity / MONTH / "payroll" / "posted.json"), *map(str, more)])
+            code = payroll.main([command, "--in", str(self.entity / MONTH / "payroll" / "posted.json"), "--month", MONTH, *map(str, more)])
         return code, json.loads(out.getvalue())
 
     def post_then_work_out_again(self, first, then, table=TABLE):
@@ -225,9 +226,14 @@ class PayrollPostFlow(unittest.TestCase):
         code, out = self.ask("payslips")
         self.assertEqual(code, 1)
         self.assertIn("--result", out["error"])
-        # The result on file is still the one that was posted: its rows are proven by the approved payments and history line.
+        # The result on file agrees with the approved payments and history line. That does not prove its components or
+        # year to date: they are shown, and used only with the user's word.
         code, out = self.ask("payslips", "--result", result)
-        self.assertEqual((code, out["source"], [x["net_pay"] for x in out["payslips"]]), (0, "result.json, equal to the approved posting", [1200, 800]))
+        self.assertEqual(code, 1)
+        self.assertIn('"monthly_gross": 1200', out["error"])
+        code, out = self.ask("payslips", "--result", result, "--confirmed")
+        self.assertEqual((code, out["source"], [x["net_pay"] for x in out["payslips"]]),
+                         (0, "result.json, equal to the approved figures, confirmed by the user", [1200, 800]))
         # Worked out again since: the rows of the posted payroll are not on file. No payslip is made from the new figures.
         self.run_payroll((800, 1200))
         code, out = self.ask("payslips", "--result", result)

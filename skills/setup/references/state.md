@@ -20,7 +20,7 @@ Everything this plugin keeps is in `.finance/` in the user's working folder. Eac
       approvals.jsonl        one line per approval and per write, never edited
       payables/              files/, work/, results.json, summary.json, tds.json, payment-plan.json
       receivables/           invoices built, aging.json, receipts.json
-      payroll/               input.json, result.json, payout.csv
+      payroll/               input.json, result.json (working), posted.json (what was posted), payout.csv
       bank/                  journals.csv, recon-<account>.json
       tax/                   tax withheld, credit match, return figures, income tax estimate
       close/                 schedules.json and the adjusting journals
