@@ -1,10 +1,10 @@
 # Gathering sheet
 
-Where the user sees what was gathered and approves what is left. One workbook per financial year, one page, no tabs per month. Use the same format as the review sheet: `review.format` in the settings (see `invoice-sop`'s `references/review-sheet.md`, "Formats"), and the same dropdowns, checkboxes, highlighting and hidden columns wherever the format supports them. If it supports neither colours nor checkboxes, the `Review?` and `Why` columns carry the same information.
+Where the user sees what was gathered and approves what is left. One workbook per financial year, one page, no tabs per month. Use the same format as the review sheet: `review.format` in the settings (see `REFS/review-sheet.md`, "Formats"), and the same dropdowns, checkboxes, highlighting and hidden columns wherever the format supports them. If it supports neither colours nor checkboxes, the `Review?` and `Why` columns carry the same information.
 
 ## The workbook
 
-Title `Gathered Invoices – FY 2026-27` (the financial year, April to March, of the invoice date). Find it by the saved link in `.finance/gather.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. A different financial year is a different workbook. Ask once, at setup, that runs may create and update it and nothing else.
+Title `Gathered Invoices – FY 2026-27` (the financial year, April to March, of the invoice date). Find it by the saved link in `ENTITY/gather.json` (`{ "FY 2026-27": { "format", "link" } }`), else create it and save the link. A different financial year is a different workbook. Ask once, at setup, that runs may create and update it and nothing else.
 
 One page named `Invoices`. The same columns in the same order and the exact headers below: never reorder, rename, add or drop one. Read it back by header name.
 
@@ -34,7 +34,7 @@ Hidden but filled: `Vendor GSTIN`, `Kind`, `Lowest confidence`, `Id` (the record
 
 ## When a row needs review
 
-When its record is `review` (see `gather-invoices`, step 7), or it failed to upload. A duplicate is `Review?` = `Yes` and `Result` = `Already in storage` (or the record it matches in `Why`), and is never uploaded unless the user ticks Approve.
+When its record is `review` (see `REFS/gather.md`, step 7), or it failed to upload. A duplicate is `Review?` = `Yes` and `Result` = `Already in storage` (or the record it matches in `Why`), and is never uploaded unless the user ticks Approve.
 
 ## Summary line
 
@@ -42,7 +42,7 @@ Above the header, one frozen row of formulas over the table (no pasted numbers):
 
 ## Sync decisions
 
-At the start of every `/gather-invoices` run, and when the user says they have reviewed or says "go", read the sheet back and compare each row (matched by `Id`) with its record:
+At the start of every `/ap-bills gather` run, and when the user says they have reviewed or says "go", read the sheet back and compare each row (matched by `Id`) with its record:
 
 - **Approve** ticked → `approved`; **Exclude** ticked → `excluded`; neither → undecided. Both ticked: Exclude wins.
 - A changed `Invoice date`, `Vendor`, `Invoice number` or `Folder` is a correction: write it into the record's reading and `destination`, and record `changes: [{ field, from, to }]`. A changed date recomputes the folder unless the user typed a folder.

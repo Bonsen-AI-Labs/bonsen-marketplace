@@ -1,9 +1,6 @@
----
-name: convert-bank-statement
-description: Convert a bank statement export into the CSV an accounting app imports (Zoho Books, or a plain CSV any app can map). A Python script does the conversion and reconciles every row against the bank's own balances, so no model reads or retypes the numbers. Use when the user asks to convert, map or import a bank statement into their accounting software, or runs /convert-bank-statement.
----
+# Convert mode
 
-The script converts. You fetch the file, run the script and report. `SCRIPTS` is the absolute path of this skill's `scripts/` directory.
+Convert a bank statement export into the CSV an accounting app imports. The script converts. You fetch the file, run the script and report. `SCRIPTS` is the absolute path of this skill's `scripts/` directory.
 
 ## Rules
 
@@ -59,4 +56,4 @@ Ask which accounting app the user imports into when you don't know. Use `zoho-bo
    - **Zoho Books:** open Banking, open the bank account, choose Import Statement, pick the CSV, and map the columns (Date format `yyyy-MM-dd`).
    - **Other apps:** use the app's bank statement import and map the `generic` columns.
 
-   Offer to upload the CSV next to the statement in their storage, and do it only on yes. To code the lines to GL accounts, the CSV is the bank file `/gl-coding` takes.
+   Offer to upload the CSV next to the statement in their storage, and do it only on yes. To code the lines to GL accounts, the CSV is the bank file `/bank-and-recon code` takes.

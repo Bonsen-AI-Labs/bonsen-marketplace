@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Writes every manifest from plugin.src.json, the only manifest you edit.
+// Writes every manifest from plugin.src.json, the only manifest you edit, and copies each
+// engine script into the skills that run it (engine/modules.json). A skill finds scripts only
+// in its own folder, and symlinks are not allowed, so the copies are generated here.
 //   node scripts/build-manifests.mjs          write the files
 //   node scripts/build-manifests.mjs --check  exit 1 if any file is missing or stale
 // The plugin ships no MCP server: Composio is the user's own connector.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,9 +43,16 @@ const files = {
   ".devin-plugin/plugin.json": { name: src.name, ...meta, author: { name: src.author.name } },
 };
 
+// engine/<module> -> skills/<skill>/scripts/<file name>, byte for byte
+const modules = JSON.parse(readFileSync(join(ROOT, "engine/modules.json"), "utf8"));
+const copies = {};
+for (const [mod, skills] of Object.entries(modules)) {
+  for (const skill of skills) copies[`skills/${skill}/scripts/${basename(mod)}`] = readFileSync(join(ROOT, "engine", mod), "utf8");
+}
+
 const stale = [];
-for (const [rel, json] of Object.entries(files)) {
-  const text = JSON.stringify(json, null, 2) + "\n";
+const outputs = [...Object.entries(files).map(([rel, json]) => [rel, JSON.stringify(json, null, 2) + "\n"]), ...Object.entries(copies)];
+for (const [rel, text] of outputs) {
   const abs = join(ROOT, rel);
   if (existsSync(abs) && readFileSync(abs, "utf8") === text) continue;
   if (process.argv.includes("--check")) stale.push(rel);

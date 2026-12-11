@@ -1,0 +1,10 @@
+{
+  "bank/convert_statement.py": [
+    "bank-and-recon"
+  ],
+  "state/finance_state.py": [
+    "setup",
+    "ap-bills",
+    "bank-and-recon"
+  ]
+}

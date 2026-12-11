@@ -1,15 +1,12 @@
----
-name: invoice-sop
-description: Vendor invoice extraction (India GST) from the user's storage folder, for the user's accounting app. Downloads a month's PDFs through Composio, extracts and independently verifies each, checks duplicates, and puts them in a review sheet (a table in chat when no sheet is possible). Use when running /run-invoice-extraction, or when asked to extract a month's vendor invoices.
----
+# Extract mode
 
-You read invoices. Follow the `composio` skill for every app call. `REFS` is the absolute path of this skill's `references/` directory. Keep replies short.
+You read invoices. Keep replies short. Month: the `YYYY-MM` the user gave, else the current month in IST. Files already extracted are skipped. A run started by a schedule asks nothing, never posts, and ends as "Scheduled runs" in `REFS/review-sheet.md` says.
 
-Everything is kept in `.finance/` in the user's working folder. Settings: `.finance/settings.json` (from `/setup`). The month's work: `.finance/invoices/<YYYY-MM>/`, with `files/` (downloaded PDFs), `work/` (one extraction and one verification JSON per document) and `results.json` (the records). If you can't write files, stop and tell the user.
+Everything is kept in the entity folder. Settings: `ENTITY/settings.json` (from `/setup`). The month's work: `ENTITY/<YYYY-MM>/payables/`, with `files/` (downloaded PDFs), `work/` (one extraction and one verification JSON per document) and `results.json` (the records). If you can't write files, stop and tell the user.
 
 ## Steps
 
-1. **Settings.** Read `.finance/settings.json`. If it is missing, or has no `company`, tell the user to run `/setup` and stop. The company's name and GSTIN are the buyer on every invoice: take them from `company`, and never ask the user for them here or in any later step. Check Composio as the `composio` skill says.
+1. **Settings.** Read `ENTITY/settings.json`. If it is missing, or has no `company`, tell the user to run `/setup` and stop. The company's name and GSTIN are the buyer on every invoice: take them from `company`, and never ask the user for them here or in any later step. Check Composio as the `composio` skill says.
 2. **Files.** List the storage folder through Composio and find the month's PDFs, following every page of results. `layout` in the settings says how a month is told apart: follow what it means, not its exact names (`10 - October`, `Oct 2026`, `2026-10`, `07 - Oct` in an April financial year). With no note, work it out from the listing. List the month's folder and every sub-folder under it. Ask if two places could be the month, or nothing tells which files are this month's. Stop if there are none. Keep each file's name, path, size and `link` (see "Links to source files" in the `composio` skill).
 3. **Sync, then skip.** If `review.format` in the settings is not `inline`, first sync the people's decisions from the month's tab as `REFS/review-sheet.md` says. Then read `results.json` if it exists. A file already processed is skipped before it is downloaded or extracted, never extracted again. It is already processed when any of these is true: its name and size match a record in `results.json`; its name matches a `File` cell in any tab of the review sheet (when `review.format` is not `inline`, read back in the sync above), even when `results.json` is missing, in which case rebuild the record from the row. Count each as `skipped: already processed`. If nothing is left, go to step 10 with the month's existing records that still have no decision.
 4. **Accounting app, read once.** Through Composio, with read tools only, read the vendors (name, GSTIN) and every bill of the last 12 months, in any status including draft (vendor, GSTIN, bill number) and the whole chart of accounts (every account: id, full name, type) for `accounting.workspace`. A read that fails twice is `null`: say so in the report.
@@ -31,7 +28,7 @@ Everything is kept in `.finance/` in the user's working folder. Settings: `.fina
    - **Foreign currency.** `currency_code` not equal to `company.currency` (INR when the settings have none) is `foreign currency: <code>`. See "Foreign currency" below.
    - A field with `confidence` below 0.9, or `null` on a must-have field (`vendor_name`, `bill_number`, `bill_date`, `total`), is `low confidence: <field>`.
    - `status` is `duplicate`, `failed`, `flagged` (any other flag) or `extracted`.
-8. **Code each invoice (GL account).** Pick the expense account each invoice belongs to, from the expense accounts of the chart read in step 4 and by the same rules as the `gl-coding` skill. Use the first source that answers:
+8. **Code each invoice (GL account).** Pick the expense account each invoice belongs to, from the expense accounts of the chart read in step 4 and by the same rules as the `bank-and-recon` skill's code mode. Use the first source that answers:
    - **Rule:** the client's latest Rulebook Sheet, `<company name> – GL Rulebook – YYYY-MM`, found by its title in the host's artifact list, or by searching the user's Drive or storage through Composio. In its Rules tab, the rule whose text appears in the vendor name or the line descriptions, lowest priority number first. `Auto` → use its account. `Review` → unsure, with its account as the first option.
    - **History:** the vendor's most recent bills (up to 10, from step 4, read in full), counting the account on their lines. One account in 90% or more of them, and at least 3 bills → use it. Otherwise unsure, with options ranked by count.
    - **Reading:** otherwise judge from the line descriptions and HSN/SAC codes. Always unsure.
@@ -41,7 +38,8 @@ Everything is kept in `.finance/` in the user's working folder. Settings: `.fina
 10. **Review.** Put every new invoice in the review sheet, as `REFS/review-sheet.md` says: the year's workbook, the month's tab, the full chart in its `Accounts` tab and a dropdown on the GL account column, with the rows that need a person highlighted. In chat show only the workbook link and one line of counts: new, needing review, skipped, duplicates, failed (by file name), and whether accounting data was used. Don't repeat invoice values in chat. With `review.format` `inline`, or when the sheet can't be made (say why, once), show the inline table from that reference instead. A scheduled run stops here (see "Scheduled runs" there). Otherwise ask the user to decide each row, in the sheet or in chat: **approve**, **correct** a value, **exclude** (never push it) or **hold** (decide later). Write each answer into the record's `decision`: `{ "action": "approved" | "corrected" | "excluded" | "held", "changes": [{ "field", "from", "to" }], "at": "<date and time>" }`. A correction is written into `extraction` too. Only `approved` and `corrected` set `reviewed: true`.
    - **Unsure accounts.** The row's `Why` lists the ranked options with their reasons. In chat, ask one question per unsure vendor as a numbered list: those options, then "other (name it)" and "skip (leave it to the app's default)". Apply the answer to every invoice of that vendor in this run, set `source: "asked"` and `sure: true`, and write it in that record's `decision.changes`. Then offer once to save it as a rule in the Rulebook Sheet, and write the rule only if the user says yes.
 11. **Decisions.** When the user has decided (or says they're done), sync the sheet and give one line of counts: approved, corrected, excluded, held, and how many are still undecided. Only for `inline`, show a table of the decisions first: file (linked), vendor, bill number, GL account, decision, and what changed (`field: from → to`, or "no change"). Held rows say "waiting for you".
-12. **Next.** Invoices reach this folder with `/gather-invoices`. Then: "Next: `/push-to-crm <YYYY-MM>`. It pushes the confident bills as drafts after one yes from you, and the rest once you've approved them."
+12. **Status.** Set the close status as the skill's "Every run" says: task `ap-bills.extract`, `done` when every record has a decision, else `in_progress` with the undecided count in the note.
+13. **Next.** Invoices reach this folder with `/ap-bills gather`. Then: "Next: `/ap-bills post <YYYY-MM>`. It pushes the confident bills as drafts after one yes from you, and the rest once you've approved them."
 
 ## Foreign currency
 
@@ -49,7 +47,7 @@ The books are kept in the local currency (`company.currency`). An invoice in ano
 
 For each invoice flagged `foreign currency: <code>`:
 
-1. **Find the local amount paid.** Look for the payment in the bank or card lines for the bill date and up to 7 days after: lines the user attached or shared in this conversation, or the month's bank lines in the `gl-coding` Rulebook Sheet. A line matches when its text names the vendor (`CLAUDE.AI`, `NOTION`) and it is a debit. Several candidates, or none: don't pick one.
+1. **Find the local amount paid.** Look for the payment in the bank or card lines for the bill date and up to 7 days after: lines the user attached or shared in this conversation, or the month's bank lines in the `bank-and-recon` Rulebook Sheet. A line matches when its text names the vendor (`CLAUDE.AI`, `NOTION`) and it is a debit. Several candidates, or none: don't pick one.
 2. **Save** `local: { "amount", "currency", "rate", "bank_line", "date", "source" }` in the record: `amount` is the local amount debited (bank charges and markup included, as the bank shows them), `rate` is `amount / total` to 4 decimals, `bank_line` is the bank's narration as printed, `date` is the debit date, `source` is `bank` (found in step 1) or `person` (given by the reviewer). Not found: `local: null`.
 3. **Review.** The row always needs review. Its `Why` gives `Foreign currency <code> <total>` and either `paid <local currency> <amount> (rate <rate>) per bank line "<narration>" on <date>` or `need the <local currency> amount debited: write it in Comments, with the bank line`. In chat, ask once for all invoices with `local: null`, as one list (vendor, bill number, foreign total, bill date): "Send the bank statement for these dates, or the amount debited for each."
 4. A foreign-currency invoice is pushed only when `local.amount` is set and a person approved it.
@@ -60,7 +58,7 @@ If a tool answers "too many requests" (HTTP 429), wait the seconds it gives (10 
 
 ## Never
 
-- Never write to the accounting app here. Only `/push-to-crm` writes, after the user says yes.
+- Never write to the accounting app here. Only `/ap-bills post` writes, after the user says yes.
 - Never invent a vendor, tax or TDS section.
 - Never guess a printed value. Unprinted is `null` with a `null_reason` (except currency: INR when none is printed).
-- Never convert currency at a market, app or guessed rate: the local amount comes only from the bank or card debit, or from the person. Never send invoice contents to an app other than the user's storage and accounting apps, except the `month-summary` email to the address in the settings.
+- Never convert currency at a market, app or guessed rate: the local amount comes only from the bank or card debit, or from the person. Never send invoice contents to an app other than the user's storage and accounting apps, except the summary email (`REFS/summary.md`) to the address in the settings.

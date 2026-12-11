@@ -1,13 +1,10 @@
----
-name: gl-coding
-description: Code a client's bank and card lines by the client's own rules, matching bill payments first, in a Rulebook Sheet, then build one journal import file to post the approved month. Handles many clients, with a Client Register and one Rulebook Sheet per client per month. Use when the user asks to code or categorise bank lines, or to pull up a month's rulebook.
----
+# Code mode
 
 Claude prepares. The accountant approves. Nothing goes into the books without a person.
 
-Follow the `composio` skill for every app call. Sheets use the review format from the settings (`review.format`; order in `invoice-sop`'s `references/review-sheet.md`, "Formats"): the host's native spreadsheet artifact first, else a sheet app such as Google Sheets through Composio, else an `.xlsx`. The layout and formulas are in `REFS/rulebook-sheet.md` (`REFS` is the absolute path of this skill's `references/` directory). Read it before Step 3.
+Sheets use the review format from the settings (`review.format`; order in `ap-bills`' `references/review-sheet.md`, "Formats"): the host's native spreadsheet artifact first, else a sheet app such as Google Sheets through Composio, else an `.xlsx`. The layout and formulas are in `REFS/rulebook-sheet.md` . Read it before Step 3.
 
-The `invoice-sop` skill reuses this skill's Rules tab to code vendor invoices during extraction, so rules saved here apply to invoices too.
+The `ap-bills` skill reuses the Rules tab to code vendor invoices during extraction, so rules saved here apply to invoices too.
 
 ## The one rule that matters most
 
@@ -17,9 +14,10 @@ The `invoice-sop` skill reuses this skill's Rules tab to code vendor invoices du
 
 Client details and Sheets live under fixed titles, so they can be found by searching.
 
+- **One client is one entity.** Each client has its own entity folder (`ENTITY`, see `setup`'s `references/state.md`), so its files never mix with another client's.
 - **Client Register:** one Sheet titled exactly `GL Coding – Client Register`. One row per client. Columns: A Client | B Software (Zoho Books, QuickBooks, Xero, or other) | C Not-sure account | D Review limit | E Accounts Payable name | F TDS (yes/no) | G Bank date order (DD/MM or MM/DD) | H Bank and card accounts | I Notes | J Latest Sheet (link).
 - **Rulebook Sheets:** one per client per month, titled exactly `<Client> – GL Rulebook – YYYY-MM`. Its Rules tab is that client's rulebook.
-- Find a Sheet by its title: in the host's artifact list, the sheet app's storage (for example Drive), or `.finance/`.
+- Find a Sheet by its title: in the host's artifact list, the sheet app's storage (for example Drive), or `ENTITY/`.
 
 ### Start of every run
 
@@ -41,11 +39,11 @@ Put the new Sheet's link in the client's Latest Sheet cell and update any settin
 
 Ask for anything missing. Never guess a number. Use what the user attached first.
 
-- **Chart of accounts:** read it from the client's accounting app through Composio when it is the company's own books (the app is in `.finance/settings.json`), else a CSV or Excel export.
-- **Bank and card lines** for the month: any bank CSV the user attaches. For a bank export the `convert-bank-statement` skill supports, run it first (`--to generic`) and use its CSV.
+- **Chart of accounts:** read it from the client's accounting app through Composio when it is the company's own books (the app is in `ENTITY/settings.json`), else a CSV or Excel export.
+- **Bank and card lines** for the month: any bank CSV the user attaches. For a bank export the convert mode (`REFS/convert.md`) supports, run it first (`--to generic`) and use its CSV.
 - **The client's rules:** a rules memo in the client's words, past coded transactions (an export), or a short chat (top vendors, owners, anything unusual).
 - **The client's existing bank rules** in their accounting software (or just a list). Lines those rules already handle stay there; don't redo them.
-- **Open bills** up to the month end: through Composio, from the client's accounting app, bills with status open, overdue and partially paid. Bills pushed by `/push-to-crm` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.
+- **Open bills** up to the month end: through Composio, from the client's accounting app, bills with status open, overdue and partially paid. Bills pushed by `/ap-bills post` are included. Otherwise an Unpaid Bills or A/P Ageing export. No bills at all: say so and skip the Bills tab.
 - **Three settings:** the review limit (any line above it goes to Review), the account for "not sure" lines (for example Ask My Accountant), and the exact name of their Accounts Payable account.
 - **Tax withheld on payments:** ask whether they deduct tax before paying vendors (TDS in India). If yes, the payment is the bill minus the tax, so fill the TDS column on the Bills tab.
 
@@ -93,7 +91,7 @@ Auto lines should match 95% or more. If they don't, move the rules causing the m
 2. **Transactions tab:** paste the lines. Amounts are positive; In / Out says which way the money went.
    - **Check the dates first.** A bank date like 03/10 can be 3 October or 10 March. Find a date after the 12th of a month to tell the order, and confirm with the user if unsure.
 3. The formulas do the rest:
-   - **Pays a bill** (same vendor word, same amount, or the amount minus TDS) → **Match bill**, account Accounts Payable. A foreign-currency bill from `/push-to-crm` is entered at the local amount the bank paid, so it matches its bank line exactly. When the payment is recorded in the software, use the bank line's narration as the payment's description, so the bill and the debit match one to one.
+   - **Pays a bill** (same vendor word, same amount, or the amount minus TDS) → **Match bill**, account Accounts Payable. A foreign-currency bill from `/ap-bills post` is entered at the local amount the bank paid, so it matches its bank line exactly. When the payment is recorded in the software, use the bank line's narration as the payment's description, so the bill and the debit match one to one.
    - **Same vendor, different amount** → **Review**, with both amounts in Why.
    - **A rule matches** → that rule's account, and Auto, Review or In software.
    - **Nothing matches** → the "not sure" account, Review.
@@ -128,12 +126,13 @@ Make one import file so the accountant posts everything in one go:
 1. **Leave out** Match bill, In software, HOLD and unticked Review lines.
 2. **Every other line becomes one journal entry,** using the Final account if filled, else Claude's account. Money out: debit the account, credit the bank or card. Money in: debit the bank or card, credit the account.
 3. **A transfer between two of the client's own accounts** shows in both feeds. Post it once, from the bank side.
-4. **Write a CSV** with these columns: Journal No, Journal Date, Account Name, Debits, Credits, Description. One journal number per line, two rows each. Check total debits equal total credits, and every account name is exactly as in the chart. Save it in `.finance/gl/<client>-<YYYY-MM>-journals.csv`.
+4. **Write a CSV** with these columns: Journal No, Journal Date, Account Name, Debits, Credits, Description. One journal number per line, two rows each. Check total debits equal total credits, and every account name is exactly as in the chart. Save it in `ENTITY/<YYYY-MM>/bank/journals.csv`.
 5. **Tell the user how to post it,** by the Register's software:
    - QuickBooks: Settings → Import data → Journal Entries (turn off account numbers first if the chart uses them). Then in the bank feed (*For review*), select the matched lines and use Batch actions → Accept selected. Use **Match**, never **Add**: adding a line that already has a journal counts it twice.
    - Any other software (Zoho Books, Xero, ...): use the software's manual-journal import, and match bank lines to the journals afterwards. Check the exact menu in the client's account: it is not verified here.
 6. **Say how many lines went in,** and how many were left out and why.
-7. **Then reconcile.** Once the month is posted, run the `bank-reconciliation` skill on each bank and card account to prove the balance.
+7. **Status.** Set the close status as the skill's "Every run" says: task `bank-and-recon.code`, `done` when the import file is made and no Review line is open, else `in_progress`.
+8. **Then reconcile.** Once the month is posted, run the reconcile mode (`REFS/reconcile.md`) on each bank and card account to prove the balance.
 
 Never post the journals yourself through Composio unless the user asks for that in this conversation. Journals carry no payee, so vendor reports (and 1099 totals in the US) won't show those payees. If that matters, categorise those vendors in the bank feed instead.
 

@@ -1,4 +1,4 @@
-"""Tests for skills/convert-bank-statement/scripts/convert_statement.py on synthetic statements.
+"""Tests for engine/bank/convert_statement.py on synthetic statements.
 
 Every name, number and account here is made up. Never put a real statement in this repo.
 Run: python3 -m unittest discover -s tests
@@ -15,7 +15,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "convert-bank-statement" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine" / "bank"))
 import convert_statement as cs  # noqa: E402
 
 STARS = ["********"] * 7
