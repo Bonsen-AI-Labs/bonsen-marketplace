@@ -8,6 +8,8 @@ the same script serves any company. Nothing is rounded or summed by a model.
     payroll.py run    --in payroll_input.json [--out result.json]
     payroll.py record --in posted.json [--history history.json] [--csv payout.csv] [--replace]
                       [--result result.json --confirmed]
+    payroll.py payslips --in posted.json [--result result.json [--confirmed]]
+    payroll.py withheld --in posted.json [--result result.json --confirmed]
 
 The result's `posting` (journal, payments, history line) is what the user approves when the month is
 posted. Two pay sheets can give the same journal and pay different people, so the payout list and the
@@ -17,6 +19,14 @@ A proposal approved before the posting held the pay sheet has the journal alone 
 it, `record` takes the pay sheet from `--result` only when that result's journal equals the approved
 one, and only with `--confirmed`: the user saw the payments (the refusal prints them) and said they
 are the ones approved. The journal alone cannot tell who was paid what.
+
+Everything that describes a payroll already posted reads the approved posting (`posted.json`), never
+the working result, which a later run may have replaced:
+  payslips  each employee's row and year to date, with the approved payment. The posting holds them as
+            `pay_sheet`. A posting saved without it takes the rows from `--result` only when that result's
+            payments and history line (and journal) equal the approved ones; if they differ, the rows of
+            the posted payroll are not on file and the command stops.
+  withheld  the tax withheld on salaries in the posted month, for the tax deposit.
 
 `record` saves what follows a posted journal, from that approved `posting` (`--in`): the month's line in the
 payroll history, and the payout list (employee id, name, amount, reference; never bank details). It is
@@ -396,13 +406,15 @@ def run(data):
     payments = [{"emp_id": r["emp_id"], "name": r["name"], "amount": r["net_pay"], "reference": r["payment_reference"]} for r in rows]
     month_entry = {r["emp_id"]: {"leave_cut": r["leave_cut"], "tax": r["tax"], "earned": num(D(r["earned"]) + D(r["arrear"]))} for r in rows}
     the_journal = journal(rows, month, policy)
+    totals = {k: total(k) for k in ("monthly_gross", "leave_cut", "earned", "arrear", "reimbursement", "claims_settled", "advance", "tax", "professional_tax", "net_pay")} \
+        | {"statutory": {k: {"employee": num(v["employee"]), "employer": num(v["employer"])} for k, v in stat_totals.items()}}
     return {
-        "month": month, "rows": rows,
-        "totals": {k: total(k) for k in ("monthly_gross", "leave_cut", "earned", "arrear", "reimbursement", "claims_settled", "advance", "tax", "professional_tax", "net_pay")}
-        | {"statutory": {k: {"employee": num(v["employee"]), "employer": num(v["employer"])} for k, v in stat_totals.items()}},
+        "month": month, "rows": rows, "totals": totals,
         "payments": payments, "journal": the_journal, "ytd": ytd_out, "month_entry": month_entry,
-        # What the user approves when the month is posted: the journal with who is paid what and the history line.
-        "posting": {"month": month, "journal": the_journal, "payments": payments, "month_entry": month_entry},
+        # What the user approves when the month is posted: the journal with who is paid what, the history line,
+        # and the pay sheet behind them (each employee's row and year to date), for the payslips.
+        "posting": {"month": month, "journal": the_journal, "payments": payments, "month_entry": month_entry,
+                    "pay_sheet": {"rows": rows, "ytd": ytd_out, "totals": totals}},
         "warnings": warnings,
     }
 
@@ -446,6 +458,44 @@ def approved_posting(posted, result=None, confirmed=False):
     return {"month": result["month"], "payments": result["payments"], "month_entry": result["month_entry"]}
 
 
+def posted_of(posted, result, confirmed):
+    """The approved posting behind `posted.json`. A journal approved alone needs --result and --confirmed."""
+    alone = "payments" not in posted and "lines" in posted
+    return approved_posting(posted, result if alone else None, confirmed if alone else False)
+
+
+def payslips(posted, result=None, confirmed=False):
+    """Each employee's payslip figures, from the payroll that was posted."""
+    posting = posted_of(posted, result, confirmed)
+    sheet, source = posting.get("pay_sheet"), "approved posting"
+    if not sheet:
+        if result is None:
+            raise BadInput("this posting was saved without the employees' rows. Give --result with the run's result.json: "
+                           "it is used only when it equals what was approved")
+        same = all(canon(result.get(k)) == canon(posting[k]) for k in ("month", "payments", "month_entry"))
+        if "journal" in posted:
+            same = same and canon(result.get("journal")) == canon(posted["journal"])
+        if not same:
+            raise BadInput("result.json is not the payroll that was posted: its payments or its history line differ from the "
+                           "approved ones. The rows of the posted payroll were not saved, so payslips cannot be made from "
+                           "these files. Nothing was made: ask the user for the pay sheet they approved")
+        sheet, source = {"rows": result["rows"], "ytd": result["ytd"]}, "result.json, equal to the approved posting"
+    pay = {x["emp_id"]: x for x in posting["payments"]}
+    rows = {r["emp_id"]: r for r in sheet["rows"]}
+    if set(pay) != set(rows) or any(D(rows[e]["net_pay"]) != D(pay[e]["amount"]) for e in pay):
+        raise BadInput("the pay sheet does not agree with the approved payments. Nothing was made")
+    return {"month": posting["month"], "source": source,
+            "payslips": [{**rows[e], "month": posting["month"], "ytd": (sheet.get("ytd") or {}).get(e),
+                          "payment": {"amount": pay[e]["amount"], "reference": pay[e]["reference"]}} for e in pay]}
+
+
+def withheld(posted, result=None, confirmed=False):
+    """Tax withheld on salaries in the posted month: the figure the tax deposit uses."""
+    posting = posted_of(posted, result, confirmed)
+    entry = posting["month_entry"]
+    return {"month": posting["month"], "employees": len(entry), "tax_withheld": num(sum((D(e.get("tax")) for e in entry.values()), ZERO))}
+
+
 def record(result, history_path=None, csv_path=None, replace=False):
     """Save the month's history line and the payout list from the approved posting. Safe to repeat."""
     if not history_path and not csv_path:
@@ -484,24 +534,29 @@ def record(result, history_path=None, csv_path=None, replace=False):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("command", choices=["run", "record"])
+    p.add_argument("command", choices=["run", "record", "payslips", "withheld"])
     p.add_argument("--in", dest="src", required=True, help="input JSON file, or - for stdin")
     p.add_argument("--out", help="also write the result to this file")
     p.add_argument("--history", help="record only: the entity's payroll history file")
     p.add_argument("--csv", help="record only: where to write the payout list")
     p.add_argument("--replace", action="store_true", help="record only: replace a month that is in the history with other figures")
-    p.add_argument("--result", help="record only, for a journal approved without its pay sheet: the run's result.json")
-    p.add_argument("--confirmed", action="store_true", help="record only, with --result: the user said its payments are the approved ones")
+    p.add_argument("--result", help="not for run: the run's result.json, for a posting saved without its pay sheet")
+    p.add_argument("--confirmed", action="store_true", help="with --result, for a journal approved alone: the user said its payments are the approved ones")
     a = p.parse_args(argv)
     try:
         data = json.load(sys.stdin) if a.src == "-" else json.loads(Path(a.src).read_text(encoding="utf-8"))
         if a.command == "run":
             if a.history or a.csv or a.replace or a.result or a.confirmed:
-                raise BadInput("--history, --csv, --replace, --result and --confirmed go with `record` only")
+                raise BadInput("--history, --csv, --replace, --result and --confirmed do not go with `run`")
             out = run(data)
         else:
             result = json.loads(Path(a.result).read_text(encoding="utf-8")) if a.result else None
-            out = record(approved_posting(data, result, a.confirmed), a.history, a.csv, a.replace)
+            if a.command == "record":
+                out = record(approved_posting(data, result, a.confirmed), a.history, a.csv, a.replace)
+            elif a.history or a.csv or a.replace:
+                raise BadInput("--history, --csv and --replace go with `record` only")
+            else:
+                out = (payslips if a.command == "payslips" else withheld)(data, result, a.confirmed)
     except (BadInput, KeyError, ValueError, ArithmeticError, OSError) as e:
         print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
         return 1

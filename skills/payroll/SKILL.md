@@ -11,7 +11,7 @@ One workflow, three modes. Pick the mode from what the user asked, read its file
 | `post` | post the payroll journal, or get the bank payout list | `REFS/post.md` |
 | `payslips` | make or send payslips | `REFS/payslips.md` |
 
-The order in a month is run, post, payslips. When the user names no mode, start with `run`.
+The order in a month is run, post, payslips. Payslips are made only from the payroll that was posted. When the user names no mode, start with `run`.
 
 ## Every run
 

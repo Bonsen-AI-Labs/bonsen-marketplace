@@ -15,14 +15,16 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-for part in ("state", "payroll", "ledger"):
+for part in ("state", "payroll", "ledger", "tax"):
     sys.path.insert(0, str(ROOT / "engine" / part))
 import finance_state as fs  # noqa: E402
 import journals  # noqa: E402
 import payroll  # noqa: E402
+import tds  # noqa: E402
 
 TABLE = {"year_start_month": 4, "standard_deduction": 50000, "cess_percent": 4,
          "slabs": [{"up_to": 300000, "rate": 0}, {"up_to": 600000, "rate": 10}, {"up_to": None, "rate": 20}]}
+FLAT = {"year_start_month": 4, "slabs": [{"up_to": None, "rate": 10}]}     # 10% of everything
 MONTH = "2026-10"
 REF = f"PAYROLL-{MONTH}"
 KEY = f"journal:{REF}"
@@ -153,11 +155,11 @@ class PayrollPostFlow(unittest.TestCase):
                 self.assertEqual(self.post(), "posted: J-1")
                 self.assertEqual(self.finished(), (1, {MONTH: self.result["month_entry"]}, 1, "done", []))
 
-    def run_payroll(self, gross):
+    def run_payroll(self, gross, table=TABLE):
         """Work out the month for two employees: `gross` is their monthly pay, in order."""
         m = self.entity / MONTH / "payroll"
         (m / "input.json").write_text(json.dumps({
-            "month": MONTH, "tax_table": TABLE, "policy": {"leave": {"day_rate": {"basis": "fixed", "days": 30}}, "tax": {"method": "remaining_months"}},
+            "month": MONTH, "tax_table": table, "policy": {"leave": {"day_rate": {"basis": "fixed", "days": 30}}, "tax": {"method": "remaining_months"}},
             "employees": [{"id": "E01", "name": "Asha Rao", "monthly_gross": gross[0]}, {"id": "E02", "name": "Ben Roy", "monthly_gross": gross[1]}],
             "inputs": {"E01": {"unpaid_leave_days": 0}, "E02": {"unpaid_leave_days": 0}}}))
         return call(payroll, "run", "--in", m / "input.json", "--out", m / "result.json")
@@ -186,6 +188,72 @@ class PayrollPostFlow(unittest.TestCase):
         p.write_text(json.dumps(changed))
         self.assertIn("needs the user", self.post())
         self.assertEqual((self.entity / MONTH / "payroll" / "payout.csv").read_text().splitlines()[1:], payout)
+
+    def ask(self, command, *more):
+        """Run a payroll command on the posted month, the way payslips mode and the tax deposit do."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = payroll.main([command, "--in", str(self.entity / MONTH / "payroll" / "posted.json"), *map(str, more)])
+        return code, json.loads(out.getvalue())
+
+    def post_then_work_out_again(self, first, then, table=TABLE):
+        approved = self.run_payroll(first, table)
+        self.chart = [line["account"] for line in approved["journal"]["lines"]]
+        self.assertEqual(self.post(), "posted: J-1")
+        return approved, self.run_payroll(then, table)
+
+    def test_payslips_show_the_payroll_that_was_posted(self):
+        approved, again = self.post_then_work_out_again((1200, 800), (800, 1200))
+        self.assertEqual([r["net_pay"] for r in again["rows"]], [800, 1200])               # result.json now says the opposite
+        code, out = self.ask("payslips")
+        slips = {x["emp_id"]: x for x in out["payslips"]}
+        self.assertEqual((code, out["source"], out["month"]), (0, "approved posting", MONTH))
+        self.assertEqual([(slips[e]["net_pay"], slips[e]["payment"]["amount"], slips[e]["monthly_gross"]) for e in ("E01", "E02")],
+                         [(1200, 1200, 1200), (800, 800, 800)])
+        self.assertEqual(slips["E01"]["ytd"], approved["ytd"]["E01"])                      # year to date as approved
+        self.assertEqual(slips["E01"]["components"], approved["rows"][0]["components"])
+        self.assertEqual(self.ask("payslips", "--csv", "x.csv")[0], 1)
+
+    def test_a_posting_saved_without_its_rows_gives_payslips_only_when_they_can_be_proven(self):
+        approved = self.run_payroll((1200, 800))
+        self.chart = [line["account"] for line in approved["journal"]["lines"]]
+        self.assertEqual(self.post(), "posted: J-1")
+        posted = self.entity / MONTH / "payroll" / "posted.json"
+        old = {k: v for k, v in json.loads(posted.read_text()).items() if k != "pay_sheet"}   # as saved before the pay sheet was kept
+        posted.write_text(json.dumps(old))
+        result = self.entity / MONTH / "payroll" / "result.json"
+        code, out = self.ask("payslips")
+        self.assertEqual(code, 1)
+        self.assertIn("--result", out["error"])
+        # The result on file is still the one that was posted: its rows are proven by the approved payments and history line.
+        code, out = self.ask("payslips", "--result", result)
+        self.assertEqual((code, out["source"], [x["net_pay"] for x in out["payslips"]]), (0, "result.json, equal to the approved posting", [1200, 800]))
+        # Worked out again since: the rows of the posted payroll are not on file. No payslip is made from the new figures.
+        self.run_payroll((800, 1200))
+        code, out = self.ask("payslips", "--result", result)
+        self.assertEqual(code, 1)
+        self.assertIn("not the payroll that was posted", out["error"])
+        self.assertEqual(self.ask("payslips", "--result", result, "--confirmed")[0], 1)   # no word of the user makes other rows the posted ones
+
+    def test_the_tax_deposit_uses_the_salary_tax_that_was_posted(self):
+        approved, again = self.post_then_work_out_again((1200, 800), (2300, 1700), table=FLAT)
+        self.assertEqual((approved["totals"]["tax"], again["totals"]["tax"]), (200, 400))  # the draft on file now says 400
+        code, out = self.ask("withheld")
+        self.assertEqual((code, out), (0, {"month": MONTH, "employees": 2, "tax_withheld": 200}))
+        table = {"deposit": {"day_next_month": 7}, "salary": {"code": "W1"}}
+        dep = tds.deposit({"table": table, "month": MONTH, "lines": [{"code": "A1", "tax": 50}],
+                           "salary": {"code": "W1", "tax": out["tax_withheld"]}, "books_payable": 250})
+        self.assertEqual((dep["total"], dep["agrees_with_books"], dep["final"], dep["notes"]), (250, True, True, []))
+
+    def test_a_month_with_no_posted_payroll_gives_no_final_deposit(self):
+        self.run_payroll((1200, 800), table=FLAT)                                         # worked out, not posted
+        self.assertFalse((self.entity / MONTH / "payroll" / "posted.json").exists())
+        table = {"deposit": {"day_next_month": 7}}
+        dep = tds.deposit({"table": table, "month": MONTH, "lines": [{"code": "A1", "tax": 50}], "salary_pending": True})
+        self.assertEqual((dep["total"], dep["final"]), (50, False))
+        self.assertIn("payroll is not posted", dep["notes"][0])
+        with self.assertRaises(tds.BadInput):
+            tds.deposit({"table": table, "month": MONTH, "lines": [], "salary_pending": True, "salary": {"code": "W1", "tax": 200}})
 
     def test_a_journal_nobody_here_posted_still_stops_the_run(self):
         self.app.journals["J-9"] = {"reference": REF, "lines": []}   # posted by hand, with no proposal of this month

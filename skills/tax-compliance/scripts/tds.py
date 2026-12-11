@@ -37,6 +37,9 @@ Thresholds (each optional, the payment is taxed when any one is passed):
 
 `deposit` input: {"table", "month": "2026-11", "lines": [{"code", "base", "tax"}], "salary": {"code", "tax"},
                   "books_payable": 32800}        # optional: what the books show as withheld and unpaid for the month
+  `salary.tax` is the tax withheld in the payroll that was posted for the month, never a draft figure. A
+  company with employees whose payroll for the month is not posted yet gives `"salary_pending": true` and no
+  `salary`: the result is then `final: false`, with a note, and is not the amount to deposit.
 
 Exit code 0 on success, 1 on wrong input. Tests: tests/test_tds.py.
 """
@@ -211,6 +214,9 @@ def deposit(data):
         c["base"] += D(line.get("base"))
         c["tax"] += D(line["tax"])
     sal = data.get("salary")
+    pending = bool(data.get("salary_pending"))
+    if pending and sal:
+        raise BadInput("give salary, or salary_pending, not both")
     if sal and D(sal.get("tax")):
         c = by_code.setdefault(sal["code"], {"code": sal["code"], "base": ZERO, "tax": ZERO})
         c["base"] += D(sal.get("base"))
@@ -223,6 +229,8 @@ def deposit(data):
         "books_payable": num(D(data["books_payable"])), "difference": num(D(data["books_payable"]) - total),
         "agrees_with_books": D(data["books_payable"]) == total}
     return {"month": month, "due_date": due.isoformat(), "by_code": rows, **books,
+            "final": not pending,
+            "notes": ["the month's payroll is not posted: tax withheld on salaries is not in this total. Post the payroll, then run this again"] if pending else [],
             "total": num(total), "quarter": f"Q{quarter}",
             "return_due": (table.get("returns") or {}).get("due", {}).get(f"Q{quarter}")}
 

@@ -19,7 +19,8 @@
     "tax-compliance"
   ],
   "payroll/payroll.py": [
-    "payroll"
+    "payroll",
+    "tax-compliance"
   ],
   "payables/payment_list.py": [
     "ap-payments"
