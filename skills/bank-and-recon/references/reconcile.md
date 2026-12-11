@@ -83,7 +83,7 @@ Also escalate: one item above the review limit, total open items above materiali
 
 ## Step 7: Tell the user
 
-First set the close status as the skill's "Every run" says: task `bank-and-recon.reconcile.<account>`, `done` when the difference is 0.00 and nothing is escalated, else `blocked` with the reason in the note.
+First set the close status as the skill's "Every run" says: task `bank-and-recon.reconcile.<account ending>` (the last four digits of the account or card number, as `convert` records it), `done` when the difference is 0.00 and nothing is escalated, else `blocked` with the reason in the note.
 
 One line first: matched N of M lines, difference X, open items K (total). Then the escalated items, then the proposed entries. Don't state tax treatment as fact: flag it.
 
