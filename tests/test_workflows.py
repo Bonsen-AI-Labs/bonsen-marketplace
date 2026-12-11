@@ -69,6 +69,19 @@ class WorkflowTests(unittest.TestCase):
             "no skip proof": lambda d: extract(d).update(acceptance=[a for a in extract(d)["acceptance"] if a["id"] != "skip-only-rerun"]),
             "duplicate criterion": lambda d: extract(d)["acceptance"].append(copy.deepcopy(extract(d)["acceptance"][0])),
             "unknown close status": lambda d: d["outcomes"].update(completed="complete"),
+            "unknown criterion": lambda d: extract(d)["acceptance"][0].update(id="unsupported-check"),
+            "competing predicate": lambda d: extract(d)["acceptance"][0].update(predicate="always succeeds"),
+            "competing evidence": lambda d: extract(d)["acceptance"][0].update(evidence=["model-assertion"]),
+            "duplicate apps metadata": lambda d: extract(d).update(apps=["storage", "accounting", "review"]),
+            "optional entity": lambda d: extract(d)["inputs"][0].update(required=False),
+            "untyped month": lambda d: extract(d)["inputs"][1].update(type="object"),
+            "unbounded month": lambda d: extract(d)["inputs"][1].update(pattern=".*"),
+            "extra runner input": lambda d: extract(d)["inputs"].append({"id": "other", "type": "string", "required": False, "description": "Unsupported input"}),
+            "array enum": lambda d: d["workflows"][2]["modes"][0]["inputs"][1].update(enum=["wrong constraint"]),
+            "invalid regex": lambda d: d["workflows"][1]["modes"][0]["inputs"][1].update(pattern="["),
+            "missing hosted startup": lambda d: extract(d)["hosted"].pop("instructions"),
+            "missing all-tab lookup": lambda d: extract(d)["permissions"][2]["read"].pop(0),
+            "prior-tab write scope": lambda d: extract(d)["permissions"][2]["write"][0].update(scope="authorised-workbook-all-tabs-read-only"),
         }
         for label, mutate in mutations.items():
             with self.subTest(label=label):
@@ -84,11 +97,64 @@ class WorkflowTests(unittest.TestCase):
             lambda d: d["workflows"][0]["modes"][0]["inputs"][0].update(type="untyped"),
             lambda d: d["workflows"][0]["modes"][0]["hosted"].pop("reason"),
             lambda d: d["workflows"][1]["modes"][2]["permissions"][0]["write"].append({"action": "upload", "scope": "folder"}),
+            lambda d: d["workflows"][1]["modes"][2]["inputs"][0].update(required=False),
+            lambda d: d["workflows"][1]["modes"][2]["inputs"][1].update(pattern=".*"),
         ):
             doc = copy.deepcopy(self.manifest)
             mutate(doc)
             with self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate(doc, self.schema)
+
+    def test_host_contract_is_informational_and_apps_are_derived(self):
+        for workflow in self.manifest["workflows"]:
+            for mode in workflow["modes"]:
+                self.assertNotIn("apps", mode)
+                for criterion in mode["acceptance"]:
+                    self.assertEqual(set(criterion), {"id", "description"})
+        doc = copy.deepcopy(self.manifest)
+        extract = doc["workflows"][1]["modes"][2]
+        for item in extract["inputs"]:
+            item["description"] = "Reworded help text."
+        for criterion in extract["acceptance"]:
+            criterion["description"] = "Reworded explanation; host checks remain authoritative."
+        jsonschema.validate(doc, self.schema)
+        result = self.validate(doc)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_synthetic_host_acceptance_fixture_shape(self):
+        # This checks seed data and declaration agreement, not runtime preflight or dedup.
+        fixture = json.loads((ROOT / "tests/fixtures/hosted-extract-contract.json").read_text())
+        self.assertEqual(fixture["settings"]["review"]["format"], "app")
+        settings_schema = json.loads((ROOT / "schemas/settings.schema.json").read_text())
+        jsonschema.validate(fixture["settings"], settings_schema)
+        self.assertTrue(fixture["session"]["verified_preconnected"])
+        self.assertNotIn("COMPOSIO_MANAGE_CONNECTIONS", fixture["session"]["agent_tools"])
+        self.assertEqual(fixture["local_records"], [])
+        workbook = fixture["workbook"]
+        self.assertEqual(workbook["write_tabs"], ["Nov '26", "Accounts"])
+        self.assertEqual(workbook["read_tabs"], "all-tabs-in-authorised-workbook")
+        self.assertEqual(fixture["settings"]["review"]["where"], workbook["id"])
+        grant = fixture["resource_grants"]["review"]
+        self.assertEqual(grant["workbook"], workbook["id"])
+        self.assertEqual(grant["read_tabs"], workbook["read_tabs"])
+        self.assertEqual(grant["write_tabs"], workbook["write_tabs"])
+        self.assertIn(grant["account_id"], fixture["session"]["active_account_ids"])
+        prior_row = workbook["tabs"]["Oct '26"][0]
+        self.assertEqual(prior_row["File"], fixture["month_pdfs"][0]["name"])
+        self.assertNotIn("Oct '26", workbook["write_tabs"])
+        self.assertEqual(set(fixture["unsupported_review_formats"]), {"sheet", "file", "inline", "unknown", None})
+        self.assertEqual(set(fixture["missing_access_cases"]), {"unverified-session", "expired-access", "missing-workbook", "missing-grant"})
+        extract = self.manifest["workflows"][1]["modes"][2]
+        review = next(p for p in extract["permissions"] if p["app"] == "review")
+        self.assertEqual(review["read"], [
+            {"action": "tabs.list", "scope": "authorised-workbook-all-tabs-read-only"},
+            {"action": "read", "scope": "authorised-workbook-all-tabs-read-only"},
+        ])
+        self.assertEqual({op["scope"] for op in review["write"]}, {"authorised-workbook-month-tab-and-accounts-tab"})
+        instructions = extract["hosted"]["instructions"]
+        self.assertIn("review.format = app", instructions)
+        self.assertIn("COMPOSIO_MANAGE_CONNECTIONS", instructions)
+        self.assertIn("stop and report", instructions)
 
     def test_rejects_symlinked_references_and_modified_script_copies(self):
         with tempfile.TemporaryDirectory() as tmp:

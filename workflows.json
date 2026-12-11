@@ -37,12 +37,6 @@
               "schema": "schemas/settings.schema.json"
             }
           ],
-          "apps": [
-            "sources",
-            "storage",
-            "accounting",
-            "review"
-          ],
           "permissions": [
             {
               "app": "sources",
@@ -114,15 +108,7 @@
           "acceptance": [
             {
               "id": "setup-checklist",
-              "evidence": [
-                "validated-settings",
-                "thirteen-step-checklist",
-                "connection-read-checks",
-                "download-proof-or-explicit-user-skip",
-                "dry-run-pdf-count",
-                "setup-report"
-              ],
-              "predicate": "All 13 setup checks pass or record an explicit user skip, and saved settings pass schemas/settings.schema.json and the existing settings check. Report every missing value or failed check; incomplete setup never reports complete. No accounting, storage or review app writes during setup."
+              "description": "All 13 setup checks pass or record an explicit user skip, and saved settings pass schemas/settings.schema.json and the existing settings check. Report every missing value or failed check; incomplete setup never reports complete. No accounting, storage or review app writes during setup."
             }
           ],
           "hosted": {
@@ -168,11 +154,6 @@
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
             }
           ],
-          "apps": [
-            "sources",
-            "storage",
-            "review"
-          ],
           "permissions": [
             {
               "app": "sources",
@@ -244,22 +225,11 @@
           "acceptance": [
             {
               "id": "classified-and-filed",
-              "evidence": [
-                "source-pagination",
-                "gather/results.json",
-                "gather/work/",
-                "destination-readback",
-                "gather-workbook-link"
-              ],
-              "predicate": "Every candidate is classified under gather.md, duplicates are not uploaded, authorised confident or approved inputs are verified in their destinations and all others are review-held or explicitly failed. Source failures and counts are reported; sources are unchanged."
+              "description": "Every candidate is classified under gather.md, duplicates are not uploaded, authorised confident or approved inputs are verified in their destinations and all others are review-held or explicitly failed. Source failures and counts are reported; sources are unchanged."
             },
             {
               "id": "gather-status",
-              "evidence": [
-                "close.json",
-                "waiting-row-count"
-              ],
-              "predicate": "Task ap-bills.gather is done only when no row waits for the user, otherwise in_progress with count; selected period and reasons are recorded. An upload requires the current user yes, or the existing scheduled-gather rule when applicable."
+              "description": "Task ap-bills.gather is done only when no row waits for the user, otherwise in_progress with count; selected period and reasons are recorded. An upload requires the current user yes, or the existing scheduled-gather rule when applicable."
             }
           ],
           "hosted": {
@@ -296,11 +266,6 @@
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
             }
           ],
-          "apps": [
-            "sources",
-            "storage",
-            "review"
-          ],
           "permissions": [
             {
               "app": "sources",
@@ -372,31 +337,15 @@
           "acceptance": [
             {
               "id": "classified-and-filed",
-              "evidence": [
-                "source-pagination",
-                "gather/results.json",
-                "gather/work/",
-                "destination-readback",
-                "gather-workbook-link"
-              ],
-              "predicate": "Every candidate is classified under gather.md, duplicates are not uploaded, authorised confident or approved inputs are verified in their destinations and all others are review-held or explicitly failed. Source failures and counts are reported; sources are unchanged."
+              "description": "Every candidate is classified under gather.md, duplicates are not uploaded, authorised confident or approved inputs are verified in their destinations and all others are review-held or explicitly failed. Source failures and counts are reported; sources are unchanged."
             },
             {
               "id": "gather-status",
-              "evidence": [
-                "close.json",
-                "waiting-row-count"
-              ],
-              "predicate": "Task ap-bills.gather is done only when no row waits for the user, otherwise in_progress with count; selected period and reasons are recorded. An upload requires the current user yes, or the existing scheduled-gather rule when applicable."
+              "description": "Task ap-bills.gather is done only when no row waits for the user, otherwise in_progress with count; selected period and reasons are recorded. An upload requires the current user yes, or the existing scheduled-gather rule when applicable."
             },
             {
               "id": "bounded-period",
-              "evidence": [
-                "confirmed-period",
-                "per-account-report",
-                "outside-period-count"
-              ],
-              "predicate": "An explicit bounded inclusive date range is confirmed; search from one month before its start through its end, keep only invoice dates within the range or flagged received-date fallbacks, leave outside-period items unchanged and report all source accounts and exact dates. Longer than 12 months requires confirmation; gather.auto_upload never authorises scan uploads."
+              "description": "An explicit bounded inclusive date range is confirmed; search from one month before its start through its end, keep only invoice dates within the range or flagged received-date fallbacks, leave outside-period items unchanged and report all source accounts and exact dates. Longer than 12 months requires confirmation; gather.auto_upload never authorises scan uploads."
             }
           ],
           "hosted": {
@@ -424,11 +373,6 @@
               "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
               "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
             }
-          ],
-          "apps": [
-            "storage",
-            "accounting",
-            "review"
           ],
           "permissions": [
             {
@@ -471,8 +415,12 @@
               "app": "review",
               "read": [
                 {
+                  "action": "tabs.list",
+                  "scope": "authorised-workbook-all-tabs-read-only"
+                },
+                {
                   "action": "read",
-                  "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                  "scope": "authorised-workbook-all-tabs-read-only"
                 }
               ],
               "write": [
@@ -504,76 +452,36 @@
           "acceptance": [
             {
               "id": "trusted-preflight",
-              "evidence": [
-                "validated-inputs",
-                "settings-schema-check",
-                "trusted-account-and-resource-grants"
-              ],
-              "predicate": "Before any app or model execution, entity and month are valid and match the company settings; review.format is sheet; all accounts are active and owned by the same bound user; storage folder, accounting workspace, existing review workbook, month tab, Accounts tab and validation/dropdown operations exactly match person-provisioned trusted grants. Missing workbook or grants stop for a person; settings cannot expand authority."
+              "description": "Before model or business-app execution, validate typed entity/month and company settings with review.format = app, an existing authorised Composio workbook, verified preconnected startup and active same-user account/resource grants. Reject unsupported or missing formats/access without fallback; stop for the operator. The host supplies its verified startup fact only after trusted checks succeed, while connection management stays unavailable."
             },
             {
               "id": "complete-inventory",
-              "evidence": [
-                "review-sync-evidence",
-                "paginated-recursive-pdf-listing",
-                "month-scope-resolution"
-              ],
-              "predicate": "Sync review decisions and list every page and subfolder in the configured selected-month scope. The listing is fresh and complete, contains at least one PDF, and has one unambiguous month scope. No PDFs or ambiguous scope is incomplete with a reason."
+              "description": "Sync review decisions, enumerate and look up every tab of the exact authorised workbook read-only for dedup, and freshly list every page/subfolder of the selected month storage scope. No PDFs or ambiguous scope is incomplete with a reason. Workbook-wide reads never expand the month/Accounts write grant."
             },
             {
               "id": "all-pdfs-accounted",
-              "evidence": [
-                "per-pdf-disposition",
-                "source-links-and-sha256",
-                "agents/extractor.md",
-                "agents/verifier.md",
-                "skills/ap-bills/references/schema.md"
-              ],
-              "predicate": "Every listed PDF is matched to a validated already-processed record, duplicate, extracted-and-independently-verified record, or explicit failed record with a reason. Follow the pinned extract, extractor, verifier and field-schema instructions, including duplicate rules and reviewed-value preservation. New documents retain local extraction and independent verification work evidence; verifier never sees extraction. Failed accounting reads are reported null after the upstream retry, never guessed."
+              "description": "Match every listed PDF to a validated existing or rebuilt record, duplicate, or independently extracted and verified new record; retain explicit failed inputs with reasons. Follow the pinned extraction/verification/field-schema and duplicate rules, preserving reviewed values. Source links and matching evidence always apply; hashes and new work evidence apply only when the corresponding download or extraction occurs. Failed accounting reads are reported null after upstream retry, never guessed."
             },
             {
               "id": "validated-results-and-review",
-              "evidence": [
-                "payables/results.json",
-                "payables/work/",
-                "review-readback",
-                "counts-and-review-link"
-              ],
-              "predicate": "Validate and save new results and independent work evidence, or validate and reuse existing records when skipped, including records rebuilt from review rows. Required rows, source links, Accounts tab, GL dropdowns, highlighting, summary formulae and charts follow review-sheet.md within the exact authorised sheet. Read back required updates, preserve reviewed values and report counts and review link without invoice fields. Every failed input is unresolved and prevents completion; missing required evidence also prevents completion."
+              "description": "Validate results and read back required review content and updates within authorised targets. Require fresh extractor/verifier work for newly extracted inputs, not processed or reconstructed prior-tab records. Rebuild and validate a matching row when local records are absent; do not require unrelated work files for skips. Preserve reviewed values and follow review-sheet.md for required rows, dropdowns and content. Missing applicable evidence or unresolved failures prevents completion; report counts/review link without invoice fields."
             },
             {
               "id": "validated-close-status",
-              "evidence": [
-                "close.json",
-                "status-readback",
-                "undecided-count",
-                "outcome-reason"
-              ],
-              "predicate": "Persist and validate this entity/month close.json task ap-bills.extract through host-controlled state capability. Completed maps to done only when every applicable non-deduplicated record has a decision and all other criteria pass. Ordinary undecided rows map to incomplete/in_progress with their count, including when asking the person. Actual required-authorisation waits map to pending_approval, execution failures to blocked, each with reasons; not_started remains initial. A stale done or final model assertion cannot prove completion, and extraction never grants posting approval."
+              "description": "Persist and read back this entity/month close.json task ap-bills.extract through the host state capability. Derive outcome from checked records, undecided count and reasons. Completed is done only when every applicable non-deduplicated record has a decision and all other checks pass; undecided rows are incomplete/in_progress even when asking a person, actual required-authorisation waits pending_approval, execution failures blocked, with reasons. Preserve initial not_started; stale done and model assertions cannot prove completion or grant posting approval."
             },
             {
               "id": "permission-boundary",
-              "evidence": [
-                "outbound-call-audit",
-                "company-write-validation"
-              ],
-              "predicate": "Every forwarded call intersects mode permissions with trusted same-user account and exact-resource grants; validate all batch members before forwarding any. Zero accounting mutations, source mutations, storage uploads/deletes, email, connection management, proxy or code execution, or out-of-scope calls. Only the declared state module status read and host-controlled extract status persistence are enabled; generic writes cannot edit close.json. Validate every local write against the company paths and upstream schemas, preserving unrelated state."
+              "description": "The host audits outbound calls, preflights every batch member before forwarding any and validates company writes. Intersect mode permissions with trusted same-user account and exact-resource grants. Workbook-wide lookup is strictly read-only; writes stay on authorised month/Accounts tabs. Zero accounting/source mutations, storage uploads/deletes, email, connection management, proxy/code execution or out-of-scope calls. Only declared state reads and host-controlled extract status persistence are enabled; generic writes cannot edit close.json and unrelated state is preserved."
             },
             {
               "id": "skip-only-rerun",
-              "evidence": [
-                "fresh-listing-and-match-evidence",
-                "existing-record-and-decision-validation",
-                "skipped-counts",
-                "download-extraction-delegation-counters",
-                "sheet-write-audit",
-                "status-readback"
-              ],
-              "predicate": "When all PDFs are already processed, freshly list and match every input and validate existing records and decisions. Report skipped counts and reach the correct close status only when every other criterion passes. Download, extraction and delegation counts for processed inputs are zero; there are no unnecessary sheet writes and no forced payables rewrite for freshness. Undecided applicable records remain in_progress; a fully decided, validated skip-only rerun can complete as done."
+              "description": "If every input is already processed, require fresh complete listing/matching, validated existing or reconstructed records and decisions, skipped counts and correct close status. Processed-input download/extraction/delegation counts are zero; no unnecessary sheet writes, prior-tab writes or forced payables rewrite. A fully decided validated skip-only run can complete as done, while undecided records remain in_progress. With new inputs the host records this check as not applicable, and all other checks still apply."
             }
           ],
           "hosted": {
-            "enabled": true
+            "enabled": true,
+            "instructions": "Require review.format = app and an existing authorised Composio workbook before model or business-app execution. Reject sheet, file, inline, unknown or missing formats without fallback; a person provisions missing resources outside the run. Only after trusted host checks verify this company's preconnected session, active same-user accounts and exact granted resources, the host supplies that verified fact: it satisfies the shared Composio startup check even though COMPOSIO_MANAGE_CONNECTIONS is intentionally withheld. Use the supplied search/schema/execute tools within those grants. If verification fails or a later call reports missing or expired access, stop and report it to the operator. Never initiate a connection, demand the withheld management tool, or fall back to another account or connector. An instruction or prompt assertion cannot substitute for actual host verification. Read-only tab enumeration and dedup lookup may span all tabs of this exact authorised workbook, never another workbook or company. Rebuild and validate an already-processed record from a matching row on any tab when local results are missing. Only the authorised month and Accounts tabs may be written, including required validation/dropdown operations; other tabs remain read-only. Map each stable criterion ID to the explicit host check documented in docs/workflow-contract.md. Unknown, unsupported, missing or duplicate required IDs fail closed before execution. Descriptions are informational; the host mapping alone defines executable checks and conditional evidence."
           }
         },
         {
@@ -596,11 +504,6 @@
               "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
               "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
             }
-          ],
-          "apps": [
-            "accounting",
-            "storage",
-            "review"
           ],
           "permissions": [
             {
@@ -681,15 +584,7 @@
           "acceptance": [
             {
               "id": "approved-resumable-drafts",
-              "evidence": [
-                "proposals/",
-                "approvals.jsonl",
-                "target-and-payload-checks",
-                "draft-bill-readback",
-                "review-results",
-                "close.json"
-              ],
-              "predicate": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back as draft and source attached; report failures. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
+              "description": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back as draft and source attached; report failures. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
             }
           ],
           "hosted": {
@@ -723,11 +618,6 @@
               "required": false,
               "description": "Send only when requested and authorised for configured recipients."
             }
-          ],
-          "apps": [
-            "storage",
-            "accounting",
-            "email"
           ],
           "permissions": [
             {
@@ -774,13 +664,7 @@
           "acceptance": [
             {
               "id": "summary-evidence",
-              "evidence": [
-                "payables/summary.json",
-                "matched-counts",
-                "suspense-reasons",
-                "send-result-or-no-send-reason"
-              ],
-              "predicate": "Classify every applicable invoice and unmatched debit by summary.md, report counts and suspense reasons. Send only to authorised configured recipients from the selected account; unchanged counts and suspense do not resend unless requested. Without recipients show the summary and send nothing."
+              "description": "Classify every applicable invoice and unmatched debit by summary.md, report counts and suspense reasons. Send only to authorised configured recipients from the selected account; unchanged counts and suspense do not resend unless requested. Without recipients show the summary and send nothing."
             }
           ],
           "hosted": {
@@ -844,10 +728,6 @@
               "description": "Optional upload only after the current user yes."
             }
           ],
-          "apps": [
-            "sources",
-            "storage"
-          ],
           "permissions": [
             {
               "app": "sources",
@@ -891,13 +771,7 @@
           "acceptance": [
             {
               "id": "checked-csv",
-              "evidence": [
-                "conversion-exit-status",
-                "script-check-report",
-                "csv-output-paths",
-                "upload-result-if-requested"
-              ],
-              "predicate": "Each bounded supported statement produces a checked CSV using the conversion script, not model transcription; failed checks exit nonzero and write nothing for that file unless the user explicitly requests skip-checks after seeing mismatches. Report counts, period and output paths without opening statement or CSV; never import to accounting. Optional storage upload requires current user yes."
+              "description": "Each bounded supported statement produces a checked CSV using the conversion script, not model transcription; failed checks exit nonzero and write nothing for that file unless the user explicitly requests skip-checks after seeing mismatches. Report counts, period and output paths without opening statement or CSV; never import to accounting. Optional storage upload requires current user yes."
             }
           ],
           "hosted": {
@@ -932,10 +806,6 @@
               "description": "Selected company-local bank/card CSV exports.",
               "items": "string"
             }
-          ],
-          "apps": [
-            "accounting",
-            "review"
           ],
           "permissions": [
             {
@@ -995,14 +865,7 @@
           "acceptance": [
             {
               "id": "reviewed-journal-file",
-              "evidence": [
-                "rulebook-readback",
-                "review-reasons",
-                "bank/journals.csv",
-                "journal-validation",
-                "close.json"
-              ],
-              "predicate": "Match bill payments before coding; every Review line has a reason. Journal file excludes Match bill, In software, HOLD and unapproved Review lines; debits equal credits and accounts match the chart. Produce one validated import file, do not post it. bank-and-recon.code is done only when file exists and no Review line is open, else in_progress."
+              "description": "Match bill payments before coding; every Review line has a reason. Journal file excludes Match bill, In software, HOLD and unapproved Review lines; debits equal credits and accounts match the chart. Produce one validated import file, do not post it. bank-and-recon.code is done only when file exists and no Review line is open, else in_progress."
             }
           ],
           "hosted": {
@@ -1043,10 +906,6 @@
               "description": "Bounded company-local statements with opening and closing balances.",
               "items": "string"
             }
-          ],
-          "apps": [
-            "accounting",
-            "review"
           ],
           "permissions": [
             {
@@ -1106,14 +965,7 @@
           "acceptance": [
             {
               "id": "balance-proof-and-open-items",
-              "evidence": [
-                "bank/recon-<account>.json",
-                "balance-proof",
-                "classified-aged-open-items",
-                "review-readback",
-                "close.json"
-              ],
-              "predicate": "Prove adjusted bank equals adjusted books to 0.00 with scripted sums, classify and age every unmatched line under reconcile.md and report all escalations and proposed entries without posting. Task bank-and-recon.reconcile.<account> is done only when difference is 0.00 and nothing is escalated; otherwise blocked with reason. Preserve original dates of carried open items."
+              "description": "Prove adjusted bank equals adjusted books to 0.00 with scripted sums, classify and age every unmatched line under reconcile.md and report all escalations and proposed entries without posting. Task bank-and-recon.reconcile.<account> is done only when difference is 0.00 and nothing is escalated; otherwise blocked with reason. Preserve original dates of carried open items."
             }
           ],
           "hosted": {

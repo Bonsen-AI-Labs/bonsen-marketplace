@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 // The workflow schema uses this small JSON Schema subset to keep validation stdlib-only.
 // Fail on unsupported keywords so future schema changes cannot silently lose validation.
 function checkSchema(value, rule, schema, at, errors) {
-  const supported = new Set(["$schema", "$defs", "$ref", "title", "description", "type", "const", "enum", "required", "properties", "additionalProperties", "items", "minItems", "uniqueItems", "minLength", "pattern", "allOf", "if", "then", "else"]);
+  const supported = new Set(["$schema", "$defs", "$ref", "title", "description", "type", "const", "enum", "required", "properties", "additionalProperties", "items", "minItems", "maxItems", "uniqueItems", "minLength", "pattern", "allOf", "if", "then", "else"]);
   for (const key of Object.keys(rule)) if (!supported.has(key)) throw new Error(`Unsupported workflow schema keyword: ${key}`);
   if (rule.$ref) {
     if (!/^#\/\$defs\/[^/]+$/.test(rule.$ref)) throw new Error(`Unsupported schema reference: ${rule.$ref}`);
@@ -34,6 +34,7 @@ function checkSchema(value, rule, schema, at, errors) {
   }
   if (type === "array") {
     if (value.length < (rule.minItems ?? 0)) errors.push(`${at}: too few items`);
+    if (rule.maxItems !== undefined && value.length > rule.maxItems) errors.push(`${at}: too many items`);
     if (rule.uniqueItems && value.some((item, i) => value.slice(0, i).some((before) => isDeepStrictEqual(item, before)))) errors.push(`${at}: duplicate items`);
     if (rule.items) value.forEach((item, i) => checkSchema(item, rule.items, schema, `${at}[${i}]`, errors));
   }
@@ -98,7 +99,6 @@ export function validateWorkflows(root, manifest) {
       unique(mode.permissions.map((p) => p.app), `${id} app permissions`);
       unique(mode.acceptance.map((c) => c.id), `${id} criterion ids`);
       unique(mode.engine_capabilities.map((c) => c.module), `${id} engine modules`);
-      if (!isDeepStrictEqual([...mode.apps].sort(), mode.permissions.map((p) => p.app).sort())) fail(`${id}: apps and permissions differ`);
       const entity = mode.inputs.find((i) => i.id === "entity");
       if (!entity?.required || entity.type !== "string" || entity.pattern !== "^[a-z0-9]+(-[a-z0-9]+)*$") fail(`${id}: require one canonical entity input`);
       if (["extract", "post", "summary", "code", "reconcile"].includes(mode.id)) {
@@ -108,6 +108,13 @@ export function validateWorkflows(root, manifest) {
       for (const input of mode.inputs) {
         if (input.schema) pathExists(input.schema);
         if (input.type === "array" && input.items !== "string") fail(`${id}.${input.id}: array items must be typed`);
+        if (input.pattern) {
+          if (input.type !== "string") fail(`${id}.${input.id}: patterns require string input`);
+          try { new RegExp(input.pattern); } catch { fail(`${id}.${input.id}: invalid input pattern`); }
+        }
+        if (input.enum && input.type !== "string") fail(`${id}.${input.id}: string enums require string input`);
+        if (input.items && input.type !== "array") fail(`${id}.${input.id}: items require array input`);
+        if (input.schema && input.type !== "object") fail(`${id}.${input.id}: schema references require object input`);
       }
       for (const capability of mode.engine_capabilities) {
         if (!modules[capability.module]?.includes(workflow.id)) fail(`${id}: engine module ${capability.module} is not owned by this skill`);
@@ -118,6 +125,8 @@ export function validateWorkflows(root, manifest) {
         }
       }
       if (enabled) {
+        if (!isDeepStrictEqual(mode.inputs.map((i) => i.id).sort(), ["entity", "month"])) fail(`${id}: runner accepts exactly entity and month`);
+        // IDs select host checks, never executable predicates/evidence inferred from prose.
         const required = ["trusted-preflight", "complete-inventory", "all-pdfs-accounted", "validated-results-and-review", "validated-close-status", "permission-boundary", "skip-only-rerun"];
         if (!isDeepStrictEqual(mode.acceptance.map((c) => c.id).sort(), required.sort())) fail(`${id}: all extract criteria, including skip-only rerun evidence, are required`);
       }
