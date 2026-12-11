@@ -13,6 +13,17 @@ sys.path.insert(0, str(ROOT / "engine" / "receivables"))
 import invoicing as inv  # noqa: E402
 import render_invoice  # noqa: E402
 
+def cli(module, command, data, *more):
+    """Run a script the way a skill does: a JSON file in, the printed JSON back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "in.json"
+        src.write_text(json.dumps(data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main([command, "--in", str(src), *[str(m) for m in more]])
+    return code, json.loads(out.getvalue())
+
+
 NUMBERING = {"pattern": "{prefix}{fy2}{seq:03d}", "prefix": "INV", "year_start_month": 4, "last_number": "INV26041", "last_date": "2026-10-31"}
 
 
@@ -107,6 +118,51 @@ class Receipts(unittest.TestCase):
         row = self.run_one(750, "NEFT DUNE LLC 99812")
         self.assertEqual((row["status"], row["invoices"], row["named_in_narration"]), ("matched", ["5"], True))
         self.assertEqual(self.run_one(2000, "INWARD BAYCO PAYMENT")["invoices"], ["3"])
+
+    def test_a_match_stays_in_one_currency(self):
+        invoices = [{"id": "u", "customer": "Acme", "number": "A1", "due_date": "2026-11-01", "balance": 100, "currency": "USD"},
+                    {"id": "e", "customer": "Acme", "number": "A2", "due_date": "2026-11-05", "balance": 200, "currency": "EUR"}]
+        # 100 dollars and 200 euros are not 300 of anything.
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [{"id": "r", "amount": 300, "customer": "Acme"}]})
+        row = out["rows"][0]
+        self.assertEqual((row["status"], out["matched"], sorted(out["still_open"])), ("review", 0, ["e", "u"]))
+        self.assertIn("names no currency", row["why"])
+        # The same receipt with its currency known: still no single-currency set makes 300.
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [{"id": "r", "amount": 300, "customer": "Acme", "currency": "USD"}]})
+        self.assertEqual((out["rows"][0]["status"], sorted(out["still_open"])), ("review", ["e", "u"]))
+        # A valid split: two invoices of one customer in one currency.
+        both_usd = [invoices[0], {**invoices[1], "currency": "USD"}]
+        _, out = cli(inv, "receipts", {"invoices": both_usd, "receipts": [{"id": "r", "amount": 300, "currency": "USD"}]})
+        row = out["rows"][0]
+        self.assertEqual((row["status"], row["invoices"], row["currency"], out["still_open"]), ("matched", ["u", "e"], "USD", []))
+        # The books' currency fills in for a receipt and invoices that name none.
+        plain = [{k: v for k, v in i.items() if k != "currency"} for i in invoices]
+        _, out = cli(inv, "receipts", {"currency": "INR", "invoices": plain, "receipts": [{"id": "r", "amount": 300}]})
+        self.assertEqual((out["rows"][0]["status"], out["rows"][0]["currency"]), ("matched", "INR"))
+        # A euro receipt never takes a dollar invoice of the same amount.
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [{"id": "r", "amount": 100, "currency": "EUR"}]})
+        self.assertEqual((out["rows"][0]["status"], sorted(out["still_open"])), ("unmatched", ["e", "u"]))
+
+    def test_a_named_payer_stays_with_its_receipt(self):
+        invoices = [{"id": "a", "customer": "Acme", "number": "A1", "due_date": "2026-11-01", "balance": 90, "currency": "USD"},
+                    {"id": "b", "customer": "Beta", "number": "B1", "due_date": "2026-11-01", "balance": 100, "currency": "USD"}]
+        receipt = {"id": "r", "amount": 100, "currency": "USD", "customer": "Acme"}
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [receipt]})
+        row = out["rows"][0]
+        self.assertEqual((row["status"], row["customer"], out["matched"], sorted(out["still_open"])), ("review", "Acme", 0, ["a", "b"]))
+        self.assertNotIn("invoices", row)
+        self.assertEqual(row["candidates"], [["b"]])                  # shown as a lead for the person, never matched
+        self.assertNotIn("named_in_narration", row)
+        # The same holds when only the narration names the payer.
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [{"id": "r", "amount": 100, "currency": "USD", "narration": "TRANSFER FROM ACME 7781"}]})
+        self.assertEqual((out["rows"][0]["status"], sorted(out["still_open"])), ("review", ["a", "b"]))
+        # The evidence is for the invoice that was matched.
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [{**receipt, "amount": 90}, {"id": "r2", "amount": 100, "currency": "USD"}]})
+        self.assertEqual([(r["status"], r["invoices"], r["matched_on"], r["named_in_narration"]) for r in out["rows"]],
+                         [("matched", ["a"], "customer on the receipt", False), ("matched", ["b"], "amount only", False)])
+        # A customer with nothing unpaid is not swapped for another one.
+        _, out = cli(inv, "receipts", {"invoices": invoices, "receipts": [{**receipt, "customer": "Gamma"}]})
+        self.assertEqual((out["rows"][0]["status"], sorted(out["still_open"])), ("review", ["a", "b"]))
 
     def test_settled_amount_gives_the_exchange_rate(self):
         out = inv.receipts({"invoices": self.INVOICES, "receipts": [{"id": "r", "amount": 2000, "settled_amount": 168530.5}]})

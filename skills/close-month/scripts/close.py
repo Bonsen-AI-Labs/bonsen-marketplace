@@ -12,22 +12,29 @@ data (a template and a country pack), so a company can change both without chang
   {"template": { ... },                     # close_checklist.json, or the company's own copy
    "close": { ... },                        # <month>/close.json as finance_state.py wrote it (or {})
    "registrations": ["tds", "gst_monthly"], # a task that `needs` something not listed is left out
+   "parts": {"bank_accounts": ["1111", "2222"]},   # what a task with `per` must be done for, one by one
    "skip": ["ap-bills.gather"],             # tasks this company does not do
    "extra": [{"key": "close-month.custom.rent-review", "name": "...", "phase": "adjust", "after": []}]}
 
-A task in the template covers every recorded task that starts with its key, so
-`bank-and-recon.reconcile` is done only when every `bank-and-recon.reconcile.<account>` is done.
+A task in the template covers every recorded task that starts with its key. A task with
+`"per": "bank_accounts"` is done only when `<key>.<part>` is recorded done for every part in
+`parts.bank_accounts`: an account with no entry keeps the task open. The list is required for such a task.
+
+Registrations are one list for both commands. A key that ends in `_monthly` or `_quarterly` also
+counts as its base key, so `gst_monthly` turns on the tasks that need `gst` and the monthly dates.
+The base key alone, where the calendar has dates by frequency, is refused: the frequency is not known.
 
 `calendar` input:
   {"pack": { ... },                         # calendar rules of the country pack
    "registrations": ["tds", "gst_monthly", "pf"],
    "from": "2026-12-01", "to": "2027-03-31", "as_of": "2026-12-09", "soon_days": 7,
-   "done": ["tds_deposit:2026-11"],         # "<key>:<period>" already filed or paid
+   "done": ["tds_deposit:2026-11"],         # the `done_key` of each row already filed or paid
    "overrides": {"professional_tax": {"day": 15}},
    "extra": [{"key": "board_meeting", "name": "...", "due": "2027-01-15"}]}
 
 Rule kinds: monthly (due on `day` of the month `months_after` the period, default 1),
 quarterly (due after each quarter of the financial year), dates (fixed "MM-DD" each year).
+A `dates` rule with several dates (instalments) has one period, and so one `done_key`, per date.
 `exceptions` replaces the due date of one period: {"3": "04-30"} for March, {"Q4": "05-31"}.
 
 Exit code 0 on success, 1 on wrong input. Tests: tests/test_close.py.
@@ -41,6 +48,7 @@ from datetime import date
 from pathlib import Path
 
 ORDER = {"not_started": 0, "in_progress": 1, "blocked": 1, "pending_approval": 2, "done": 3}
+FREQUENCIES = ("monthly", "quarterly")
 
 
 class BadInput(Exception):
@@ -49,13 +57,27 @@ class BadInput(Exception):
 
 # ---------------------------------------------------------------- checklist
 
-def task_status(key, recorded):
-    """Status of a template task from the recorded tasks that are it or start with it."""
+def registered(keys):
+    """The registrations as both commands read them: `gst_monthly` also means `gst`."""
+    have = set(keys or [])
+    for k in list(have):
+        base, _, tail = k.rpartition("_")
+        if base and tail in FREQUENCIES:
+            have.add(base)
+    return have
+
+
+def task_status(key, recorded, expected=None):
+    """Status of a template task from the recorded tasks that are it or start with it.
+
+    `expected` lists the parts (accounts) the task must be recorded for: one that is missing keeps it open.
+    """
     hits = {k: v for k, v in recorded.items() if k == key or k.startswith(key + ".")}
+    missing = [p for p in expected or [] if f"{key}.{p}" not in recorded]
     if not hits:
-        return "not_started", "", []
+        return ("done" if expected == [] else "not_started"), "", [], missing
     statuses = [v["status"] for v in hits.values()]
-    if all(s == "done" for s in statuses):
+    if all(s == "done" for s in statuses) and not missing:
         status = "done"
     elif "blocked" in statuses:
         status = "blocked"
@@ -64,14 +86,17 @@ def task_status(key, recorded):
     else:
         status = "in_progress"
     notes = [f"{k[len(key) + 1:] or key}: {v['note']}" if len(hits) > 1 else v["note"] for k, v in sorted(hits.items()) if v.get("note")]
-    return status, "; ".join(notes), sorted(hits)
+    if missing:
+        notes.append("not recorded yet: " + ", ".join(missing))
+    return status, "; ".join(notes), sorted(hits), missing
 
 
 def checklist(data):
     template = data["template"]
     recorded = (data.get("close") or {}).get("tasks") or {}
-    have = set(data.get("registrations") or [])
+    have = registered(data.get("registrations"))
     skip = set(data.get("skip") or [])
+    parts = data.get("parts") or {}
     phases = template.get("phases") or []
     tasks = [t for t in list(template["tasks"]) + list(data.get("extra") or [])
              if t["key"] not in skip and (not t.get("needs") or t["needs"] in have)]
@@ -80,10 +105,15 @@ def checklist(data):
         raise BadInput("two tasks have the same key")
     rows, status_of = [], {}
     for t in tasks:
-        status, note, parts = task_status(t["key"], recorded)
+        expected = None
+        if t.get("per"):
+            if not isinstance(parts.get(t["per"]), list):
+                raise BadInput(f"task {t['key']} is done once for each of {t['per']}: give parts.{t['per']} (an empty list when there are none)")
+            expected = [str(p) for p in parts[t["per"]]]
+        status, note, recorded_as, missing = task_status(t["key"], recorded, expected)
         status_of[t["key"]] = status
         rows.append({"key": t["key"], "name": t["name"], "phase": t.get("phase", ""), "required": t.get("required", True),
-                     "status": status, "note": note, "recorded_as": parts,
+                     "status": status, "note": note, "recorded_as": recorded_as, "missing_parts": missing,
                      "after": [a for a in t.get("after") or [] if a in keys]})
     for r in rows:
         r["waits_for"] = [a for a in r["after"] if status_of[a] != "done"]
@@ -135,7 +165,9 @@ def due_dates(rule, start, end, year_start_month):
         for y in range(start.year - 1, end.year + 2):
             for text in rule["dates"]:
                 mm, dd = (int(p) for p in text.split("-"))
-                yield str(y), clamp(y, mm, dd)
+                due = clamp(y, mm, dd)
+                # several dates are instalments: each one is its own period, so each is marked done on its own
+                yield (due.isoformat() if len(rule["dates"]) > 1 else str(y)), due
         return
     after = int(rule.get("months_after", 1))
     y, m = step(start.year, start.month, -15)
@@ -166,9 +198,14 @@ def calendar(data):
         raise BadInput("'to' is before 'from'")
     as_of = date.fromisoformat(data["as_of"]) if data.get("as_of") else start
     soon = int(data.get("soon_days", 7))
-    have = set(data.get("registrations") or [])
+    have = registered(data.get("registrations"))
     done = set(data.get("done") or [])
     ysm = int(pack.get("year_start_month", 1))
+    needs = {r.get("needs") for r in pack["rules"]}
+    for base in sorted(have):
+        by_frequency = [f"{base}_{f}" for f in FREQUENCIES if f"{base}_{f}" in needs]
+        if by_frequency and not have & set(by_frequency):
+            raise BadInput(f"registration {base!r} has no filing frequency: save one of {', '.join(by_frequency)} in its place")
     rows = []
     for rule in pack["rules"]:
         if rule.get("needs") and rule["needs"] not in have:
@@ -184,12 +221,12 @@ def calendar(data):
     out = []
     for r in sorted(rows, key=lambda r: (r["due"], r["key"])):
         left = (r["due"] - as_of).days
-        is_done = f"{r['key']}:{r['period']}" in done
-        status = "done" if is_done else "overdue" if left < 0 else "due_soon" if left <= soon else "upcoming"
-        out.append({**r, "due": r["due"].isoformat(), "weekday": r["due"].strftime("%a"), "days_left": left, "status": status})
+        done_key = f"{r['key']}:{r['period']}"
+        status = "done" if done_key in done else "overdue" if left < 0 else "due_soon" if left <= soon else "upcoming"
+        out.append({**r, "due": r["due"].isoformat(), "weekday": r["due"].strftime("%a"), "days_left": left, "status": status, "done_key": done_key})
     return {"from": data["from"], "to": data["to"], "as_of": as_of.isoformat(), "rows": out,
-            "overdue": [f"{r['key']}:{r['period']}" for r in out if r["status"] == "overdue"],
-            "due_soon": [f"{r['key']}:{r['period']}" for r in out if r["status"] == "due_soon"],
+            "overdue": [r["done_key"] for r in out if r["status"] == "overdue"],
+            "due_soon": [r["done_key"] for r in out if r["status"] == "due_soon"],
             "pack_as_of": pack.get("as_of"), "note": pack.get("note")}
 
 

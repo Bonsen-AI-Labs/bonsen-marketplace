@@ -198,8 +198,16 @@ def aging(data):
 def receipts(data):
     """Match each receipt to one invoice, or to a set of up to `max_invoices` of one customer.
 
-    `amount` is in the invoice's currency. `settled_amount` (optional) is what reached the bank in the
-    books' currency: the row then carries the exchange rate between the two.
+    `amount` is in the invoice's currency, named by the receipt's `currency` (from the bank line or
+    the payment advice). `settled_amount` (optional) is what reached the bank in the books'
+    currency: the row then carries the exchange rate between the two.
+    `currency` at the top is the books' currency: a receipt or an invoice that names none is in it.
+
+    A match is always in one known currency. A receipt whose currency is not known, while the
+    unpaid invoices are in more than one, goes to review. A receipt that names its `customer` is
+    matched to that customer's invoices only. A customer named only in the narration is a hint:
+    when its invoices do not explain the amount, the receipt goes to review, never to another customer.
+
     A receipt may be short by a known deduction: tax the customer withheld (a percent of the
     invoice) or a bank charge (up to an amount). Anything else is left for a person.
     """
@@ -207,8 +215,15 @@ def receipts(data):
     withheld = [D(p) for p in data.get("withheld_percents") or []]
     max_charge = D(data.get("max_bank_charge"))
     max_n = int(data.get("max_invoices", 3))
+    books = data.get("currency")
     open_inv = {i["id"]: i for i in data["invoices"] if D(i["balance"]) > 0}
     out, used = [], set()
+
+    def cur(x):
+        return x.get("currency") or books
+
+    def names(inv):
+        return [n.lower() for n in [inv["customer"], *(inv.get("aliases") or [])] if n]
 
     def explain(amount, invs):
         total = sum((D(i["balance"]) for i in invs), ZERO)
@@ -222,41 +237,67 @@ def receipts(data):
             return "less bank charge", gap, None
         return None, gap, None
 
+    def fits(amount, cands):
+        """Every invoice, or set of one customer's invoices in one currency, that explains the amount."""
+        for n in range(1, max_n + 1):
+            found = []
+            for combo in itertools.combinations(sorted(cands, key=lambda i: (i["due_date"], str(i["id"]))), n):
+                if len({i["customer"] for i in combo}) > 1 or len({cur(i) for i in combo}) > 1:
+                    continue
+                how, gap, pct = explain(amount, combo)
+                if how:
+                    found.append((combo, how, gap, pct))
+            if found:
+                return found
+        return []
+
     for r in data["receipts"]:
         amount = D(r["amount"])
-        pool = [i for i in open_inv.values() if i["id"] not in used
-                and (not r.get("currency") or not i.get("currency") or r["currency"] == i["currency"])]
-        hint = (r.get("customer") or r.get("narration") or "").lower()
-        named = [i for i in pool if i["customer"].lower() in hint or any(a.lower() in hint for a in i.get("aliases") or [])
-                 or (i.get("number") and i["number"].lower() in hint)]
-        found = []
-        for cands in ([named] if named else []) + [pool]:
-            for n in range(1, max_n + 1):
-                for combo in itertools.combinations(sorted(cands, key=lambda i: i["due_date"]), n):
-                    if n > 1 and len({i["customer"] for i in combo}) > 1:
-                        continue
-                    how, gap, pct = explain(amount, combo)
-                    if how:
-                        found.append((combo, how, gap, pct))
-                if found:
-                    break
-            if found:
-                break
-        row = {"receipt": r["id"], "date": r.get("date"), "amount": num(amount), "narration": r.get("narration", "")}
+        row = {"receipt": r["id"], "date": r.get("date"), "amount": num(amount), "currency": cur(r), "narration": r.get("narration", "")}
         if r.get("settled_amount") is not None and amount:
             # the receipt in the books' currency: the rate that makes the books agree with the bank
             row.update(settled_amount=num(D(r["settled_amount"])), rate=float((D(r["settled_amount"]) / amount).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)))
+        out.append(row)
+        free = [i for i in open_inv.values() if i["id"] not in used]
+        unit = cur(r)
+        if unit is None:
+            units = {cur(i) for i in free}
+            if len(units) > 1:
+                row.update(status="review", why="the receipt names no currency and the unpaid invoices are in more than one: "
+                           "take the currency from the bank line or the payment advice", candidates=[])
+                continue
+            pool = free          # one unit for everything that is open, or no invoice at all
+        else:
+            pool = [i for i in free if cur(i) == unit]
+        payer = (r.get("customer") or "").strip().lower()
+        narration = (r.get("narration") or "").lower()
+        if payer:
+            cands, basis = [i for i in pool if payer in names(i)], "customer on the receipt"
+            if not cands:
+                row.update(status="review", customer=r["customer"],
+                           why="the receipt names a customer with no unpaid invoice in this currency", candidates=[])
+                continue
+        else:
+            hinted = [i for i in pool if any(n in narration for n in names(i)) or (i.get("number") and i["number"].lower() in narration)]
+            cands, basis = (hinted, "named in the narration") if hinted else (pool, "amount only")
+        found = fits(amount, cands)
         if len(found) == 1:
             combo, how, gap, pct = found[0]
             used.update(i["id"] for i in combo)
             row.update(status="matched", invoices=[i["id"] for i in combo], customer=combo[0]["customer"], how=how,
-                       difference=num(gap), withheld_percent=pct, named_in_narration=bool(named))
+                       difference=num(gap), withheld_percent=pct, matched_on=basis, named_in_narration=basis == "named in the narration")
         elif found:
             row.update(status="review", why="more than one invoice or set fits",
                        candidates=[[i["id"] for i in c[0]] for c in found[:5]])
+        elif basis != "amount only":
+            # The payer is known and its invoices do not explain the amount. Another customer's
+            # invoice of the same amount is shown as a lead, and never matched.
+            others = fits(amount, [i for i in pool if i not in cands])
+            row.update(status="review", customer=r.get("customer") or cands[0]["customer"],
+                       why=f"the payer is known ({basis}) and its unpaid invoices do not explain this amount",
+                       candidates=[[i["id"] for i in c[0]] for c in others[:5]])
         else:
             row.update(status="unmatched", why="no unpaid invoice fits this amount")
-        out.append(row)
     return {"rows": out, "matched": sum(1 for r in out if r["status"] == "matched"),
             "review": sum(1 for r in out if r["status"] == "review"),
             "unmatched": sum(1 for r in out if r["status"] == "unmatched"),

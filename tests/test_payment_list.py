@@ -71,16 +71,47 @@ class Plan(unittest.TestCase):
         out = pl.plan(data([bill("a", "Big Cloud", "2026-11-01", 100)], default_terms_days=10))
         self.assertEqual(out["rows"][0]["due_date"], "2026-11-11")
 
-    def test_csv_has_only_the_bills_to_pay(self):
+    def two_bills(self, tmp):
+        src, plan = Path(tmp) / "in.json", Path(tmp) / "payment-plan.json"
+        src.write_text(json.dumps(data([bill("a", "Big Cloud", "2026-10-01", 7000.5, due="2026-10-31"), bill("b", "Big Cloud", "2026-10-05", 9000, due="2026-11-04")])))
+        return src, plan, Path(tmp) / "payout.csv"
+
+    def call(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = pl.main([str(a) for a in argv])
+        return code, json.loads(out.getvalue())
+
+    def test_the_plan_writes_no_payout_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            src, dst = Path(tmp) / "in.json", Path(tmp) / "pay.csv"
-            src.write_text(json.dumps(data([bill("a", "Big Cloud", "2026-10-01", 7000.5, due="2026-10-31"), bill("e", "Big Cloud", "2026-11-20", 9000, due="2026-12-20")])))
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(pl.main(["plan", "--in", str(src), "--csv", str(dst)]), 0)
-            with dst.open() as f:
+            src, plan, payout = self.two_bills(tmp)
+            code, out = self.call("plan", "--in", src, "--out", plan)
+            self.assertEqual((code, [r["decision"] for r in out["rows"]]), (0, ["pay", "pay"]))
+            # The user declines, or the session stops at the question: there is no file for the bank.
+            self.assertEqual(sorted(f.name for f in Path(tmp).iterdir()), ["in.json", "payment-plan.json"])
+            # The preview cannot write one, even when asked.
+            code, out = self.call("plan", "--in", src, "--csv", payout)
+            self.assertEqual((code, out["ok"], payout.exists()), (1, False, False))
+
+    def test_only_the_approved_rows_are_exported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, plan, payout = self.two_bills(tmp)
+            self.call("plan", "--in", src, "--out", plan)
+            approved = Path(tmp) / "export.json"
+            approved.write_text(json.dumps({"plan": json.loads(plan.read_text()), "approved": ["a"]}))     # one of the two
+            code, out = self.call("export", "--in", approved, "--csv", payout)
+            self.assertEqual((code, out["count"], out["total"]), (0, 1, 7000.5))
+            with payout.open() as f:
                 rows = list(csv.reader(f))
             self.assertEqual(len(rows), 2)
             self.assertEqual(rows[1][:5], ["Big Cloud", "Big Cloud Ltd", "4321", "7000.50", "Big Cloud N-a"])
+
+    def test_export_refuses_what_the_plan_did_not_offer(self):
+        plan = pl.plan(data([bill("a", "Big Cloud", "2026-10-01", 7000, due="2026-10-31"), bill("e", "Big Cloud", "2026-11-20", 9000, due="2026-12-20")]))
+        for approved in ([], ["e"], ["zz"], ["a", "a"]):                     # nothing, a later bill, an unknown bill, a bill twice
+            with self.assertRaises(pl.BadInput):
+                pl.export({"plan": plan, "approved": approved})
+        self.assertEqual(pl.export({"plan": plan, "approved": ["a"]})["total"], 7000)
 
 
 if __name__ == "__main__":

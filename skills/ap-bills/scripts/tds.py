@@ -13,7 +13,9 @@ from the table in the input (a country pack, or the company's own), so no rule i
     "rounding": "paise" | "rupee" | "rupee_up",        # default paise
     "bills": [{"id", "vendor", "date": "2026-11-14", "kind": "professional" | ... | "none",
                "amount": 59000, "tax_in_amount": 9000}],   # tax_in_amount: GST shown apart on the invoice
-    "history": [{"vendor", "kind", "amount", "tax_in_amount", "withheld": true}],   # the vendor's earlier bills of this tax year
+    "history": [{"vendor", "kind", "date": "2026-11-03", "amount", "tax_in_amount", "withheld": true}],
+                                           # the vendor's earlier bills of this tax year. `date` counts the bill
+                                           # into its month's total, so a later run gives the same tax as one run.
     "vendors": {"<vendor>": {
         "payee_type": "individual_huf" | "other", "has_tax_id": true, "resident": true,
         "paid_this_year": {"professional": 40000},     # before these bills, same tax year, before GST (in place of `history`)
@@ -85,11 +87,17 @@ def bills(data):
     mode = data.get("rounding", "paise")
     vendors = data.get("vendors") or {}
     paid, withheld_base, month_total, cert_used = {}, {}, {}, {}
+    undated = set()   # (vendor, kind) with an earlier bill that has no date: its month is not known
     for h in data.get("history") or []:
         key = (h["vendor"], h.get("kind") or "none")
         base = D(h["amount"]) - D(h.get("tax_in_amount"))
         paid[key] = paid.get(key, ZERO) + base
         withheld_base[key] = withheld_base.get(key, ZERO) + (base if h.get("withheld") else ZERO)
+        if h.get("date"):
+            mkey = (*key, str(h["date"])[:7])
+            month_total[mkey] = month_total.get(mkey, ZERO) + base
+        else:
+            undated.add(key)
     rows = []
     for b in sorted(data["bills"], key=lambda x: (x["date"], str(x["id"]))):
         v = vendors.get(b["vendor"]) or {}
@@ -132,6 +140,9 @@ def bills(data):
                 catch_up_base = max(ZERO, before - base_done)
         paid[key] = before + base
         month_total[mkey] = m_before + base
+        if "monthly" in th and key in undated:
+            row["review"] = True
+            row["notes"].append("an earlier bill of this vendor has no date: the month total may be too low")
         if not passed:
             row["reason"] = "below the threshold"
             continue

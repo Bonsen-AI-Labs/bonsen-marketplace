@@ -17,7 +17,7 @@ Input:
                     {"description": "Depreciation by the tax rules", "amount": -180000}],
     "losses_brought_forward": 0,
     "credits": [{"description": "Tax withheld by customers", "amount": 30000}],
-    "paid": [{"date": "2026-06-14", "amount": 20000}]
+    "paid": [{"date": "2026-06-14", "amount": 20000}]     # only payments from tax_year_start to as_of are counted
   }
 
 Surcharge has marginal relief: the tax with surcharge is never more than the tax at the
@@ -98,7 +98,11 @@ def estimate(data):
     net = max(ZERO, total - credits)
     rules = table.get("advance_tax") or {}
     needed = net >= D(rules.get("min_liability"))
-    paid = sorted(data.get("paid") or [], key=lambda p: p["date"])
+    every = sorted(data.get("paid") or [], key=lambda p: p["date"])
+    paid = [p for p in every if start <= date.fromisoformat(p["date"]) <= as_of]   # an estimate as of a day never counts a later payment
+    left_out = [p for p in every if p not in paid]
+    if left_out:
+        notes.append(f"{len(left_out)} payment(s) are dated outside {start.isoformat()} to {as_of.isoformat()} and are not counted")
     paid_total = sum((D(p["amount"]) for p in paid), ZERO)
     rows = []
     for inst in rules.get("instalments") or []:
@@ -120,7 +124,8 @@ def estimate(data):
         "projected_profit": num(profit), "adjustments": adjustments, "losses_used": num(losses), "taxable_income": num(taxable),
         "tax": num(base), "surcharge": num(surcharge), "cess": num(cess), "total_tax": num(total),
         "credits": num(credits), "net_tax": num(net), "advance_tax_needed": needed,
-        "paid": num(paid_total), "instalments": rows,
+        "paid": num(paid_total), "paid_not_counted": [{"date": p["date"], "amount": num(D(p["amount"]))} for p in left_out],
+        "instalments": rows,
         "pay_now": None if not nxt else {"due": nxt["due"], "amount": num(max(ZERO, D(nxt["cumulative_due"]) - paid_total))},
         "balance_for_the_year": num(max(ZERO, net - paid_total)),
         "notes": notes, "table_as_of": table.get("as_of"),

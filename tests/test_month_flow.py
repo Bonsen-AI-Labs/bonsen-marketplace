@@ -106,8 +106,11 @@ class Month(unittest.TestCase):
 
     def test_close_tracker_reads_what_the_modes_record(self):
         template = json.loads((ROOT / "engine" / "close" / "close_checklist.json").read_text())
-        done = {t["key"]: {"status": "done", "note": "", "updated_at": "2026-06-05T00:00:00Z"} for t in template["tasks"] if t["key"] != template["lock_task"]}
-        out = close.checklist({"template": template, "close": {"schema": 1, "month": "2026-05", "tasks": done}, "registrations": ["tds", "gst", "payroll", "sales", "claims"]})
+        # A task done once for each bank account is recorded as <task>.<account>, as the bank modes do.
+        done = {t["key"] + (".main-1111" if t.get("per") else ""): {"status": "done", "note": "", "updated_at": "2026-06-05T00:00:00Z"}
+                for t in template["tasks"] if t["key"] != template["lock_task"]}
+        out = close.checklist({"template": template, "close": {"schema": 1, "month": "2026-05", "tasks": done},
+                               "registrations": ["tds", "gst_monthly", "payroll", "sales", "claims"], "parts": {"bank_accounts": ["main-1111"]}})
         self.assertTrue(out["ready_to_lock"])
         self.assertEqual(out["next"], [])
         self.assertTrue({t["key"]: t for t in out["tasks"]}[template["lock_task"]]["can_start"])

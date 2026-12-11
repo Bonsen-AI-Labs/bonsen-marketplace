@@ -11,7 +11,7 @@ Everything this plugin keeps is in `.finance/` in the user's working folder. Eac
     review.json  review/     review workbook links and file copies
     payroll/                 history.json: one entry per month paid
     receivables/             issued.json, reminders.json
-    payables/                advice.json
+    payables/                advice.json, claims.json (the lasting id of each expense claim)
     budget/                  <year>.json
     compliance/              done.json: filings and payments the user confirmed
     <YYYY-MM>/               one per month
@@ -54,7 +54,7 @@ Say which entity a run is for in the first line of the report when there is more
 
 ## Month status
 
-`STATE status --month-dir ENTITY/<YYYY-MM> --task <skill>.<mode> --status <status> --note "<one line>"` records where a task stands. Status is one of `not_started`, `in_progress`, `pending_approval`, `blocked`, `done`. `blocked` always has a note that says what blocks it. `STATE status --month-dir ENTITY/<YYYY-MM>` with no task prints the month and changes nothing. Its `unfinished` lists each write that stopped part way: `proposal`, `item`, `step` and `ref` (see "A write with several steps" below).
+`STATE status --month-dir ENTITY/<YYYY-MM> --task <skill>.<mode> --status <status> --note "<one line>"` records where a task stands. Status is one of `not_started`, `in_progress`, `pending_approval`, `blocked`, `done`. `blocked` always has a note that says what blocks it. `STATE status --month-dir ENTITY/<YYYY-MM>` with no task prints the month and changes nothing. Its `unfinished` lists each write that stopped part way: `proposal`, `item`, `step` and `ref` (see "A write with several steps" below). Its `lock_cycle` is the number the next lock of the month has in its key; `STATE reopen` (see `close-month`'s lock mode) records a reopening and adds one.
 
 ## Proposals and approvals
 
@@ -77,6 +77,8 @@ A skill never writes to the accounting app straight from the conversation. It go
 **A write with several steps** (create, set a status, attach a file) logs each one: `STATE step --month-dir ENTITY/<YYYY-MM> --proposal <id> --item "<key>" --step <name> [--ref <the app's id>]`. Log `started` before the first call to the app and the app's id as soon as it answers. `check` then prints `progress` (the last step and the id), so a run that stopped finishes the same record and never creates a second one. `started` with no id means the app may hold the record: look there before you create.
 
 Only the approved proposal that started a write may finish it: its steps belong to that proposal and its hash, and `progress` shows only those. While it has no `executed` line, `check`, `step` and `executed` refuse the same item under any other proposal with `unfinished_write`, naming that `proposal`, its `step` and `ref`. Then finish it under that proposal: read its saved file, pass its `target` to `check`, and leave out `--payload`, since the record may have changed since. Ask the user before any app write it still needs, in this conversation; a run with nobody present writes nothing and reports it. If the app shows it can't be finished, record what happened with `STATE executed` under that proposal (`--result ok --ref <id>` when the record is there and correct, else `--result failed`), then go on with the new proposal.
+
+**A document made in the work folder** (a PDF for a company with no accounting app) follows the same three steps. Its `target` is `{ "toolkit": "local", "workspace": "<entity id>" }` and its item has `output`, the file's path inside the entity folder. `check` passes only in that entity's own month folder and prints the `output` to write to; a proposal with no entity or no file is refused (`target_not_pinned`, `output_not_pinned`).
 
 A run with nobody present (a schedule) stops after step 1 and sets the task to `pending_approval`.
 

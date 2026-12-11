@@ -527,5 +527,203 @@ class ApprovalTests(Base):
         self.assertEqual(run("approve", "--month-dir", self.m, "--proposal", "bills-1", "--approver", " ")[1]["reason"], "approver_required")
 
 
+class LockCycleTests(Base):
+    """Lock, reopen, lock again: each lock of a month is its own write."""
+
+    def setUp(self):
+        super().setUp()
+        self.m = self.entity() / "2026-11"
+
+    def lock(self, pid, key):
+        p = self.m / "proposals" / f"{pid}.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"id": pid, "kind": "lock", "skill": "close-month", "month": "2026-11", "target": TARGET,
+                                 "items": [{"key": key, "action": "lock_period", "payload": {"lock_date": "2026-11-30"}}]}))
+        ids = ("--month-dir", self.m, "--proposal", pid, "--item", key)
+        run("approve", "--month-dir", self.m, "--proposal", pid, "--approver", "A Reviewer", "--at", AT)
+        code, out = run("check", *ids, "--toolkit", "books_app")
+        if code == 0:
+            run("executed", *ids, "--result", "ok", "--ref", "L-1", "--at", AT)
+            run("status", "--month-dir", self.m, "--task", "close-month.lock", "--status", "done", "--at", AT)
+        return code, out
+
+    def test_lock_reopen_lock_again_and_a_retry(self):
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["lock_cycle"], 1)
+        self.assertEqual(self.lock("lock-1", "lock:2026-11:1")[0], 0)
+        # A second try of the same lock, also under a new proposal, writes nothing.
+        code, out = self.lock("lock-2", "lock:2026-11:1")
+        self.assertEqual((code, out["reason"]), (1, "already_executed"))
+
+        code, out = run("reopen", "--month-dir", self.m, "--approver", "A Reviewer", "--reason", "a late bill", "--at", AT)
+        self.assertEqual((code, out["lock_cycle"], out["lock_item"]), (0, 2, "lock:2026-11:2"))
+        st = run("status", "--month-dir", self.m)[1]
+        self.assertEqual((st["lock_cycle"], st["tasks"]["close-month.lock"]["status"], st["ready_to_close"]), (2, "in_progress", False))
+        self.assertIn("a late bill", st["tasks"]["close-month.lock"]["note"])
+
+        # The old lock stays written; the new cycle is a new write and needs its own yes.
+        self.assertEqual(self.lock("lock-3", "lock:2026-11:1")[1]["reason"], "already_executed")
+        self.assertEqual(self.lock("lock-4", out["lock_item"])[0], 0)
+        code, again = self.lock("lock-5", out["lock_item"])
+        self.assertEqual((code, again["reason"]), (1, "already_executed"))
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["lock_cycle"], 2)
+        if jsonschema:
+            for line in (self.m / "approvals.jsonl").read_text().splitlines():
+                jsonschema.validate(json.loads(line), schema("approval-event"))
+            jsonschema.validate(json.loads((self.m / "close.json").read_text()), schema("close"))
+
+    def test_reopen_needs_a_locked_month_and_a_reason(self):
+        ids = ("reopen", "--month-dir", self.m, "--approver", "A Reviewer")
+        self.assertEqual(run(*ids, "--reason", "a late bill")[1]["reason"], "not_locked")
+        self.lock("lock-1", "lock:2026-11:1")
+        self.assertEqual(run(*ids, "--reason", " ")[1]["reason"], "approver_and_reason_required")
+        self.assertEqual(run("status", "--month-dir", self.m)[1]["lock_cycle"], 1)
+
+
+class LocalDocumentTests(Base):
+    """A seller with no accounting app: the approved invoice is a file in its own entity folder."""
+
+    def setUp(self):
+        super().setUp()
+        self.e = self.entity("example-studio")
+        self.m = self.e / "2026-11"
+        self.key = "invoice:CUST-1:INV-007"
+
+    def save(self, pid="invoices-1", target=None, output="2026-11/receivables/INV-007.pdf", month=None):
+        m = month or self.m
+        p = m / "proposals" / f"{pid}.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        item = {"key": self.key, "action": "render_invoice_pdf", "payload": {"number": "INV-007", "total": "1180.00"}}
+        if output:
+            item["output"] = output
+        data = {"id": pid, "kind": "invoices", "skill": "ar-billing", "month": m.name, "items": [item],
+                "target": target or {"toolkit": "local", "workspace": "example-studio"}}
+        p.write_text(json.dumps(data))
+        run("approve", "--month-dir", m, "--proposal", pid, "--approver", "A Reviewer", "--at", AT)
+        return ("--month-dir", m, "--proposal", pid, "--item", self.key), data
+
+    def test_approve_render_register_and_retry(self):
+        ids, data = self.save()
+        local = ("--toolkit", "local", "--workspace", "example-studio")
+        code, out = run("check", *ids, *local)
+        self.assertEqual((code, out["target"], out["payload"]["total"]), (0, data["target"], "1180.00"))
+        self.assertEqual(Path(out["output"]), self.e / "2026-11" / "receivables" / "INV-007.pdf")
+        run("step", *ids, "--step", "rendered", "--ref", out["output"], "--at", AT)
+        # A run that stops here sees the step and does not add the invoice to the register twice.
+        self.assertEqual(run("check", *ids, *local)[1]["progress"]["step"], "rendered")
+        run("step", *ids, "--step", "registered", "--at", AT)
+        self.assertEqual(run("check", *ids, *local)[1]["progress"]["steps"], ["rendered", "registered"])
+        run("executed", *ids, "--result", "ok", "--ref", out["output"], "--at", AT)
+        code, again = run("check", *ids, *local)
+        self.assertEqual((code, again["reason"]), (1, "already_executed"))
+        # The same invoice in a later proposal is not made a second time.
+        later, _ = self.save("invoices-2")
+        self.assertEqual(run("check", *later, *local)[1]["reason"], "already_executed")
+        if jsonschema:
+            jsonschema.validate(data, schema("proposal"))
+            for line in (self.m / "approvals.jsonl").read_text().splitlines():
+                jsonschema.validate(json.loads(line), schema("approval-event"))
+
+    def test_the_yes_holds_for_one_entity_one_invoice_one_file(self):
+        ids, _ = self.save()
+        # Another entity cannot use this approval, also with the same proposal file.
+        other = self.entity("other-seller") / "2026-11"
+        there, _ = self.save(month=other)
+        code, out = run("check", *there, "--toolkit", "local", "--workspace", "example-studio")
+        self.assertEqual((code, out["reason"], out["now"]["workspace"]), (1, "target_changed", "other-seller"))
+        self.assertEqual(run("check", *ids, "--toolkit", "local", "--workspace", "other-seller")[1]["reason"], "target_changed")
+        self.assertEqual(run("check", *ids)[1]["reason"], "target_required")
+        # Changed values are found.
+        now_file = self.m / "now.json"
+        now_file.write_text(json.dumps({"number": "INV-007", "total": "1190.00"}))
+        code, out = run("check", *ids, "--toolkit", "local", "--workspace", "example-studio", "--payload", now_file)
+        self.assertEqual((code, out["reason"]), (1, "payload_changed"))
+
+    def test_a_local_document_needs_its_entity_and_its_file(self):
+        self.key = "invoice:CUST-1:INV-008"
+        ids, _ = self.save("invoices-3", target={"toolkit": "local"})
+        self.assertEqual(run("check", *ids, "--toolkit", "local")[1]["reason"], "target_not_pinned")
+        for n, bad in enumerate((None, "../other-seller/INV-009.pdf", "/tmp/INV-009.pdf")):
+            self.key = f"invoice:CUST-1:INV-01{n}"
+            ids, _ = self.save(f"invoices-1{n}", output=bad)
+            code, out = run("check", *ids, "--toolkit", "local", "--workspace", "example-studio")
+            self.assertEqual((code, out["reason"]), (1, "output_not_pinned"))
+
+    def test_an_app_invoice_keeps_the_app_checks(self):
+        ids, _ = self.save("invoices-4", target={"toolkit": "books_app", "workspace": "W-1"}, output=None)
+        self.assertEqual(run("check", *ids, "--toolkit", "local", "--workspace", "example-studio")[1]["reason"], "target_changed")
+        code, out = run("check", *ids, "--toolkit", "books_app", "--workspace", "W-1")
+        self.assertEqual((code, "output" in out), (0, False))
+
+
+class ClaimTests(Base):
+    """Each expense claim has a lasting id: same-value claims stay apart, a claim sent again is posted once."""
+
+    def setUp(self):
+        super().setUp()
+        self.e = self.entity()
+        self.m = self.e / "2026-11"
+        self.files = Path(self.tmp.name) / "receipts"
+        self.files.mkdir()
+
+    def receipt(self, name, text):
+        p = self.files / name
+        p.write_text(text)
+        return p
+
+    def claim(self, *more, employee="E-7"):
+        return run("claim", "--root", self.root, "--id", "example-trading", "--employee", employee, "--at", AT, *more)
+
+    def post(self, pid, keys):
+        self.proposal(self.m, pid, keys=keys)
+        code, out = run("approve", "--month-dir", self.m, "--proposal", pid, "--approver", "A Reviewer", "--at", AT)
+        self.assertEqual(code, 0, out)
+        answers = []
+        for k in keys:
+            ids = ("--month-dir", self.m, "--proposal", pid, "--item", k)
+            code, out = run("check", *ids, "--toolkit", "books_app")
+            if code == 0:
+                run("executed", *ids, "--result", "ok", "--ref", "X-1", "--at", AT)
+            answers.append(out.get("reason", "written"))
+        return answers
+
+    def test_two_claims_of_the_same_value_are_two_claims(self):
+        # One person, one day, the same amount, two receipts (two taxi rides).
+        a = self.claim("--receipt", self.receipt("ride-1.txt", "ride 1, 450.00"))[1]
+        b = self.claim("--receipt", self.receipt("ride-2.txt", "ride 2, 450.00"))[1]
+        self.assertEqual((a["new"], b["new"], a["same_receipt_as"], b["same_receipt_as"]), (True, True, [], []))
+        self.assertNotEqual(a["key"], b["key"])
+        self.assertEqual(self.post("claims-1", (a["key"], b["key"])), ["written", "written"])
+
+    def test_a_claim_sent_again_is_posted_once(self):
+        first = self.claim("--source", "form-row-12", "--receipt", self.receipt("meal.txt", "meal, 900.00"))[1]
+        self.assertEqual(self.post("claims-1", (first["key"],)), ["written"])
+        again = self.claim("--source", "form-row-12", "--receipt", self.receipt("meal-copy.txt", "meal, 900.00"))[1]
+        self.assertEqual((again["new"], again["id"], again["receipt_changed"]), (False, first["id"], False))
+        self.assertEqual(self.post("claims-2", (again["key"],)), ["already_executed"])
+        # With no source, the receipt itself names the claim.
+        r = self.receipt("fuel.txt", "fuel, 2000.00")
+        one, two = self.claim("--receipt", r)[1], self.claim("--receipt", r)[1]
+        self.assertEqual((one["new"], two["new"], two["id"]), (True, False, one["id"]))
+        self.assertEqual(len(json.loads((self.e / "payables" / "claims.json").read_text())["claims"]), 2)
+
+    def test_the_same_receipt_under_another_claim_is_flagged(self):
+        r = self.receipt("hotel.txt", "hotel, 7000.00")
+        mine = self.claim("--source", "form-row-1", "--receipt", r)[1]
+        # The same person on another form row, and another person, with the same receipt.
+        row = self.claim("--source", "form-row-9", "--receipt", r)[1]
+        other = self.claim("--receipt", r, employee="E-8")[1]
+        self.assertEqual((row["new"], row["same_receipt_as"]), (True, [mine["id"]]))
+        self.assertEqual((other["new"], other["same_receipt_as"]), (True, [mine["id"], row["id"]]))
+        # A claim that comes back with another receipt is shown as changed.
+        changed = self.claim("--source", "form-row-1", "--receipt", self.receipt("hotel-2.txt", "hotel, 7500.00"))[1]
+        self.assertEqual((changed["id"], changed["receipt_changed"]), (mine["id"], True))
+
+    def test_refusals(self):
+        self.assertEqual(self.claim()[1]["reason"], "employee_and_source_or_receipt_required")
+        self.assertEqual(self.claim("--source", "row-1", employee=" ")[1]["reason"], "employee_and_source_or_receipt_required")
+        code, out = run("claim", "--root", self.root, "--id", "nobody", "--employee", "E-7", "--source", "row-1")
+        self.assertEqual((code, out["reason"]), (1, "unknown_entity"))
+
+
 if __name__ == "__main__":
     unittest.main()

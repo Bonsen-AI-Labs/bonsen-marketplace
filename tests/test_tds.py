@@ -1,7 +1,10 @@
 """Tests for engine/tax/tds.py. Every vendor, rate and number here is made up."""
 
+import contextlib
+import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,6 +28,17 @@ TABLE = {
     },
 }
 FIRM = {"payee_type": "other", "has_tax_id": True, "resident": True}
+
+
+def cli(module, command, data, *more):
+    """Run a script the way a skill does: a JSON file in, the printed JSON back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "in.json"
+        src.write_text(json.dumps(data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main([command, "--in", str(src), *[str(m) for m in more]])
+    return code, json.loads(out.getvalue())
 
 
 def bill(i, vendor, kind, amount, day="2026-11-10", tax=0):
@@ -75,6 +89,25 @@ class Bills(unittest.TestCase):
         _, rows = run([bill("b1", "Oak Estates", "rent", 30000, day="2026-11-01"), bill("b2", "Oak Estates", "rent", 30000, day="2026-11-15"),
                        bill("b3", "Oak Estates", "rent", 30000, day="2026-12-01")], {"Oak Estates": FIRM})
         self.assertEqual([rows[i]["tax"] for i in ("b1", "b2", "b3")], [0, 3000, 0])
+
+    def test_a_split_batch_gives_the_same_tax_as_one_batch(self):
+        first, second = bill("b1", "Oak Estates", "rent", 30000, day="2026-11-01"), bill("b2", "Oak Estates", "rent", 30000, day="2026-11-15")
+        vendors = {"Oak Estates": FIRM}
+        _, together = cli(tds, "bills", {"table": TABLE, "bills": [first, second], "vendors": vendors})
+        # Posting run 2: the first bill is in the books already and comes back as history, with its date.
+        history = [{"vendor": "Oak Estates", "kind": "rent", "date": "2026-11-01", "amount": 30000, "withheld": False}]
+        code, split = cli(tds, "bills", {"table": TABLE, "bills": [second], "vendors": vendors, "history": history})
+        one, two = together["rows"][1], split["rows"][0]
+        self.assertEqual((code, two["tax"], two["reason"], two["review"]), (0, 3000, one["reason"], False))
+        self.assertEqual({k: two[k] for k in ("tax", "code", "rate", "base")}, {k: one[k] for k in ("tax", "code", "rate", "base")})
+        # A bill of an earlier month does not count toward this month.
+        history[0]["date"] = "2026-10-28"
+        _, out = cli(tds, "bills", {"table": TABLE, "bills": [second], "vendors": vendors, "history": history})
+        self.assertEqual((out["rows"][0]["tax"], out["rows"][0]["reason"]), (0, "below the threshold"))
+        # An earlier bill with no date: the month total is not known, so a person looks at it.
+        del history[0]["date"]
+        _, out = cli(tds, "bills", {"table": TABLE, "bills": [second], "vendors": vendors, "history": history})
+        self.assertEqual((out["rows"][0]["tax"], out["rows"][0]["review"], out["review"]), (0, True, ["b2"]))
 
     def test_tax_only_on_the_part_above_the_threshold(self):
         vendors = {"Mill Supply": {**FIRM, "paid_this_year": {"goods": 4900000}}}

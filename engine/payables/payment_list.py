@@ -3,9 +3,17 @@
 
 Python 3.9+, standard library only. JSON in, JSON out.
 
-    payment_list.py plan --in input.json [--out result.json] [--csv payout.csv]
+    payment_list.py plan   --in input.json [--out result.json]
+    payment_list.py export --in export.json --csv payout.csv [--out result.json]
 
-Input:
+`plan` only shows what could be paid. It writes no payout file: a file for the bank exists only
+after a person approved the rows. `export` input:
+  {"plan": { ... the saved result of `plan` ... },
+   "approved": ["<bill id>", ...]}          # the rows the user said yes to
+It writes exactly those rows, with the amounts of the plan. A bill that is not a "pay" row of the
+plan (short of cash, later, on hold, or unknown) is refused.
+
+`plan` input:
   {
     "as_of": "2026-11-28",
     "horizon_days": 7,                 # pay everything due up to as_of + horizon
@@ -126,28 +134,48 @@ def plan(data):
     }
 
 
-def write_csv(path, out):
+def export(data):
+    """The approved rows of a saved plan, and nothing else."""
+    rows = {str(r["id"]): r for r in data["plan"]["rows"]}
+    approved = [str(i) for i in data.get("approved") or []]
+    if not approved:
+        raise BadInput("no approved rows: nothing to export")
+    if len(set(approved)) != len(approved):
+        raise BadInput("a bill id is listed twice in `approved`")
+    bad = [i for i in approved if i not in rows or rows[i]["decision"] != "pay"]
+    if bad:
+        raise BadInput(f"not a pay row of the plan: {', '.join(bad)}. Build the plan again before these are paid.")
+    chosen = [rows[i] for i in approved]
+    return {"as_of": data["plan"]["as_of"], "rows": chosen, "count": len(chosen),
+            "total": num(sum((D(r["pay"]) for r in chosen), ZERO)),
+            "tax_to_withhold": num(sum((D(r["tax_to_withhold"]) for r in chosen), ZERO))}
+
+
+def write_csv(path, rows):
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["Vendor", "Beneficiary name", "Account ending", "Amount", "Reference", "Bill", "Pay by"])
-        for r in out["rows"]:
-            if r["decision"] == "pay":
-                p = r.get("payout") or {}
-                w.writerow([r["vendor"], p.get("name", ""), p.get("account_last4", ""), f"{D(r['pay']):.2f}", r["reference"], r["bill_number"], r["pay_by"]])
+        for r in rows:
+            p = r.get("payout") or {}
+            w.writerow([r["vendor"], p.get("name", ""), p.get("account_last4", ""), f"{D(r['pay']):.2f}", r["reference"], r["bill_number"], r["pay_by"]])
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("command", choices=["plan"])
+    p.add_argument("command", choices=["plan", "export"])
     p.add_argument("--in", dest="src", required=True)
     p.add_argument("--out")
-    p.add_argument("--csv", help="write the bills to pay as a CSV")
+    p.add_argument("--csv", help="export only: where to write the approved rows for the bank")
     a = p.parse_args(argv)
     try:
+        if (a.command == "export") != bool(a.csv):
+            raise BadInput("--csv goes with `export` only: the payout file is written after approval, from the approved rows")
         data = json.load(sys.stdin) if a.src == "-" else json.loads(Path(a.src).read_text(encoding="utf-8"))
-        out = plan(data)
-        if a.csv:
-            write_csv(a.csv, out)
+        if a.command == "plan":
+            out = plan(data)
+        else:
+            out = export(data)
+            write_csv(a.csv, out["rows"])
     except (BadInput, KeyError, ValueError, ArithmeticError, OSError) as e:
         print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
         return 1

@@ -20,10 +20,15 @@ number), books_only (credit not yet available: the supplier has not filed), port
                 "hsn", "taxable", "rate", "igst", "cgst", "sgst"}],
    "credit":  {"igst": 0, "cgst": 0, "sgst": 0},               # eligible credit of the month (matched rows)
    "opening_credit": {"igst": 0, "cgst": 0, "sgst": 0},        # credit ledger brought forward
+   "opening_outward_excess": {"igst": 0, "cgst": 0, "sgst": 0},   # last period's `outward_excess_carried_forward`
    "reverse_charge": {"igst": 0, "cgst": 0, "sgst": 0}}        # paid in cash, then claimed as credit
 
 Set-off order: IGST credit pays IGST, then CGST, then SGST. CGST credit pays CGST, then IGST.
 SGST credit pays SGST, then IGST. CGST and SGST credit never pay each other.
+
+Sales credit notes can make the outward tax of a head negative. That is never input credit: the
+tax due for the head is 0, the excess is carried to the next period as `outward_excess_carried_forward`
+(it lowers that period's outward tax), and the period is listed in `problems` for a person to confirm.
 
 Exit code 0 on success, 1 on wrong input. Tests: tests/test_gst.py.
 """
@@ -139,8 +144,23 @@ def gst_return(data):
             c["tax"] += tax_of(r)
     rc = {h: D((data.get("reverse_charge") or {}).get(h)) for h in HEADS}
     credit = {h: D((data.get("opening_credit") or {}).get(h)) + D((data.get("credit") or {}).get(h)) + rc[h] for h in HEADS}
-    due = dict(out_tax)
+    problems = []
+    opening_excess = {h: D((data.get("opening_outward_excess") or {}).get(h)) for h in HEADS}
+    for name, values in (("input credit", credit), ("reverse charge", rc), ("opening outward excess", opening_excess)):
+        for h in HEADS:
+            if values[h] < 0:
+                raise ValueError(f"{name} for {h} is negative ({num(values[h])}): a person must correct the input")
+    # Outward tax after the excess brought forward. Below zero it is carried on, never used as credit.
+    net_out = {h: out_tax[h] - opening_excess[h] for h in HEADS}
+    due = {h: max(ZERO, v) for h, v in net_out.items()}
+    excess = {h: max(ZERO, -v) for h, v in net_out.items()}
+    for h in HEADS:
+        if excess[h] > 0:
+            problems.append(f"{h}: credit notes are {num(excess[h])} more than the sales tax of the period. "
+                            f"Nothing is due for {h}, and {num(excess[h])} is carried forward to lower the next period's outward tax. "
+                            "It is not input credit. A person must confirm how the portal treats it.")
     used = {h: {t: ZERO for t in HEADS} for h in HEADS}
+    due_before = dict(due)
     for src, targets in (("igst", ("igst", "cgst", "sgst")), ("cgst", ("cgst", "igst")), ("sgst", ("sgst", "igst"))):
         for t in targets:
             x = min(credit[src], due[t])
@@ -157,7 +177,9 @@ def gst_return(data):
         "cash_to_pay": {**{h: num(v) for h, v in due.items()}, "reverse_charge": num(sum(rc.values(), ZERO)),
                         "total": num(sum(due.values(), ZERO) + sum(rc.values(), ZERO))},
         "credit_carried_forward": {h: num(v) for h, v in credit.items()},
-        "problems": [f"b2b invoice {n} has no customer tax id" for n in missing],
+        "outward_tax_after_excess": {h: num(v) for h, v in due_before.items()},
+        "outward_excess_carried_forward": {h: num(v) for h, v in excess.items()},
+        "problems": problems + [f"b2b invoice {n} has no customer tax id" for n in missing],
     }
 
 

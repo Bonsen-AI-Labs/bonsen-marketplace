@@ -1,12 +1,27 @@
 """Tests for engine/tax/gst.py. Every supplier, tax id and number here is made up."""
 
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine" / "tax"))
 import gst  # noqa: E402
+
+
+def cli(module, command, data, *more):
+    """Run a script the way a skill does: a JSON file in, the printed JSON back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "in.json"
+        src.write_text(json.dumps(data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main([command, "--in", str(src), *[str(m) for m in more]])
+    return code, json.loads(out.getvalue())
 
 
 def row(i, tax_id, number, taxable, igst=0, cgst=0, sgst=0, supplier="S"):
@@ -73,6 +88,28 @@ class Return(unittest.TestCase):
         out = gst.gst_return({"outward": [], "reverse_charge": {"igst": 180}, "opening_credit": {"igst": 20}})
         self.assertEqual(out["cash_to_pay"]["total"], 180)
         self.assertEqual(out["credit_carried_forward"]["igst"], 200)
+
+    def test_a_credit_note_month_never_makes_input_credit(self):
+        note = {"number": "CN-1", "customer_tax_id": "CUST-1", "kind": "b2b", "hsn": "9983", "rate": 18, "taxable": -100, "igst": -18}
+        code, month1 = cli(gst, "return", {"outward": [note]})                 # no opening credit, no credit of the month
+        self.assertEqual(code, 0)
+        self.assertEqual(month1["credit_used"]["igst"], {"igst": 0, "cgst": 0, "sgst": 0})
+        self.assertEqual(month1["credit_carried_forward"], {"igst": 0, "cgst": 0, "sgst": 0})
+        self.assertEqual(month1["outward_excess_carried_forward"], {"igst": 18, "cgst": 0, "sgst": 0})
+        self.assertEqual(month1["cash_to_pay"]["total"], 0)
+        self.assertEqual(len(month1["problems"]), 1)
+        self.assertIn("not input credit", month1["problems"][0])
+        # The next month reads both carried figures, as gst-returns.md says.
+        sale = {"number": "9", "customer_tax_id": "CUST-1", "kind": "b2b", "hsn": "9983", "rate": 18, "taxable": 1000, "igst": 180}
+        _, month2 = cli(gst, "return", {"outward": [sale], "opening_credit": month1["credit_carried_forward"],
+                                        "opening_outward_excess": month1["outward_excess_carried_forward"]})
+        self.assertEqual((month2["outward_tax"]["igst"], month2["outward_tax_after_excess"]["igst"]), (180, 162))
+        self.assertEqual((month2["cash_to_pay"]["igst"], month2["credit_used"]["igst"]["igst"]), (162, 0))
+        self.assertEqual((month2["outward_excess_carried_forward"]["igst"], month2["problems"]), (0, []))
+
+    def test_negative_credit_is_refused(self):
+        code, out = cli(gst, "return", {"outward": [], "credit": {"cgst": -50}})
+        self.assertEqual((code, out["ok"]), (1, False))
 
     def test_b2b_without_a_tax_id_is_a_problem(self):
         out = gst.gst_return({"outward": [{"number": "7", "kind": "b2b", "taxable": 100, "igst": 18}]})

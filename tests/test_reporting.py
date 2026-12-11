@@ -1,12 +1,27 @@
 """Tests for engine/reporting/reporting.py. Every account, party and number here is made up."""
 
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine" / "reporting"))
 import reporting as rp  # noqa: E402
+
+
+def cli(module, command, data, *more):
+    """Run a script the way a skill does: a JSON file in, the printed JSON back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "in.json"
+        src.write_text(json.dumps(data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main([command, "--in", str(src), *[str(m) for m in more]])
+    return code, json.loads(out.getvalue())
 
 
 def acct(name, kind, opening, closing, **more):
@@ -33,7 +48,8 @@ PERIOD = {"from": "2026-11-01", "to": "2026-11-30"}
 
 class Statements(unittest.TestCase):
     def setUp(self):
-        self.out = rp.statements({"period": PERIOD, "accounts": ACCOUNTS})
+        # Equipment was bought and the loan repaid: a person read those entries and all went through the bank.
+        self.out = rp.statements({"period": PERIOD, "accounts": ACCOUNTS, "non_cash_reviewed": True})
 
     def test_profit_and_loss(self):
         pl = self.out["profit_and_loss"]
@@ -64,9 +80,41 @@ class Statements(unittest.TestCase):
     def test_a_trial_balance_that_does_not_balance_is_reported(self):
         accounts = [dict(a) for a in ACCOUNTS]
         accounts[5]["closing"] = 290000
-        out = rp.statements({"period": PERIOD, "accounts": accounts})
+        out = rp.statements({"period": PERIOD, "accounts": accounts, "non_cash_reviewed": True})
         self.assertFalse(out["balance_sheet"]["balanced"])
         self.assertEqual(len(out["problems"]), 2)
+
+    def test_a_purchase_with_no_cash_is_not_shown_as_cash(self):
+        # One pair of trial balances, two stories: equipment of 100 and a loan of 100, the bank unchanged.
+        accounts = [acct("Bank", "cash", 500, 500), acct("Equipment", "fixed_asset", 0, 100),
+                    acct("Loan", "long_term_liability", 0, -100), acct("Capital", "equity", -500, -500)]
+        data = {"period": PERIOD, "accounts": accounts}
+        # With no evidence the section totals are not presented as verified.
+        code, out = cli(rp, "statements", data)
+        cf = out["cash_flow"]
+        self.assertEqual((code, cf["agrees_with_cash_accounts"], cf["sections_verified"]), (0, True, False))
+        self.assertEqual(len(out["problems"]), 1)
+        self.assertIn("not verified", out["problems"][0])
+        # Story 1: the lender paid the supplier directly. No cash moved in either section.
+        item = {"description": "Machine paid for by the lender", "amount": 100, "asset": "fixed_asset", "funded_by": "long_term_liability"}
+        _, out = cli(rp, "statements", {**data, "non_cash_items": [item], "non_cash_reviewed": True})
+        cf = out["cash_flow"]
+        self.assertEqual((cf["investing"], cf["financing"], cf["net_change"], cf["sections_verified"]), (0, 0, 0, True))
+        self.assertEqual((cf["non_cash_items"], cf["agrees_with_cash_accounts"], out["problems"]), ([item], True, []))
+        # Story 2: the loan reached the bank, then the bank paid for the machine. Both are cash.
+        _, out = cli(rp, "statements", {**data, "non_cash_reviewed": True})
+        cf = out["cash_flow"]
+        self.assertEqual((cf["investing"], cf["financing"], cf["net_change"], cf["sections_verified"], out["problems"]), (-100, 100, 0, True, []))
+        # Bought on supplier credit: taken out of investing and out of the change in payables.
+        on_credit = [acct("Bank", "cash", 500, 500), acct("Equipment", "fixed_asset", 0, 100), acct("Suppliers", "payable", 0, -100), acct("Capital", "equity", -500, -500)]
+        _, out = cli(rp, "statements", {"period": PERIOD, "accounts": on_credit,
+                                        "non_cash_items": [{**item, "funded_by": "payable"}]})
+        cf = out["cash_flow"]
+        self.assertEqual((cf["operating"], cf["investing"], cf["working_capital"]["payables"], out["problems"]), (0, 0, 0, []))
+        # A month with only depreciation needs no evidence.
+        quiet = [acct("Bank", "cash", 500, 500), acct("Equipment", "fixed_asset", 100, 90), acct("Depreciation", "expense", 0, 10, non_cash=True), acct("Capital", "equity", -600, -600)]
+        _, out = cli(rp, "statements", {"period": PERIOD, "accounts": quiet})
+        self.assertEqual((out["cash_flow"]["sections_verified"], out["problems"]), (True, []))
 
     def test_burn_and_runway(self):
         out = rp.statements({"period": PERIOD, "accounts": [acct("Salaries", "expense", 0, 50000), acct("Bank", "cash", 200000, 150000), acct("Capital", "equity", -200000, -200000)]})
@@ -131,6 +179,20 @@ class Forecast(unittest.TestCase):
         self.assertEqual(out["assumptions"]["Salaries"], "average of the last 3 months")
         self.assertEqual(out["totals"]["profit"], 160443.2)
         self.assertIn("new joiner", out["known_changes"][0])
+
+    def test_a_percentage_line_follows_the_known_changes_of_its_source(self):
+        base = {"history": [{"month": "2026-11", "lines": {"Sales": 100000, "Hosting": 4000}}], "types": {"Sales": "income"}, "months": 3,
+                "lines": {"Sales": {"method": "last"}, "Hosting": {"method": "percent_of", "of": "Sales", "percent": 4}}}
+        # A lasting increase of sales from the first month.
+        _, out = cli(rp, "forecast", {**base, "known": [{"month": "2026-12", "line": "Sales", "amount": 100000}]})
+        self.assertEqual([(m["income"], m["lines"]["Hosting"], m["profit"]) for m in out["months"]], [(200000, 8000, 192000)] * 3)
+        # A one-month override of sales changes hosting in that month only.
+        _, out = cli(rp, "forecast", {**base, "known": [{"month": "2027-01", "line": "Sales", "amount": 150000, "mode": "set"}]})
+        self.assertEqual([(m["income"], m["lines"]["Hosting"], m["profit"]) for m in out["months"]],
+                         [(100000, 4000, 96000), (150000, 6000, 144000), (100000, 4000, 96000)])
+        # A known change of the percentage line itself is applied after it is worked out.
+        _, out = cli(rp, "forecast", {**base, "known": [{"month": "2026-12", "line": "Sales", "amount": 100000}, {"month": "2027-02", "line": "Hosting", "amount": 500}]})
+        self.assertEqual([m["lines"]["Hosting"] for m in out["months"]], [8000, 8000, 8500])
 
     def test_bad_input(self):
         history = [{"month": "2026-11", "lines": {"Sales": 1}}]

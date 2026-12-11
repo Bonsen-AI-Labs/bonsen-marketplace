@@ -19,6 +19,13 @@ the accounting app and passes it here; every total, ratio and variance is worked
   Classes: income, other_income, cost_of_sales, expense, other_expense, tax_expense, cash, receivable,
   current_asset, fixed_asset, other_asset, payable, current_liability, long_term_liability, equity.
   `non_cash` marks an expense with no payment, like depreciation.
+  Two trial balances cannot tell a purchase paid in cash from one that a loan, a supplier or new
+  shares paid for directly. So the investing and financing totals are `verified` only with evidence:
+   "non_cash_items": [{"description": "Machine paid for by the lender", "amount": 100,
+                       "asset": "fixed_asset", "funded_by": "long_term_liability"}],
+   "non_cash_reviewed": true        # a person or the run read the period's entries on these accounts
+  Each item is taken out of both sections it touched and listed apart. `funded_by` is
+  long_term_liability, equity, payable or current_liability.
 
 `flux` input:
   {"labels": {"current": "2026-11", "prior": "2026-10"}, "thresholds": {"amount": 5000, "percent": 10},
@@ -164,10 +171,27 @@ def statements(data):
     operating = p["net_profit"] + non_cash + sum(working.values(), ZERO)
     investing = -moved["fixed_asset"] - moved["other_asset"] - non_cash
     financing = -moved["long_term_liability"] - moved["equity"]
+    # What the balances alone cannot prove: a change in assets bought, loans or equity may be cash or not.
+    touched = [label for label, value in (("fixed and other assets", investing), ("long-term liabilities", moved["long_term_liability"]),
+                                          ("equity", moved["equity"])) if value != 0]
+    non_cash_items = []
+    for item in data.get("non_cash_items") or []:
+        amount, asset, funded = D(item["amount"]), item.get("asset", "fixed_asset"), item.get("funded_by")
+        if amount <= 0 or asset not in ("fixed_asset", "other_asset") or funded not in ("long_term_liability", "equity", "payable", "current_liability"):
+            raise BadInput(f"non-cash item {item.get('description')!r}: give a positive amount, asset (fixed_asset, other_asset) and funded_by")
+        investing += amount                     # no cash left for this purchase
+        if funded in ("long_term_liability", "equity"):
+            financing -= amount                 # and no cash came in for it
+        else:
+            working[funded] -= amount
+            operating -= amount
+        non_cash_items.append({"description": item.get("description", ""), "amount": num(amount), "asset": asset, "funded_by": funded})
+    verified = not touched or bool(data.get("non_cash_reviewed")) or bool(non_cash_items)
     cash_change = moved["cash"]
     cash_opening = sum((D(a.get("opening")) for a in by_class["cash"]), ZERO)
     check = operating + investing + financing - cash_change
     cash_flow = {"net_profit": num(p["net_profit"]), "non_cash_costs": num(non_cash),
+                 "non_cash_items": non_cash_items, "sections_verified": verified,
                  "working_capital": {"receivables": num(working["receivable"]), "other_current_assets": num(working["current_asset"]),
                                      "payables": num(working["payable"]), "other_current_liabilities": num(working["current_liability"])},
                  "operating": num(operating), "investing": num(investing), "financing": num(financing),
@@ -189,6 +213,10 @@ def statements(data):
         problems.append(f"the balance sheet is out by {num(difference)}: the trial balance given does not balance, or an account is missing")
     if not cash_flow["agrees_with_cash_accounts"]:
         problems.append(f"the cash flow is out by {num(check)} against the cash accounts: an opening balance is wrong or missing")
+    if not verified:
+        problems.append(f"the investing and financing totals are not verified: {', '.join(touched)} changed, and the balances alone cannot tell "
+                        "a cash purchase from one paid for directly by a loan, a supplier or new shares. Read the period's entries on these "
+                        "accounts, give each one with no bank line as `non_cash_items`, then set `non_cash_reviewed`.")
     return {"period": data["period"], "days": days, "profit_and_loss": profit_and_loss, "balance_sheet": balance_sheet,
             "cash_flow": cash_flow, "ratios": ratios, "problems": problems}
 
@@ -294,25 +322,43 @@ def forecast(data):
         else:
             raise BadInput(f"line {name!r}: unknown method {method!r}")
         series[name], assumptions[name] = values, text
-    for name, rule in later:
-        if rule.get("of") not in series:
-            raise BadInput(f"line {name!r}: percent_of needs another forecast line, got {rule.get('of')!r}")
-        series[name] = [v * D(rule["percent"]) / 100 for v in series[rule["of"]]]
-        assumptions[name] = f"{rule['percent']}% of {rule['of']}"
     notes = []
-    for k in data.get("known") or []:
+    known = data.get("known") or []
+    for k in known:
         if k["month"] not in months:
             raise BadInput(f"known change for {k['line']!r}: {k['month']} is outside the forecast months")
-        i = months.index(k["month"])
-        series.setdefault(k["line"], [ZERO] * len(months))
-        assumptions.setdefault(k["line"], "known amounts only")
-        if k.get("mode", "add") == "set":
-            series[k["line"]][i] = D(k["amount"])
-        else:                                   # a lasting change: from that month on
-            for j in range(i, len(months)):
-                series[k["line"]][j] += D(k["amount"])
-        notes.append(f"{k['line']}: {'set to' if k.get('mode') == 'set' else 'changed by'} {num(D(k['amount']))} {'in' if k.get('mode') == 'set' else 'from'} {k['month']}"
-                     + (f" ({k['note']})" if k.get("note") else ""))
+
+    def apply_known(name):
+        for k in known:
+            if k["line"] != name:
+                continue
+            i = months.index(k["month"])
+            if k.get("mode", "add") == "set":
+                series[name][i] = D(k["amount"])
+            else:                                   # a lasting change: from that month on
+                for j in range(i, len(months)):
+                    series[name][j] += D(k["amount"])
+            notes.append(f"{name}: {'set to' if k.get('mode') == 'set' else 'changed by'} {num(D(k['amount']))} {'in' if k.get('mode') == 'set' else 'from'} {k['month']}"
+                         + (f" ({k['note']})" if k.get("note") else ""))
+
+    percent_lines = {name for name, _ in later}
+    for k in known:                             # a line that exists only as known amounts
+        if k["line"] not in series and k["line"] not in percent_lines:
+            series[k["line"]] = [ZERO] * len(months)
+            assumptions[k["line"]] = "known amounts only"
+    for name in list(series):
+        apply_known(name)
+    # A percentage line is worked out after the known changes of the line it follows, then takes its own.
+    while later:
+        ready = [(name, rule) for name, rule in later if rule.get("of") in series]
+        if not ready:
+            name, rule = later[0]
+            raise BadInput(f"line {name!r}: percent_of needs another forecast line, got {rule.get('of')!r}")
+        for name, rule in ready:
+            series[name] = [v * D(rule["percent"]) / 100 for v in series[rule["of"]]]
+            assumptions[name] = f"{rule['percent']}% of {rule['of']}, after its known changes"
+            apply_known(name)
+        later = [x for x in later if x not in ready]
     out_months = []
     for i, month in enumerate(months):
         lines = {n: num(series[n][i]) for n in series}

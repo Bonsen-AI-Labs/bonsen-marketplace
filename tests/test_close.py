@@ -1,7 +1,10 @@
 """Tests for engine/close/close.py. Every task, rule and date here is made up."""
 
+import contextlib
+import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,6 +19,21 @@ TEMPLATE = {"phases": ["collect", "record", "report", "lock"], "lock_task": "clo
     {"key": "pay.run", "name": "Payroll", "phase": "record", "needs": "payroll"},
     {"key": "report.statements", "name": "Statements", "phase": "report", "after": ["bank.reconcile", "pay.run"]},
     {"key": "close.lock", "name": "Lock", "phase": "lock", "after": ["report.statements"]}]}
+
+
+def cli(module, command, data, *more):
+    """Run a script the way a skill does: a JSON file in, the printed JSON back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "in.json"
+        src.write_text(json.dumps(data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main([command, "--in", str(src), *[str(m) for m in more]])
+    return code, json.loads(out.getvalue())
+
+
+SHIPPED = json.loads((ROOT / "engine" / "close" / "close_checklist.json").read_text())
+SHIPPED_PACK = json.loads((ROOT / "engine" / "packs" / "in" / "in_calendar.json").read_text())
 
 
 def task(status, note=""):
@@ -70,8 +88,55 @@ class Checklist(unittest.TestCase):
                 self.assertLess(keys.index(a), keys.index(t["key"]), t["key"])
             self.assertRegex(t["key"], r"^[a-z0-9-]+(\.[A-Za-z0-9_-]+)+$")
         self.assertIn(template["lock_task"], keys)
-        out = close.checklist({"template": template, "close": {}, "registrations": ["tds", "gst", "payroll", "sales", "claims"]})
+        out = close.checklist({"template": template, "close": {}, "registrations": ["tds", "gst", "payroll", "sales", "claims"], "parts": {"bank_accounts": ["1111"]}})
         self.assertEqual(len(out["tasks"]), len(keys))
+
+    def shipped_month(self, accounts_done):
+        """Every task of the shipped template done, with the bank tasks recorded for the given accounts only."""
+        per = [t["key"] for t in SHIPPED["tasks"] if t.get("per")]
+        tasks = {t["key"]: task("done") for t in SHIPPED["tasks"] if t["key"] != SHIPPED["lock_task"] and t["key"] not in per}
+        tasks.update({f"{k}.{a}": task("done") for k in per for a in accounts_done})
+        return {"template": SHIPPED, "close": {"schema": 1, "month": "2026-11", "tasks": tasks}, "registrations": ["tds", "gst_monthly", "payroll", "sales", "claims"]}
+
+    def test_every_expected_bank_account_is_needed(self):
+        data = self.shipped_month(["1111"])
+        code, out = cli(close, "checklist", {**data, "parts": {"bank_accounts": ["1111", "2222"]}})
+        rows = {t["key"]: t for t in out["tasks"]}
+        self.assertEqual((code, out["ready_to_lock"]), (0, False))
+        self.assertEqual(out["blocks_lock"], ["bank-and-recon.convert", "bank-and-recon.reconcile"])
+        self.assertEqual((rows["bank-and-recon.reconcile"]["status"], rows["bank-and-recon.reconcile"]["missing_parts"]), ("in_progress", ["2222"]))
+        self.assertIn("not recorded yet: 2222", rows["bank-and-recon.reconcile"]["note"])
+        # The adjusting entries wait for the reconciliation of every account, not of the first one.
+        self.assertEqual(rows["close-month.adjust"]["waits_for"], ["bank-and-recon.reconcile"])
+        code, out = cli(close, "checklist", {**self.shipped_month(["1111", "2222"]), "parts": {"bank_accounts": ["1111", "2222"]}})
+        self.assertEqual((out["ready_to_lock"], out["blocks_lock"]), (True, []))
+        # Without the list of accounts the script cannot know what is missing, so it refuses.
+        code, out = cli(close, "checklist", data)
+        self.assertEqual((code, out["ok"]), (1, False))
+        self.assertIn("parts.bank_accounts", out["error"])
+
+    def test_one_registration_model_for_the_tasks_and_the_dates(self):
+        window = {"pack": SHIPPED_PACK, "from": "2026-12-01", "to": "2027-01-31"}
+        for registrations, dates, not_dates in ((["tds", "gst_monthly"], {"gst_outward", "gst_summary"}, {"gst_outward_quarterly"}),
+                                                (["tds", "gst_quarterly"], {"gst_outward_quarterly", "gst_summary_quarterly", "gst_quarterly_payment"}, {"gst_summary"})):
+            with self.subTest(registrations=registrations):
+                data = {"template": SHIPPED, "close": {}, "registrations": registrations, "parts": {"bank_accounts": []}}
+                _, tracker = cli(close, "checklist", data)
+                keys = {t["key"] for t in tracker["tasks"]}
+                self.assertTrue({"tax-compliance.gst-match", "tax-compliance.gst-returns"} <= keys)
+                self.assertFalse(tracker["ready_to_lock"])
+                self.assertIn("tax-compliance.gst-returns", tracker["blocks_lock"])
+                code, cal = cli(close, "calendar", {**window, "registrations": registrations})
+                got = {r["key"] for r in cal["rows"]}
+                self.assertEqual(code, 0)
+                self.assertTrue(dates <= got, got)
+                self.assertFalse(not_dates & got)
+        # `gst` with no frequency: the tasks are there, and the calendar refuses to leave the dates out without a word.
+        _, tracker = cli(close, "checklist", {"template": SHIPPED, "close": {}, "registrations": ["gst"], "parts": {"bank_accounts": []}})
+        self.assertIn("tax-compliance.gst-returns", {t["key"] for t in tracker["tasks"]})
+        code, cal = cli(close, "calendar", {**window, "registrations": ["gst"]})
+        self.assertEqual(code, 1)
+        self.assertIn("gst_monthly, gst_quarterly", cal["error"])
 
 
 PACK = {"year_start_month": 4, "as_of": "2026-01-01", "rules": [
@@ -90,7 +155,7 @@ class Calendar(unittest.TestCase):
     def test_dates_and_exceptions(self):
         out = calendar()
         got = [(r["due"], r["key"], r["period"]) for r in out["rows"]]
-        self.assertEqual(got, [("2026-12-07", "withheld", "2026-11"), ("2026-12-15", "instalment", "2026"), ("2027-01-07", "withheld", "2026-12"),
+        self.assertEqual(got, [("2026-12-07", "withheld", "2026-11"), ("2026-12-15", "instalment", "2026-12-15"), ("2027-01-07", "withheld", "2026-12"),
                                ("2027-01-31", "statement", "2026-Q3"), ("2027-02-07", "withheld", "2027-01"), ("2027-03-07", "withheld", "2027-02"),
                                ("2027-04-30", "withheld", "2027-03"), ("2027-05-07", "withheld", "2027-04"), ("2027-05-31", "statement", "2026-Q4")])
 
@@ -100,6 +165,20 @@ class Calendar(unittest.TestCase):
         self.assertEqual(out["overdue"], ["withheld:2026-11"])
         out = calendar(done=["withheld:2026-11"])
         self.assertEqual((out["rows"][0]["status"], out["overdue"]), ("done", []))
+
+    def test_each_instalment_is_marked_done_on_its_own(self):
+        data = {"pack": SHIPPED_PACK, "registrations": ["advance_tax"], "from": "2026-04-01", "to": "2027-03-31", "as_of": "2026-12-20"}
+        _, out = cli(close, "calendar", data)
+        june = next(r for r in out["rows"] if r["due"] == "2026-06-15")
+        self.assertEqual(june["done_key"], "advance_tax:2026-06-15")
+        self.assertEqual(len({r["done_key"] for r in out["rows"]}), 4)
+        _, out = cli(close, "calendar", {**data, "done": [june["done_key"]]})      # the user paid June, and only June
+        self.assertEqual([(r["due"], r["status"]) for r in out["rows"]],
+                         [("2026-06-15", "done"), ("2026-09-15", "overdue"), ("2026-12-15", "overdue"), ("2027-03-15", "upcoming")])
+        self.assertEqual(out["overdue"], ["advance_tax:2026-09-15", "advance_tax:2026-12-15"])
+        # A rule with one date a year keeps the year as its period.
+        _, out = cli(close, "calendar", {**data, "registrations": ["llp"]})
+        self.assertEqual(sorted(r["done_key"] for r in out["rows"]), ["llp_accounts:2026", "llp_annual_return:2026"])
 
     def test_quarter_end_is_skipped_and_day_is_clamped(self):
         out = close.calendar({"pack": PACK, "registrations": ["quarterly", "tds"], "from": "2026-05-01", "to": "2026-08-31"})

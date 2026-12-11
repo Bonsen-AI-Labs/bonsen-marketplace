@@ -1,7 +1,10 @@
 """Tests for engine/tax/advance_tax.py. Every rate and number here is made up."""
 
+import contextlib
+import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,6 +16,17 @@ TABLE = {"as_of": "2026-01-01",
          "entity_types": {"firm": {"rate": 30, "surcharge": [{"above": 1000000, "rate": 10}], "cess_percent": 4}, "company": {"rate": None, "cess_percent": 4}},
          "advance_tax": {"min_liability": 10000, "instalments": [{"due": "06-15", "cumulative_percent": 15}, {"due": "09-15", "cumulative_percent": 45},
                                                                {"due": "12-15", "cumulative_percent": 75}, {"due": "03-15", "cumulative_percent": 100}]}}
+
+
+def cli(module, command, data, *more):
+    """Run a script the way a skill does: a JSON file in, the printed JSON back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "in.json"
+        src.write_text(json.dumps(data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main([command, "--in", str(src), *[str(m) for m in more]])
+    return code, json.loads(out.getvalue())
 
 
 def estimate(**more):
@@ -31,6 +45,22 @@ class Estimate(unittest.TestCase):
                           ("2026-12-15", 105000, 51000, None, "next"), ("2027-03-15", 140000, 51000, None, "later")])
         self.assertEqual(out["pay_now"], {"due": "2026-12-15", "amount": 54000})
         self.assertTrue(any("interest" in n for n in out["notes"]))
+
+    def test_a_later_payment_does_not_change_an_earlier_estimate(self):
+        table = {"entity_types": {"firm": {"rate": 10}}, "advance_tax": {"min_liability": 0, "instalments": [
+            {"due": "06-15", "cumulative_percent": 15}, {"due": "12-15", "cumulative_percent": 100}]}}
+        data = {"table": table, "entity_type": "firm", "tax_year_start": "2026-04-01", "as_of": "2026-06-01", "projected_profit": 1000}
+        _, before = cli(at, "estimate", data)
+        self.assertEqual((before["net_tax"], before["pay_now"], before["balance_for_the_year"]), (100, {"due": "2026-06-15", "amount": 15}, 100))
+        # The same June estimate, run again after a December payment was recorded in the books.
+        _, after = cli(at, "estimate", {**data, "paid": [{"date": "2026-12-15", "amount": 100}, {"date": "2026-03-20", "amount": 40}]})
+        for k in ("pay_now", "balance_for_the_year", "paid", "instalments"):
+            self.assertEqual(after[k], before[k], k)
+        self.assertEqual(after["paid_not_counted"], [{"date": "2026-03-20", "amount": 40}, {"date": "2026-12-15", "amount": 100}])
+        self.assertTrue(any("not counted" in n for n in after["notes"]))
+        # On the day itself and after, the payment counts.
+        _, later = cli(at, "estimate", {**data, "as_of": "2026-12-15", "paid": [{"date": "2026-12-15", "amount": 100}]})
+        self.assertEqual((later["paid"], later["balance_for_the_year"]), (100, 0))
 
     def test_profit_to_date_is_scaled_to_the_year(self):
         out = estimate(profit_to_date=400000, months_to_date=8)
