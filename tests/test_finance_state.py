@@ -405,6 +405,7 @@ class ApprovalTests(Base):
         run("executed", "--month-dir", self.m, "--proposal", "bills-1", "--item", self.k1, "--result", "ok", "--ref", "B-100", "--at", AT)
         code, out = self.check(self.k1)
         self.assertEqual((code, out["reason"]), (1, "already_executed"))
+        self.assertEqual((out["proposal"], out["payload"]), ("bills-1", {"total": 100}))   # the approved values, for steps after the write
         self.assertEqual(self.check(self.k2)[0], 0)
         if jsonschema:
             jsonschema.validate(self.data, schema("proposal"))
@@ -485,7 +486,8 @@ class ApprovalTests(Base):
         run("executed", "--month-dir", self.m, "--proposal", "bills-1", "--item", self.k1, "--result", "ok")
         self.proposal(self.m, "bills-2", keys=(self.k1,))
         run("approve", "--month-dir", self.m, "--proposal", "bills-2", "--approver", "A Reviewer")
-        self.assertEqual(run("check", "--month-dir", self.m, "--proposal", "bills-2", "--item", self.k1, "--toolkit", "books_app")[1]["reason"], "already_executed")
+        out = run("check", "--month-dir", self.m, "--proposal", "bills-2", "--item", self.k1, "--toolkit", "books_app")[1]
+        self.assertEqual((out["reason"], out["proposal"], "payload" in out), ("already_executed", "bills-1", False))   # the values are given only to the proposal that wrote them
 
     def test_a_write_that_stopped_is_finished_only_by_its_own_proposal(self):
         run("approve", "--month-dir", self.m, "--proposal", "bills-1", "--approver", "A Reviewer")
@@ -589,6 +591,29 @@ class LockCycleTests(Base):
             code, out = run(*change)
             self.assertEqual((code, out["reason"]), (1, "month_locked"))
         self.assertEqual(run("status", "--month-dir", self.m)[1]["lock_cycle"], 1)
+        # The same status again is no change at all: the note a person gave to lock, and its time, are kept.
+        m2 = self.entity("second-co") / "2026-11"
+        self.m, first = m2, self.m
+        run("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "blocked", "--note", "two bills wait for the vendor", "--at", AT)
+        self.lock_with_note = "locked with ap-bills.post open: the user said so"
+        key = "lock:2026-11:1"
+        p = m2 / "proposals" / "lock-1.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"id": "lock-1", "kind": "lock", "skill": "close-month", "month": "2026-11", "target": TARGET,
+                                 "items": [{"key": key, "action": "lock_period", "payload": {"lock_date": "2026-11-30"}}]}))
+        ids = ("--month-dir", m2, "--proposal", "lock-1", "--item", key)
+        run("approve", *ids[:4], "--approver", "A Reviewer", "--at", AT)
+        run("executed", *ids, "--result", "ok", "--at", AT)
+        done = ("status", "--month-dir", m2, "--task", "close-month.lock", "--status", "done")
+        self.assertEqual(run(*done, "--note", self.lock_with_note, "--at", AT)[0], 0)
+        before = (m2 / "close.json").read_text()
+        for retry in (done, (*done, "--note", "another reason"), (*done, "--at", "2026-12-01T08:00:00Z"),
+                      ("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "blocked", "--note", "all good now")):
+            code, out = run(*retry)
+            self.assertEqual((code, out["tasks"]["close-month.lock"]), (0, {"status": "done", "note": self.lock_with_note, "updated_at": AT}))
+            self.assertEqual((m2 / "close.json").read_text(), before)
+        self.assertEqual(run("status", "--month-dir", m2, "--task", "ap-bills.post", "--status", "done")[1]["reason"], "month_locked")
+        self.m = first
         # After a reopen the tasks move again, and `done` waits for the lock of the new cycle.
         run("reopen", "--month-dir", self.m, "--approver", "A Reviewer", "--reason", "a late bill", "--at", AT)
         self.assertEqual(run(*task, "--status", "done")[0], 0)

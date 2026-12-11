@@ -393,9 +393,9 @@ def cmd_status(a):
             raise Refused("blocked_needs_note")
         if not re.match(r"^[a-z0-9-]+(\.[A-Za-z0-9_-]+)+$", a.task):
             raise Refused("bad_task", hint="<skill>.<mode>[.<account>]")
-        guard_lock(d, close, a.task, a.status)
-        close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
-        write_json(path, close)
+        if not guard_lock(d, close, a.task, a.status):  # in a locked month the same status again changes nothing
+            close["tasks"][a.task] = {"status": a.status, "note": a.note or "", "updated_at": now(a.at)}
+            write_json(path, close)
     open_tasks = sorted(t for t, v in close["tasks"].items() if v["status"] != "done")
     log = events(d)
     unfinished = [{"proposal": pid, "item": key, **progress(log, pid, digest, key)} for key, pid, digest in open_writes(log)]
@@ -405,11 +405,15 @@ def cmd_status(a):
 
 def guard_lock(d, close, task, status):
     """The tracker never says more, or less, than the approval log: a month is `done` locked only after the
-    lock of its current cycle was written, and a locked month's tasks change only after `reopen`."""
+    lock of its current cycle was written, and a locked month's tasks change only after `reopen`.
+
+    Returns True when nothing is to be written: the month is locked and the task has this status already.
+    Its note (for a lock, the reason a person gave to lock with a task open) and its time are evidence.
+    """
     recorded = (close["tasks"].get(task) or {}).get("status")
     locked = (close["tasks"].get(LOCK_TASK) or {}).get("status") == "done"
     if status == recorded:
-        return  # a retry of the same status changes nothing that matters
+        return locked
     if locked:
         raise Refused("month_locked", task=task, hint="the month is locked. Reopen it first: reopen --month-dir ... --approver ... --reason ...")
     if task == LOCK_TASK and status == "done":
@@ -419,6 +423,7 @@ def guard_lock(d, close, task, status):
         if not any(e["event"] == "executed" and e["item"] in names and e["result"] == "ok" for e in log):
             raise Refused("lock_not_executed", lock_item=f"lock:{d.name}:{cycle}",
                           hint="the lock is done only after its approved item was written: approve, check, lock the period in the app, executed")
+    return False
 
 
 def lock_cycle(log):
@@ -538,7 +543,12 @@ def verdict(d, pid, key):
     names = same_write(d.name, key)
     done = [e for e in log if e["event"] == "executed" and e["item"] in names and e["result"] == "ok"]
     if done:
-        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""), **({"written_as": done[-1]["item"]} if done[-1]["item"] != key else {}))
+        # The proposal that wrote the item, unchanged since: give its approved values back, so steps that
+        # follow the write (a file, a register) are finished from what was approved and from nothing newer.
+        mine = (done[-1]["proposal"], done[-1].get("hash"), done[-1]["item"]) == (pid, digest, key)
+        raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""), proposal=done[-1]["proposal"],
+                      **({"payload": next(i for i in prop["items"] if i["key"] == key).get("payload") or {}} if mine else {}),
+                      **({"written_as": done[-1]["item"]} if done[-1]["item"] != key else {}))
     stopped = [w for w in open_writes(log) if w[0] in names and w != (key, pid, digest)]
     if stopped:  # only the approved proposal that started a write may finish it
         other_key, other, other_digest = stopped[0]

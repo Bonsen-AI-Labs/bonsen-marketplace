@@ -62,8 +62,7 @@ class FakeBooks:
 def post_payroll(app, entity, chart):
     """post.md, step by step. Returns what the report would say."""
     m = entity / MONTH
-    result_file = m / "payroll" / "result.json"
-    result = json.loads(result_file.read_text())
+    posted = m / "payroll" / "posted.json"
     # Resume first: a proposal of the month that holds the payroll journal and was approved.
     approved = [e for e in fs.events(m) if e["event"] == "approved" and KEY in e["items"]]
     pid = approved[-1]["proposal"] if approved else "payroll-1"
@@ -71,8 +70,11 @@ def post_payroll(app, entity, chart):
     answer = call(fs, "check", *ids, "--toolkit", "books_app") if approved else {"reason": "not_proposed"}
     if answer.get("reason") == "already_executed":
         journal_id = answer["ref"]                      # the journal is in the books: only the local steps may be missing
+        if "payload" not in answer:
+            return "needs the user: the approved pay sheet cannot be read back"
     else:
-        if not answer.get("ok"):                        # a first run: steps 1 to 3
+        if not answer.get("ok"):                        # a first run: steps 2 to 4
+            result = json.loads((m / "payroll" / "result.json").read_text())
             check_in = m / "payroll" / "journal-check.json"
             check_in.write_text(json.dumps({"journals": [result["journal"]], "accounts": chart, "period": MONTH,
                                             "posted_references": [j["reference"] for j in app.journals.values()]}))
@@ -82,28 +84,29 @@ def post_payroll(app, entity, chart):
             p = m / "proposals" / f"{pid}.json"
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(json.dumps({"id": pid, "kind": "payroll", "skill": "payroll", "month": MONTH, "target": {"toolkit": "books_app"},
-                                     "items": [{"key": KEY, "action": "create_journal", "payload": result["journal"]}]}))
+                                     "items": [{"key": KEY, "action": "create_journal", "payload": result["posting"]}]}))
             call(fs, "approve", *ids[:4], "--approver", "A Reviewer")       # the user said yes
             answer = call(fs, "check", *ids, "--toolkit", "books_app")
-        payload = answer["payload"]
+        journal = answer["payload"]["journal"]
         progress = answer["progress"] or {"step": None, "ref": ""}
         journal_id = progress["ref"]
         if not journal_id:
-            found = app.find(payload["reference"]) if progress["step"] == "started" else []
+            found = app.find(journal["reference"]) if progress["step"] == "started" else []
             if found:                                   # the create reached the app before the run stopped
                 journal_id = found[0]
             else:
                 call(fs, "step", *ids, "--step", "started")
-                journal_id = app.create_journal(payload)
+                journal_id = app.create_journal(journal)
             call(fs, "step", *ids, "--step", "created", "--ref", journal_id)
-        if app.journals[journal_id]["lines"] != payload["lines"]:
+        if app.journals[journal_id]["lines"] != journal["lines"]:
             return f"needs the user: {journal_id} differs from the approved journal"
         call(fs, "executed", *ids, "--result", "ok", "--ref", journal_id)
         app.stop("after_journal")
-    # Steps 4 and 5: safe to run again.
-    call(payroll, "record", "--in", result_file, "--history", entity / "payroll" / "history.json")
+    # Steps 5 and 6: from the approved posting, as `check` gave it. Safe to run again.
+    posted.write_text(json.dumps(answer["payload"]))
+    call(payroll, "record", "--in", posted, "--history", entity / "payroll" / "history.json")
     app.stop("after_history")
-    call(payroll, "record", "--in", result_file, "--csv", m / "payroll" / "payout.csv")
+    call(payroll, "record", "--in", posted, "--csv", m / "payroll" / "payout.csv")
     call(fs, "status", "--month-dir", m, "--task", "payroll.post", "--status", "done")
     return f"posted: {journal_id}"
 
@@ -148,6 +151,40 @@ class PayrollPostFlow(unittest.TestCase):
                 self.assertFalse((self.entity / MONTH / "payroll" / "payout.csv").exists())
                 self.assertEqual(self.post(), "posted: J-1")
                 self.assertEqual(self.finished(), (1, {MONTH: self.result["month_entry"]}, 1, "done", []))
+
+    def run_payroll(self, gross):
+        """Work out the month for two employees: `gross` is their monthly pay, in order."""
+        m = self.entity / MONTH / "payroll"
+        (m / "input.json").write_text(json.dumps({
+            "month": MONTH, "tax_table": TABLE, "policy": {"leave": {"day_rate": {"basis": "fixed", "days": 30}}, "tax": {"method": "remaining_months"}},
+            "employees": [{"id": "E01", "name": "Asha Rao", "monthly_gross": gross[0]}, {"id": "E02", "name": "Ben Roy", "monthly_gross": gross[1]}],
+            "inputs": {"E01": {"unpaid_leave_days": 0}, "E02": {"unpaid_leave_days": 0}}}))
+        return call(payroll, "run", "--in", m / "input.json", "--out", m / "result.json")
+
+    def test_the_payout_is_the_approved_pay_sheet_also_when_the_result_changed(self):
+        approved = self.run_payroll((1200, 800))
+        self.chart = [line["account"] for line in approved["journal"]["lines"]]
+        for point in ("after_journal", "after_history"):
+            with self.subTest(point=point):
+                self.app.stop_at = point
+                with self.assertRaises(Stopped):
+                    self.post()
+        # Between the posting and the recovery, payroll is worked out again with the two pays swapped.
+        again = self.run_payroll((800, 1200))
+        self.assertEqual(again["journal"], approved["journal"])              # the same journal, so the journal check sees nothing
+        self.assertNotEqual(again["payments"], approved["payments"])
+        self.assertEqual(self.post(), "posted: J-1")
+        payout = (self.entity / MONTH / "payroll" / "payout.csv").read_text().splitlines()[1:]
+        self.assertEqual(payout, ["E01,Asha Rao,1200.00,SALARY 2026-10 E01", "E02,Ben Roy,800.00,SALARY 2026-10 E02"])
+        history = json.loads((self.entity / "payroll" / "history.json").read_text())
+        self.assertEqual((history, len(self.app.journals)), ({MONTH: approved["month_entry"]}, 1))
+        # A proposal file changed after the write gives no pay sheet back: the run stops for the user.
+        p = self.entity / MONTH / "proposals" / "payroll-1.json"
+        changed = json.loads(p.read_text())
+        changed["items"][0]["payload"]["payments"] = again["payments"]
+        p.write_text(json.dumps(changed))
+        self.assertIn("needs the user", self.post())
+        self.assertEqual((self.entity / MONTH / "payroll" / "payout.csv").read_text().splitlines()[1:], payout)
 
     def test_a_journal_nobody_here_posted_still_stops_the_run(self):
         self.app.journals["J-9"] = {"reference": REF, "lines": []}   # posted by hand, with no proposal of this month

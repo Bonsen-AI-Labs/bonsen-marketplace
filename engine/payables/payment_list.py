@@ -37,7 +37,8 @@ plan (short of cash, later, on hold, or unknown) is refused.
 Every amount of the plan and of the payout file is in `currency`. No rate is ever assumed. A bill
 in another currency is planned only with `settlement_amount`: the amount in `currency` that a
 person confirmed will pay it (from the bank's quote or the payment platform). Without it the bill
-goes to `review`: it uses no cash in the plan and cannot be exported. Order: overdue small suppliers, small suppliers due,
+goes to `review`: it uses no cash in the plan and cannot be exported. Each row's `tax_to_withhold`
+stays in the bill's currency, and the totals give it per currency (`{"INR": 1000, "EUR": 20}`). Order: overdue small suppliers, small suppliers due,
 other overdue, then by pay-by date.
 
 Exit code 0 on success, 1 on wrong input. Tests: tests/test_payment_list.py.
@@ -69,6 +70,16 @@ def num(x):
 
 def day(s):
     return date.fromisoformat(s)
+
+
+def withheld_by_currency(rows):
+    """Tax to withhold, added up per bill currency. A settlement amount gives no rate for the tax, so
+    amounts in different currencies are never added together."""
+    out = {}
+    for r in rows:
+        if D(r["tax_to_withhold"]):
+            out[r["bill_currency"]] = out.get(r["bill_currency"], ZERO) + D(r["tax_to_withhold"])
+    return {k: num(v) for k, v in sorted(out.items())}
 
 
 def plan(data):
@@ -148,7 +159,7 @@ def plan(data):
 
     return {
         "as_of": data["as_of"], "window_end": horizon.isoformat(), "currency": unit, "rows": rows, "held": held, "review": review,
-        "totals": {"pay_now": total(lambda r: r["decision"] == "pay"), "tax_to_withhold": total(lambda r: r["decision"] == "pay", "tax_to_withhold"),
+        "totals": {"pay_now": total(lambda r: r["decision"] == "pay"), "tax_to_withhold": withheld_by_currency([r for r in rows if r["decision"] == "pay"]),
                    "short": total(lambda r: r["decision"] == "short"), "later": total(lambda r: r["decision"] == "later"),
                    "held": num(sum((D(r["pay"]) for r in held), ZERO)),   # bills with an amount in `currency`
                    "cash_left": None if cash is None else num(cash - spent)},
@@ -179,7 +190,7 @@ def export(data):
         raise BadInput(f"a row has no amount in {unit}: build the plan again")
     return {"as_of": data["plan"]["as_of"], "currency": unit, "rows": chosen, "count": len(chosen),
             "total": num(sum((D(r["pay"]) for r in chosen), ZERO)),
-            "tax_to_withhold": num(sum((D(r["tax_to_withhold"]) for r in chosen), ZERO))}
+            "tax_to_withhold": withheld_by_currency(chosen)}
 
 
 def write_csv(path, rows):

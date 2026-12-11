@@ -6,9 +6,13 @@ Every rate, slab and rule comes from the input (a country table plus the company
 the same script serves any company. Nothing is rounded or summed by a model.
 
     payroll.py run    --in payroll_input.json [--out result.json]
-    payroll.py record --in result.json [--history history.json] [--csv payout.csv] [--replace]
+    payroll.py record --in posted.json [--history history.json] [--csv payout.csv] [--replace]
 
-`record` saves what follows a posted journal, from the saved result of `run`: the month's line in the
+The result's `posting` (journal, payments, history line) is what the user approves when the month is
+posted. Two pay sheets can give the same journal and pay different people, so the payout list and the
+history are always made from the approved `posting`, never from a result worked out again later.
+
+`record` saves what follows a posted journal, from that approved `posting` (`--in`): the month's line in the
 payroll history, and the payout list (employee id, name, amount, reference; never bank details). It is
 safe to run again after a run that stopped: the same month with the same figures changes nothing, and
 the payout file is written again from the same result. A month already in the history with other
@@ -383,19 +387,22 @@ def run(data):
         warnings.append(f"no leave input for {', '.join(assumed)}: no unpaid leave was assumed. Confirm with the user.")
     if any(D(r["arrear"]) for r in rows) and (policy.get("tax") or {}).get("method") == "level_with_leave_saving":
         warnings.append("arrears are paid but are not in the tax projection of the level method. Check the tax on them.")
+    payments = [{"emp_id": r["emp_id"], "name": r["name"], "amount": r["net_pay"], "reference": r["payment_reference"]} for r in rows]
+    month_entry = {r["emp_id"]: {"leave_cut": r["leave_cut"], "tax": r["tax"], "earned": num(D(r["earned"]) + D(r["arrear"]))} for r in rows}
+    the_journal = journal(rows, month, policy)
     return {
         "month": month, "rows": rows,
         "totals": {k: total(k) for k in ("monthly_gross", "leave_cut", "earned", "arrear", "reimbursement", "claims_settled", "advance", "tax", "professional_tax", "net_pay")}
         | {"statutory": {k: {"employee": num(v["employee"]), "employer": num(v["employer"])} for k, v in stat_totals.items()}},
-        "payments": [{"emp_id": r["emp_id"], "name": r["name"], "amount": r["net_pay"], "reference": r["payment_reference"]} for r in rows],
-        "journal": journal(rows, month, policy), "ytd": ytd_out,
-        "month_entry": {r["emp_id"]: {"leave_cut": r["leave_cut"], "tax": r["tax"], "earned": num(D(r["earned"]) + D(r["arrear"]))} for r in rows},
+        "payments": payments, "journal": the_journal, "ytd": ytd_out, "month_entry": month_entry,
+        # What the user approves when the month is posted: the journal with who is paid what and the history line.
+        "posting": {"month": month, "journal": the_journal, "payments": payments, "month_entry": month_entry},
         "warnings": warnings,
     }
 
 
 def record(result, history_path=None, csv_path=None, replace=False):
-    """Save the month's history line and the payout list from a saved result. Safe to repeat."""
+    """Save the month's history line and the payout list from the approved posting. Safe to repeat."""
     if not history_path and not csv_path:
         raise BadInput("give --history, --csv or both")
     month, entry = result["month"], result["month_entry"]

@@ -57,7 +57,7 @@ class Plan(unittest.TestCase):
     def test_tax_to_withhold_comes_off_the_payment(self):
         out = pl.plan(data([bill("a", "Big Cloud", "2026-10-01", 11800, due="2026-10-31", tax_to_withhold=1000)]))
         self.assertEqual(out["rows"][0]["pay"], 10800)
-        self.assertEqual(out["totals"]["tax_to_withhold"], 1000)
+        self.assertEqual(out["totals"]["tax_to_withhold"], {"INR": 1000})
         with self.assertRaises(pl.BadInput):
             pl.plan(data([bill("a", "Big Cloud", "2026-10-01", 100, tax_to_withhold=200)]))
 
@@ -156,6 +156,21 @@ class Currencies(unittest.TestCase):
                 rows = list(csv.DictReader(f))
         self.assertEqual((done["currency"], done["total"]), ("USD", 280))
         self.assertEqual([(r["Amount"], r["Currency"]) for r in rows], [("100.00", "USD"), ("180.00", "USD")])
+
+    def test_tax_withheld_is_never_added_across_currencies(self):
+        bills = [bill("u", "Big Cloud", "2026-10-01", 100, due="2026-10-31", tax_to_withhold=10),
+                 bill("e", "Far Supplies", "2026-10-02", 200, due="2026-11-01", currency="EUR", tax_to_withhold=20, settlement_amount=198),
+                 bill("f", "Far Supplies", "2026-10-03", 50, due="2026-11-01", currency="EUR", tax_to_withhold=5, settlement_amount=50),
+                 bill("n", "Big Cloud", "2026-10-04", 70, due="2026-10-31")]
+        out = pl.plan(data(bills, currency="USD"))
+        by = {r["id"]: r for r in out["rows"]}
+        self.assertEqual((by["e"]["tax_to_withhold"], by["e"]["bill_currency"], by["e"]["pay"], by["e"]["currency"]), (20, "EUR", 198, "USD"))
+        self.assertEqual(out["totals"]["tax_to_withhold"], {"EUR": 25, "USD": 10})         # the whole plan: never 35
+        self.assertEqual(out["totals"]["pay_now"], 90 + 198 + 50 + 70)
+        # The rows the user picked: the same rule.
+        self.assertEqual(pl.export({"plan": out, "approved": ["u", "e"]})["tax_to_withhold"], {"EUR": 20, "USD": 10})
+        self.assertEqual(pl.export({"plan": out, "approved": ["e", "f"]})["tax_to_withhold"], {"EUR": 25})
+        self.assertEqual(pl.export({"plan": out, "approved": ["n"]})["tax_to_withhold"], {})
 
     def test_a_settlement_amount_is_only_for_another_currency(self):
         with self.assertRaises(pl.BadInput):
