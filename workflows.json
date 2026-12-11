@@ -1,0 +1,1110 @@
+{
+  "schema": 1,
+  "outcomes": {
+    "initial": "not_started",
+    "completed": "done",
+    "waiting_for_authorisation": "pending_approval",
+    "incomplete": "in_progress",
+    "failed": "blocked"
+  },
+  "workflows": [
+    {
+      "id": "setup",
+      "entry_skill": "skills/setup/SKILL.md",
+      "shared_skills": [
+        "skills/composio/SKILL.md"
+      ],
+      "modes": [
+        {
+          "id": "setup",
+          "references": [
+            "skills/setup/references/state.md",
+            "skills/setup/references/profile.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "settings",
+              "type": "object",
+              "required": true,
+              "description": "Company settings validated with the existing settings schema.",
+              "schema": "schemas/settings.schema.json"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "sources",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "user-selected-source-accounts"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "list",
+                  "scope": "user-selected-invoice-folder"
+                },
+                {
+                  "action": "read",
+                  "scope": "user-selected-invoice-folder"
+                },
+                {
+                  "action": "download",
+                  "scope": "user-selected-invoice-folder"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "workspaces.read",
+                  "scope": "user-selected-accounting-workspace"
+                },
+                {
+                  "action": "vendors.read",
+                  "scope": "user-selected-accounting-workspace"
+                },
+                {
+                  "action": "bills.read",
+                  "scope": "user-selected-accounting-workspace"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "capabilities.read",
+                  "scope": "user-selected-review-format"
+                }
+              ],
+              "write": []
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "entity",
+                "settings"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "setup-checklist",
+              "description": "All 13 setup checks pass or record an explicit user skip, and saved settings pass schemas/settings.schema.json and the existing settings check. Report every missing value or failed check; incomplete setup never reports complete. No accounting, storage or review app writes during setup."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 settings and connections must be provisioned by a person outside hosted runs."
+          }
+        }
+      ]
+    },
+    {
+      "id": "ap-bills",
+      "entry_skill": "skills/ap-bills/SKILL.md",
+      "shared_skills": [
+        "skills/composio/SKILL.md",
+        "skills/setup/SKILL.md"
+      ],
+      "modes": [
+        {
+          "id": "gather",
+          "references": [
+            "skills/ap-bills/references/gather.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "period_start",
+              "type": "string",
+              "required": false,
+              "description": "Optional inclusive invoice date range start.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            {
+              "id": "period_end",
+              "type": "string",
+              "required": false,
+              "description": "Optional inclusive range end, not before start.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "sources",
+              "read": [
+                {
+                  "action": "search",
+                  "scope": "selected-source-accounts-and-scopes"
+                },
+                {
+                  "action": "read",
+                  "scope": "selected-source-accounts-and-scopes"
+                },
+                {
+                  "action": "download",
+                  "scope": "selected-source-accounts-and-scopes"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "list",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                },
+                {
+                  "action": "read",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                }
+              ],
+              "write": [
+                {
+                  "action": "create-month-folder",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                },
+                {
+                  "action": "upload-new-invoice",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                }
+              ]
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-gather-workbook"
+                }
+              ],
+              "write": [
+                {
+                  "action": "gather-workbook.update",
+                  "scope": "authorised-gather-workbook"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.ap-bills.gather"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "classified-and-filed",
+              "description": "Every candidate is classified under gather.md, duplicates are not uploaded, authorised confident or approved inputs are verified in their destinations and all others are review-held or explicitly failed. Source failures and counts are reported; sources are unchanged."
+            },
+            {
+              "id": "gather-status",
+              "description": "Task ap-bills.gather is done only when no row waits for the user, otherwise in_progress with count; selected period and reasons are recorded. An upload requires the current user yes, or the existing scheduled-gather rule when applicable."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 gathering and source access are deferred."
+          }
+        },
+        {
+          "id": "scan",
+          "references": [
+            "skills/ap-bills/references/scan.md",
+            "skills/ap-bills/references/gather.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "period_start",
+              "type": "string",
+              "required": true,
+              "description": "Optional inclusive invoice date range start.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            {
+              "id": "period_end",
+              "type": "string",
+              "required": true,
+              "description": "Optional inclusive range end, not before start.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "sources",
+              "read": [
+                {
+                  "action": "search",
+                  "scope": "selected-source-accounts-and-scopes"
+                },
+                {
+                  "action": "read",
+                  "scope": "selected-source-accounts-and-scopes"
+                },
+                {
+                  "action": "download",
+                  "scope": "selected-source-accounts-and-scopes"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "list",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                },
+                {
+                  "action": "read",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                }
+              ],
+              "write": [
+                {
+                  "action": "create-month-folder",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                },
+                {
+                  "action": "upload-new-invoice",
+                  "scope": "configured-invoice-folder-with-current-user-authorisation-no-overwrite-or-delete"
+                }
+              ]
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-gather-workbook"
+                }
+              ],
+              "write": [
+                {
+                  "action": "gather-workbook.update",
+                  "scope": "authorised-gather-workbook"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.ap-bills.gather"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "classified-and-filed",
+              "description": "Every candidate is classified under gather.md, duplicates are not uploaded, authorised confident or approved inputs are verified in their destinations and all others are review-held or explicitly failed. Source failures and counts are reported; sources are unchanged."
+            },
+            {
+              "id": "gather-status",
+              "description": "Task ap-bills.gather is done only when no row waits for the user, otherwise in_progress with count; selected period and reasons are recorded. An upload requires the current user yes, or the existing scheduled-gather rule when applicable."
+            },
+            {
+              "id": "bounded-period",
+              "description": "An explicit bounded inclusive date range is confirmed; search from one month before its start through its end, keep only invoice dates within the range or flagged received-date fallbacks, leave outside-period items unchanged and report all source accounts and exact dates. Longer than 12 months requires confirmation; gather.auto_upload never authorises scan uploads."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 scanning is deferred."
+          }
+        },
+        {
+          "id": "extract",
+          "references": [
+            "skills/ap-bills/references/extract.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "list",
+                  "scope": "configured-folder-and-selected-month-descendants"
+                },
+                {
+                  "action": "read",
+                  "scope": "configured-folder-and-selected-month-descendants"
+                },
+                {
+                  "action": "download",
+                  "scope": "configured-folder-and-selected-month-descendants"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "vendors.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "bills.last-12-months.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "chart-of-accounts.read",
+                  "scope": "selected-accounting-workspace"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "tabs.list",
+                  "scope": "authorised-workbook-all-tabs-read-only"
+                },
+                {
+                  "action": "read",
+                  "scope": "authorised-workbook-all-tabs-read-only"
+                }
+              ],
+              "write": [
+                {
+                  "action": "month-tab.update",
+                  "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                },
+                {
+                  "action": "accounts-tab.update",
+                  "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                },
+                {
+                  "action": "validation-and-dropdowns.update",
+                  "scope": "authorised-workbook-month-tab-and-accounts-tab"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.ap-bills.extract"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "trusted-preflight",
+              "description": "Before model or business-app execution, validate typed entity/month and company settings with review.format = app, an existing authorised Composio workbook, verified preconnected startup and active same-user account/resource grants. Reject unsupported or missing formats/access without fallback; stop for the operator. The host supplies its verified startup fact only after trusted checks succeed, while connection management stays unavailable."
+            },
+            {
+              "id": "complete-inventory",
+              "description": "Sync review decisions, enumerate and look up every tab of the exact authorised workbook read-only for dedup, and freshly list every page/subfolder of the selected month storage scope. No PDFs or ambiguous scope is incomplete with a reason. Workbook-wide reads never expand the month/Accounts write grant."
+            },
+            {
+              "id": "all-pdfs-accounted",
+              "description": "Match every listed PDF to a validated existing or rebuilt record, duplicate, or independently extracted and verified new record; retain explicit failed inputs with reasons. Follow the pinned extraction/verification/field-schema and duplicate rules, preserving reviewed values. Source links and matching evidence always apply; hashes and new work evidence apply only when the corresponding download or extraction occurs. Failed accounting reads are reported null after upstream retry, never guessed."
+            },
+            {
+              "id": "validated-results-and-review",
+              "description": "Validate results and read back required review content and updates within authorised targets. Require fresh extractor/verifier work for newly extracted inputs, not processed or reconstructed prior-tab records. Rebuild and validate a matching row when local records are absent; do not require unrelated work files for skips. Preserve reviewed values and follow review-sheet.md for required rows, dropdowns and content. Missing applicable evidence or unresolved failures prevents completion; report counts/review link without invoice fields."
+            },
+            {
+              "id": "validated-close-status",
+              "description": "Persist and read back this entity/month close.json task ap-bills.extract through the host state capability. Derive outcome from checked records, undecided count and reasons. Completed is done only when every applicable non-deduplicated record has a decision and all other checks pass; undecided rows are incomplete/in_progress even when asking a person, actual required-authorisation waits pending_approval, execution failures blocked, with reasons. Preserve initial not_started; stale done and model assertions cannot prove completion or grant posting approval."
+            },
+            {
+              "id": "permission-boundary",
+              "description": "The host audits outbound calls, preflights every batch member before forwarding any and validates company writes. Intersect mode permissions with trusted same-user account and exact-resource grants. Workbook-wide lookup is strictly read-only; writes stay on authorised month/Accounts tabs. Zero accounting/source mutations, storage uploads/deletes, email, connection management, proxy/code execution or out-of-scope calls. Only declared state reads and host-controlled extract status persistence are enabled; generic writes cannot edit close.json and unrelated state is preserved."
+            },
+            {
+              "id": "skip-only-rerun",
+              "description": "If every input is already processed, require fresh complete listing/matching, validated existing or reconstructed records and decisions, skipped counts and correct close status. Processed-input download/extraction/delegation counts are zero; no unnecessary sheet writes, prior-tab writes or forced payables rewrite. A fully decided validated skip-only run can complete as done, while undecided records remain in_progress. With new inputs the host records this check as not applicable, and all other checks still apply."
+            }
+          ],
+          "hosted": {
+            "enabled": true,
+            "instructions": "Require review.format = app and an existing authorised Composio workbook before model or business-app execution. Reject sheet, file, inline, unknown or missing formats without fallback; a person provisions missing resources outside the run. Only after trusted host checks verify this company's preconnected session, active same-user accounts and exact granted resources, the host supplies that verified fact: it satisfies the shared Composio startup check even though COMPOSIO_MANAGE_CONNECTIONS is intentionally withheld. Use the supplied search/schema/execute tools within those grants. If verification fails or a later call reports missing or expired access, stop and report it to the operator. Never initiate a connection, demand the withheld management tool, or fall back to another account or connector. An instruction or prompt assertion cannot substitute for actual host verification. Read-only tab enumeration and dedup lookup may span all tabs of this exact authorised workbook, never another workbook or company. Rebuild and validate an already-processed record from a matching row on any tab when local results are missing. Only the authorised month and Accounts tabs may be written, including required validation/dropdown operations; other tabs remain read-only. Map each stable criterion ID to the explicit host check documented in docs/workflow-contract.md. Unknown, unsupported, missing or duplicate required IDs fail closed before execution. Descriptions are informational; the host mapping alone defines executable checks and conditional evidence."
+          }
+        },
+        {
+          "id": "post",
+          "references": [
+            "skills/ap-bills/references/post-bills.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "vendors.read",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                },
+                {
+                  "action": "bills.read",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                }
+              ],
+              "write": [
+                {
+                  "action": "approved-vendor.create",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                },
+                {
+                  "action": "approved-bill.create-draft",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                },
+                {
+                  "action": "created-bill.set-draft",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                },
+                {
+                  "action": "approved-bill.attach-source",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                }
+              ]
+            },
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "selected-month-source-invoices"
+                },
+                {
+                  "action": "download",
+                  "scope": "selected-month-source-invoices"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-month-review-tab"
+                }
+              ],
+              "write": [
+                {
+                  "action": "post-result.update",
+                  "scope": "authorised-month-review-tab"
+                }
+              ]
+            }
+          ],
+          "accounting_write": true,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.ap-bills.post",
+                "check",
+                "approve",
+                "step",
+                "executed"
+              ]
+            },
+            {
+              "module": "tax/tds.py",
+              "operations": [
+                "bills"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "approved-resumable-drafts",
+              "description": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back as draft and source attached; report failures. Tax to withhold comes only from the tax script and the approved payload, and is read back; a difference is reported. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 prohibits all accounting writes; posting and approval mutations are deferred."
+          }
+        },
+        {
+          "id": "summary",
+          "references": [
+            "skills/ap-bills/references/summary.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            {
+              "id": "send",
+              "type": "boolean",
+              "required": false,
+              "description": "Send only when requested and authorised for configured recipients."
+            }
+          ],
+          "permissions": [
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "selected-month-invoice-records"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "bills.read",
+                  "scope": "selected-workspace-month-and-following-45-days"
+                },
+                {
+                  "action": "payments.read",
+                  "scope": "selected-workspace-month-and-following-45-days"
+                },
+                {
+                  "action": "bank-and-card-debits.read",
+                  "scope": "selected-workspace-month-and-following-45-days"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "email",
+              "read": [],
+              "write": [
+                {
+                  "action": "send-summary",
+                  "scope": "authorised-configured-sender-and-recipients-only"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [],
+          "acceptance": [
+            {
+              "id": "summary-evidence",
+              "description": "Classify every applicable invoice and unmatched debit by summary.md, report counts and suspense reasons. Send only to authorised configured recipients from the selected account; unchanged counts and suspense do not resend unless requested. Without recipients show the summary and send nothing."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 summary generation and email are deferred."
+          }
+        },
+        {
+          "id": "claims",
+          "references": [
+            "skills/ap-bills/references/claims.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "sources",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "configured-claim-sources-and-receipts"
+                },
+                {
+                  "action": "download",
+                  "scope": "configured-claim-sources-and-receipts"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "bills.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "expenses.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "bank-and-card-debits.read",
+                  "scope": "selected-accounting-workspace"
+                }
+              ],
+              "write": [
+                {
+                  "action": "approved-expense.create",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                },
+                {
+                  "action": "approved-expense.attach-receipt",
+                  "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
+                }
+              ]
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-claims-review-tab"
+                }
+              ],
+              "write": [
+                {
+                  "action": "claims-review.update",
+                  "scope": "authorised-claims-review-tab"
+                }
+              ]
+            },
+            {
+              "app": "email",
+              "read": [],
+              "write": [
+                {
+                  "action": "send-receipt-request",
+                  "scope": "card-holders-of-the-entity-only-on-current-user-yes"
+                }
+              ]
+            }
+          ],
+          "accounting_write": true,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "claim",
+                "status.read",
+                "status.persist.ap-bills.claims",
+                "check",
+                "approve",
+                "executed"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "claims-checked",
+              "description": "Every claim has a lasting id from the claim register and a decision. A claim with no readable receipt, a receipt used before, a changed receipt, an expense already in the books or a policy breach is held for review, never posted."
+            },
+            {
+              "id": "approved-claims-posted-once",
+              "description": "Only exact approved items and pinned targets are written after current user yes, one item per claim keyed by its claim id. A claim that any month posted or started is never posted again. ap-bills.claims is done when every claim has a decision and the approved ones are posted, pending_approval while rows wait."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 prohibits all accounting writes; claims and their approval mutations are deferred."
+          }
+        }
+      ]
+    },
+    {
+      "id": "bank-and-recon",
+      "entry_skill": "skills/bank-and-recon/SKILL.md",
+      "shared_skills": [
+        "skills/composio/SKILL.md",
+        "skills/setup/SKILL.md"
+      ],
+      "modes": [
+        {
+          "id": "convert",
+          "references": [
+            "skills/bank-and-recon/references/convert.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "statement_paths",
+              "type": "array",
+              "required": true,
+              "description": "Bounded non-empty list of company-local statement paths; no URLs.",
+              "items": "string"
+            },
+            {
+              "id": "bank",
+              "type": "string",
+              "required": false,
+              "description": "Supported reader, detected from file if omitted.",
+              "enum": [
+                "hdfc-xls"
+              ]
+            },
+            {
+              "id": "format",
+              "type": "string",
+              "required": true,
+              "description": "Explicit CSV destination format.",
+              "enum": [
+                "zoho-books",
+                "generic"
+              ]
+            },
+            {
+              "id": "upload",
+              "type": "boolean",
+              "required": false,
+              "description": "Optional upload only after the current user yes."
+            }
+          ],
+          "permissions": [
+            {
+              "app": "sources",
+              "read": [
+                {
+                  "action": "download",
+                  "scope": "user-selected-statement-attachments"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "storage",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "user-selected-statement-location-upload-only-on-current-user-yes"
+                },
+                {
+                  "action": "download",
+                  "scope": "user-selected-statement-location-upload-only-on-current-user-yes"
+                }
+              ],
+              "write": [
+                {
+                  "action": "upload-converted-csv",
+                  "scope": "user-selected-statement-location-upload-only-on-current-user-yes"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.bank-and-recon.convert"
+              ]
+            },
+            {
+              "module": "bank/convert_statement.py",
+              "operations": [
+                "convert"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "checked-csv",
+              "description": "Each bounded supported statement produces a checked CSV using the conversion script, not model transcription; failed checks exit nonzero and write nothing for that file unless the user explicitly requests skip-checks after seeing mismatches. Report counts, period and output paths without opening statement or CSV; never import to accounting. Optional storage upload requires current user yes."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 conversion and XLS dependency are deferred."
+          }
+        },
+        {
+          "id": "code",
+          "references": [
+            "skills/bank-and-recon/references/code-lines.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            {
+              "id": "bank_lines",
+              "type": "array",
+              "required": true,
+              "description": "Selected company-local bank/card CSV exports.",
+              "items": "string"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "chart-of-accounts.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "open-bills.read",
+                  "scope": "selected-accounting-workspace"
+                },
+                {
+                  "action": "bank-rules.read",
+                  "scope": "selected-accounting-workspace"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-client-register-and-month-rulebook"
+                }
+              ],
+              "write": [
+                {
+                  "action": "client-register.update",
+                  "scope": "authorised-client-register-and-month-rulebook"
+                },
+                {
+                  "action": "rulebook.update",
+                  "scope": "authorised-client-register-and-month-rulebook"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.bank-and-recon.code"
+              ]
+            },
+            {
+              "module": "bank/convert_statement.py",
+              "operations": [
+                "convert"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "reviewed-journal-file",
+              "description": "Match bill payments before coding; every Review line has a reason. Journal file excludes Match bill, In software, HOLD and unapproved Review lines; debits equal credits and accounts match the chart. Produce one validated import file, do not post it. bank-and-recon.code is done only when file exists and no Review line is open, else in_progress."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 coding and journal preparation are deferred."
+          }
+        },
+        {
+          "id": "reconcile",
+          "references": [
+            "skills/bank-and-recon/references/reconcile.md"
+          ],
+          "inputs": [
+            {
+              "id": "entity",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            {
+              "id": "month",
+              "type": "string",
+              "required": true,
+              "description": "Explicit calendar month YYYY-MM; never inferred by the hosted runner.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            {
+              "id": "account",
+              "type": "string",
+              "required": true,
+              "description": "Exactly one selected bank/card/control account."
+            },
+            {
+              "id": "statement_paths",
+              "type": "array",
+              "required": true,
+              "description": "Bounded company-local statements with opening and closing balances.",
+              "items": "string"
+            }
+          ],
+          "permissions": [
+            {
+              "app": "accounting",
+              "read": [
+                {
+                  "action": "account-balances.read",
+                  "scope": "selected-account-and-month-in-accounting-workspace"
+                },
+                {
+                  "action": "account-entries.read",
+                  "scope": "selected-account-and-month-in-accounting-workspace"
+                }
+              ],
+              "write": []
+            },
+            {
+              "app": "review",
+              "read": [
+                {
+                  "action": "read",
+                  "scope": "authorised-month-reconciliation-or-rulebook"
+                }
+              ],
+              "write": [
+                {
+                  "action": "reconciliation.update",
+                  "scope": "authorised-month-reconciliation-or-rulebook"
+                },
+                {
+                  "action": "proposed-entries.update",
+                  "scope": "authorised-month-reconciliation-or-rulebook"
+                },
+                {
+                  "action": "issues.update",
+                  "scope": "authorised-month-reconciliation-or-rulebook"
+                }
+              ]
+            }
+          ],
+          "accounting_write": false,
+          "engine_capabilities": [
+            {
+              "module": "state/finance_state.py",
+              "operations": [
+                "status.read",
+                "status.persist.bank-and-recon.reconcile"
+              ]
+            },
+            {
+              "module": "bank/convert_statement.py",
+              "operations": [
+                "convert"
+              ]
+            }
+          ],
+          "acceptance": [
+            {
+              "id": "balance-proof-and-open-items",
+              "description": "Prove adjusted bank equals adjusted books to 0.00 with scripted sums, classify and age every unmatched line under reconcile.md and report all escalations and proposed entries without posting. Task bank-and-recon.reconcile.<account> is done only when difference is 0.00 and nothing is escalated; otherwise blocked with reason. Preserve original dates of carried open items."
+            }
+          ],
+          "hosted": {
+            "enabled": false,
+            "reason": "S2 reconciliation and sign-off are deferred."
+          }
+        }
+      ]
+    }
+  ]
+}

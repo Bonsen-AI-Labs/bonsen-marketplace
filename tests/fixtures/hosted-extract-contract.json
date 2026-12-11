@@ -1,0 +1,61 @@
+{
+  "purpose": "Synthetic contract seed for future Agents S2 offline acceptance tests; not runtime proof or live grants.",
+  "entity": "example-trading",
+  "month": "2026-11",
+  "settings": {
+    "entity": { "id": "example-trading", "name": "Example Trading" },
+    "company": { "name": "Example Trading", "gstin": "", "currency": "AUD" },
+    "sources": [],
+    "gather": { "auto_upload": false },
+    "storage": {
+      "toolkit": "fake-storage",
+      "folder": "fake-invoices-folder",
+      "layout": "One YYYY-MM folder per month.",
+      "example": "An invoice dated 2026-11-05 goes in 2026-11/.",
+      "download": "composio"
+    },
+    "accounting": {
+      "toolkit": "fake-books",
+      "workspace": { "id": "fake-workspace", "name": "Example Books" }
+    },
+    "review": { "format": "app", "where": "fake-workbook" }
+  },
+  "session": {
+    "verified_preconnected": true,
+    "user_id": "example-tenant:example-trading",
+    "active_account_ids": ["fake-storage-account", "fake-books-account", "fake-review-account"],
+    "agent_tools": ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_MULTI_EXECUTE_TOOL"]
+  },
+  "resource_grants": {
+    "storage": { "account_id": "fake-storage-account", "folder": "fake-invoices-folder", "month": "2026-11" },
+    "accounting": { "account_id": "fake-books-account", "workspace": "fake-workspace" },
+    "review": {
+      "account_id": "fake-review-account",
+      "workbook": "fake-workbook",
+      "read_tabs": "all-tabs-in-authorised-workbook",
+      "write_tabs": ["Nov '26", "Accounts"],
+      "validation_and_dropdowns": true
+    }
+  },
+  "workbook": {
+    "id": "fake-workbook",
+    "read_tabs": "all-tabs-in-authorised-workbook",
+    "write_tabs": ["Nov '26", "Accounts"],
+    "tabs": {
+      "Nov '26": [],
+      "Accounts": [],
+      "Oct '26": [{ "File": "example-invoice.pdf", "Approve": true, "Exclude": false }]
+    }
+  },
+  "month_pdfs": [{ "name": "example-invoice.pdf", "size": 1234, "link": "https://example.invalid/invoice" }],
+  "local_records": [],
+  "unsupported_review_formats": ["sheet", "file", "inline", "unknown", null],
+  "missing_access_cases": ["unverified-session", "expired-access", "missing-workbook", "missing-grant"],
+  "future_host_assertions": {
+    "verified_startup_without_management": "Continue with app format and verified same-user session/grants despite withheld connection management.",
+    "unsupported_format_or_missing_access": "Stop for the operator before model/business-app calls, without format/account/connector fallback or connection-management attempts.",
+    "prior_month_match_without_local_record": "Find the prior-tab File match, reconstruct and validate a processed record using complete review-row evidence, and skip without download/extraction/delegation or prior-tab writes.",
+    "incomplete_prior_row": "This fixture's minimal prior row proves only the matching seed. Missing fields needed to reconstruct a valid record prevent completion until evidence is available.",
+    "workbook_boundary": "Deny other-workbook/company reads and all writes outside the authorised month and Accounts tabs."
+  }
+}
