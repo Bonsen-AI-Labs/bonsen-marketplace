@@ -228,13 +228,14 @@ def run(data):
                      [(asset_items[r["id"]].get("expense_account", acc["depreciation"]), asset_items[r["id"]].get("accumulated_account", acc["accumulated_depreciation"]),
                        r["month_charge"], r["description"] or r["id"]) for r in assets]))
 
-    for group, do_reverse in ((True, True), (False, False)):
-        chosen = [a for a in data.get("accruals") or [] if bool(a.get("reverse", True)) == group]
-        add(make_journal(f"ACCR-{month}" + ("" if group else "-KEEP"), on, f"Accrued costs for {month}",
-                         [(a.get("expense_account", acc["accrual_expense"]), a.get("liability_account", acc["accrued"]), a["amount"], a.get("description") or a["id"]) for a in chosen]), do_reverse)
-        chosen = [u for u in data.get("unbilled_revenue") or [] if bool(u.get("reverse", True)) == group]
-        add(make_journal(f"UNBILLED-{month}" + ("" if group else "-KEEP"), on, f"Work done in {month}, not yet invoiced",
-                         [(u.get("asset_account", acc["unbilled"]), u.get("revenue_account", acc["revenue"]), u["amount"], u.get("description") or u["id"]) for u in chosen]), do_reverse)
+    for reverse in (True, False):
+        suffix = "" if reverse else "-KEEP"
+        chosen = [a for a in data.get("accruals") or [] if bool(a.get("reverse", True)) == reverse]
+        add(make_journal(f"ACCR-{month}{suffix}", on, f"Accrued costs for {month}",
+                         [(a.get("expense_account", acc["accrual_expense"]), a.get("liability_account", acc["accrued"]), a["amount"], a.get("description") or a["id"]) for a in chosen]), reverse)
+        chosen = [u for u in data.get("unbilled_revenue") or [] if bool(u.get("reverse", True)) == reverse]
+        add(make_journal(f"UNBILLED-{month}{suffix}", on, f"Work done in {month}, not yet invoiced",
+                         [(u.get("asset_account", acc["unbilled"]), u.get("revenue_account", acc["revenue"]), u["amount"], u.get("description") or u["id"]) for u in chosen]), reverse)
 
     fx = data.get("fx") or {}
     fx_rows, fx_pairs = [], []

@@ -53,7 +53,6 @@ import sys
 from datetime import date
 from pathlib import Path
 
-ORDER = {"not_started": 0, "in_progress": 1, "blocked": 1, "pending_approval": 2, "done": 3}
 FREQUENCIES = ("monthly", "quarterly")
 
 

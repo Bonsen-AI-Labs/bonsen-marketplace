@@ -116,8 +116,9 @@ def match(data):
     counts = {}
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
+    mismatch, probable = credit("amount_mismatch"), credit("probable")
     return {"rows": rows, "counts": counts, "credit_matched": credit("matched"), "credit_at_risk": credit("books_only"),
-            "credit_to_check": {h: num(D(credit("amount_mismatch")[h]) + D(credit("probable")[h])) for h in HEADS},
+            "credit_to_check": {h: num(D(mismatch[h]) + D(probable[h])) for h in HEADS},
             "portal_only_tax": num(sum((D(r["portal_tax"]) for r in rows if r["status"] == "portal_only"), ZERO))}
 
 

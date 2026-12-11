@@ -84,6 +84,7 @@ import calendar
 import csv
 import json
 import sys
+from collections import Counter
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -377,8 +378,8 @@ def run(data):
     unknown = sorted(set(inputs) - set(ids))
     if unknown:
         raise BadInput(f"inputs name unknown employees: {unknown}")
-    claim_ids = [str(c.get("id") or "").strip() for i in inputs.values() for c in i.get("claims") or []]
-    twice = sorted({c for c in claim_ids if c and claim_ids.count(c) > 1})
+    seen = Counter(str(c.get("id") or "").strip() for i in inputs.values() for c in i.get("claims") or [])
+    twice = sorted(c for c, n in seen.items() if c and n > 1)
     if twice:
         raise BadInput(f"a claim is paid once: {twice} listed more than once")
     rows = [pay_one(e, inputs.get(e["id"]) or {}, ytd_in.get(e["id"]) or {}, month, policy, table) for e in data["employees"]]
