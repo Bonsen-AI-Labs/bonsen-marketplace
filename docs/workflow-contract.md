@@ -2,7 +2,7 @@
 
 `workflows.json` describes capabilities and stable acceptance IDs. Logical apps derive from distinct `permissions[].app` values. Input ids, types, required flags and supported constraints are runner data; their English descriptions are help text. The declaration grants no access and implements no host runtime.
 
-The extract contract follows the [companion design at 1956841](https://github.com/Bonsen-AI-Labs/bonsen-agents/blob/195684199e8f49f8d411aa829988c743c7decea6/docs/marketplace-proposal.md). Version 0.1.2 enables `setup setup` alongside `ap-bills extract`. All other modes remain disabled. The host must explicitly support the setup checks before accepting the new pin; enabling a declaration does not implement a runner.
+The extract contract follows the [companion design at 1956841](https://github.com/Bonsen-AI-Labs/bonsen-agents/blob/195684199e8f49f8d411aa829988c743c7decea6/docs/marketplace-proposal.md). Version 0.1.2 enables `setup setup` alongside `ap-bills extract`. Version 0.1.3 changes prompt text for extract and writes down the `results.json` rules the host enforces (see "Extract host rules"). All other modes remain disabled. The host must explicitly support the setup checks before accepting the new pin; enabling a declaration does not implement a runner.
 
 ## Hosted setup
 
@@ -53,6 +53,29 @@ Before any model or business-app call, the host requires `review.format = app`, 
 The host injects `hosted.instructions` before shared skill startup and supplies the verified preconnected fact only after trusted checks succeed. That verified session satisfies the shared Composio startup check even when `COMPOSIO_MANAGE_CONNECTIONS` is withheld. A prompt assertion alone is insufficient. Missing or expired access stops for the operator; agents never initiate connections or demand management tools. Connection management stays unavailable.
 
 Review reads permit tab enumeration and lookup across all tabs of exactly the authorised workbook, including prior-month tabs for the pinned extract step 3 dedup rule. A File match can identify a processed input without local results. Reconstruct and validate its record from applicable row evidence before skipping. A name match alone cannot prove that reconstruction is valid. Reads grant no access to another workbook/company. Writes remain restricted to the authorised month and Accounts tabs, including required validation/dropdown operations; prior tabs are read-only.
+
+## Extract host rules
+
+Since 0.1.3, extract's `hosted.instructions` is a short block written for the model. It tells the model that startup and bindings are verified, that `COMPOSIO_MANAGE_CONNECTIONS` is absent, that no person is present and that the host writes the final status. The rules below are for the host implementer. They moved here from that block, and they still bind the host:
+
+1. Require `review.format = app` and an existing authorised Composio workbook before any model or business-app call.
+2. Reject the `sheet`, `file` and `inline` formats, and unknown or missing formats, with no fallback. A person provisions missing resources outside the run.
+3. Supply the verified preconnected fact only after trusted host checks verify this company's preconnected session, its active same-user accounts and its exact granted resources. That fact satisfies the shared Composio startup check, and `COMPOSIO_MANAGE_CONNECTIONS` stays withheld.
+4. An instruction or prompt assertion never substitutes for actual host verification.
+5. If verification fails, or a later call reports missing or expired access, stop and report it to the operator. The model never starts a connection, never asks for the withheld tool and never falls back to another account or connector.
+6. Read-only tab listing and dedup lookup may cover every tab of the exact authorised workbook, never another workbook or company. When local results are missing, rebuild and validate an already-processed record from a matching row on any tab.
+7. Write only the authorised month tab and the Accounts tab, including the validation and dropdown operations they need. Every other tab stays read-only.
+8. Map each stable criterion ID to the explicit host check in the table below. Unknown, unsupported, missing or duplicate required IDs fail closed before execution. Descriptions are informational. The host mapping alone defines the executable checks and their conditional evidence.
+9. Compute and record the SHA-256 of each download, and give it to the model. The model never computes a hash itself.
+10. Expose no Drive or storage search for a GL Rulebook. The model looks for rules only in the authorised review workbook, then History, then Reading.
+
+The host enforces these `results.json` rules. `skills/ap-bills/references/results.md` gives the model the same rules:
+
+- Shape: the model writes a JSON list of records. The host also accepts an object with a `records` list.
+- `extraction` and `verification` are inline objects, never file pointers. The host compares them with its delegation receipts.
+- `path` is the local download path, `<YYYY-MM>/payables/files/<name>.pdf`, as the download result returns it. The host compares `path`, `size` and `sha256` with its download receipt.
+- `duplicate_of` is exactly another record's `file` value, or `bill:<vendor gstin>:<bill number>` for a bill in the books.
+- A record rebuilt from a review sheet row has `from_review` set to the tab the row came from, and an `extraction` with every schema field.
 
 ## Stable IDs and host checks
 
