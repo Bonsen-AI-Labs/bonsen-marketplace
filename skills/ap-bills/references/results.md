@@ -10,7 +10,7 @@ The file is one JSON list, with one record per file. Never wrap the list in an o
 | --- | --- | --- |
 | `file` | string | The file name, as listed in storage. |
 | `size` | number | The file size in bytes, as listed. |
-| `sha256` | string | The SHA-256 of the downloaded file. `null` when the download failed. |
+| `sha256` | string | The SHA-256 of the downloaded file. In a hosted run, the hash the host reports. `null` when the download failed. |
 | `path` | string | The file's path in storage. |
 | `link` | string | The file's web link (see "Links to source files" in the `composio` skill). `null` when there is none. |
 | `status` | string | `extracted`, `flagged`, `duplicate` or `failed`. |

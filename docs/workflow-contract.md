@@ -66,6 +66,8 @@ Since 0.1.3, extract's `hosted.instructions` is a short block written for the mo
 6. Read-only tab listing and dedup lookup may cover every tab of the exact authorised workbook, never another workbook or company. When local results are missing, rebuild and validate an already-processed record from a matching row on any tab.
 7. Write only the authorised month tab and the Accounts tab, including the validation and dropdown operations they need. Every other tab stays read-only.
 8. Map each stable criterion ID to the explicit host check in the table below. Unknown, unsupported, missing or duplicate required IDs fail closed before execution. Descriptions are informational. The host mapping alone defines the executable checks and their conditional evidence.
+9. Compute and record the SHA-256 of each download, and give it to the model. The model never computes a hash itself.
+10. Expose no Drive or storage search for a GL Rulebook. The model looks for rules only in the authorised review workbook, then History, then Reading.
 
 ## Stable IDs and host checks
 
