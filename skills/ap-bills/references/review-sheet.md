@@ -4,14 +4,14 @@ Where the user reviews invoices instead of reading a table in chat. One workbook
 
 ## Formats
 
-`review.format` in the settings, chosen in `/setup`. Use the first the tool can do:
+`review.format` in the settings. `/setup` saves the first of these that the tool can do. A hosted run uses only `app` (see "Hosted run" below):
 
 1. **`sheet`**: the host's own native spreadsheet artifact, made and shown in the conversation. Check the host's artifact or output types for a spreadsheet type (in Claude, a Sheets artifact). Prefer it to a file.
 2. **`app`**: a spreadsheet in an app connected through Composio (Google Sheets, Excel). Made and edited as the `composio` skill says.
 3. **`file`**: an `.xlsx` file the tool makes and shows (CSV only when it cannot make `.xlsx`). Keep a copy in `ENTITY/review/`.
 4. **`inline`**: the table in chat, as in "Inline table" below. Nothing else changes.
 
-Settings with `sheet` from an older setup, on a host with no native spreadsheet artifact, mean `file`. If the saved format fails in a run, use the next one that works and say so once.
+Settings with `sheet` from an older setup, on a host with no native spreadsheet artifact, mean `file`. In a local run, if the saved format fails, use the next one that works and say so once. A hosted run never falls back.
 
 This order is for every table a skill gives a person to review or decide on, not only invoices: reconciliation open items, booking proposals, issue lists and GL coding.
 
@@ -32,7 +32,7 @@ Columns of a month tab. The same columns in the same order on every tab and ever
 | Vendor, GSTIN, Bill number, Bill date, Subtotal, Tax, Total | From the extraction. Always shown |
 | *Hidden:* Vendor PAN, Due date, Currency, CGST, SGST, IGST, Cess, Tax rate, Place of supply, Order number, Adjustment, Line items, Lowest confidence | The rest of the extraction, in this order. Filled for every row, but the columns are hidden so the sheet stays easy to scan. `Line items` is one cell, one line per item: `name, HSN/SAC, qty × rate = amount`. `Lowest confidence` is the smallest `confidence` of the row's fields, formatted as a percentage |
 | Review? | Claude's call: `Yes` when a person must look at the row (below), else blank |
-| Why | Claude's reasons. Always starts with `Confidence NN%` (the row's lowest field confidence, `confidence` × 100, rounded), and when a flag concerns a field, give its own percentage, e.g. `Total 62%`. Then every flag, and for an unsure account a new line `GL unsure:` followed by one line per option, each `• <Account> – <few words> (NN%)` with its confidence. Only highly probable options; just the chosen account when none else is. No "no rule, too little history" boilerplate. Use line breaks inside the cell, one flag or option per line. Else how the account was chosen (`rule`, `history`, `reading`) |
+| Why | Claude's reasons. The first line is always `Confidence NN%` (the row's lowest field confidence, `confidence` × 100, rounded). When a sync handled a comment on this row, the second line is `Comment: <outcome>`. When a flag concerns a field, give its own percentage, e.g. `Total 62%`. Then every flag, and for an unsure account a new line `GL unsure:` followed by one line per option, each `• <Account> – <few words> (NN%)` with its confidence. Only highly probable options; just the chosen account when none else is. No "no rule, too little history" boilerplate. Use line breaks inside the cell, one flag or option per line. Else how the account was chosen (`rule`, `history`, `reading`) |
 | GL account | Claude's pick, which the person can change. The whole column is a dropdown of the `Accounts` tab |
 | Approve | Checkbox: one click to approve the row |
 | Exclude | Checkbox: never push this row. Both unticked means not decided (held) |
@@ -42,7 +42,25 @@ Columns of a month tab. The same columns in the same order on every tab and ever
 
 Hide the good-to-have columns with the format's own hide-column feature (not deleted, not zero width), so a person can unhide them. If the format can't hide columns, group them or put them last-but-before `Review?` as they are, and say so once.
 
-**A row needs review** when its `status` is `flagged` (a foreign-currency invoice always is), `duplicate` or `failed`, or its `gl` is unsure or null. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence.
+**A row needs review** when its `status` is `flagged` (a foreign-currency invoice always is), `duplicate` or `failed`, or its `gl` is unsure or null. This matches the table in step 8 of `REFS/extract.md`. An unsure `gl` is not a flag and does not change `status`, and a missing Rulebook does not by itself make `gl` unsure. Highlight the whole row (amber) and put `Yes` in `Review?`. Rows without it were extracted, verified and coded with confidence: a clean invoice has `flags: []`, `status: extracted` and a sure `gl`.
+
+## Writing the sheet
+
+Do these in order on every run that writes to the workbook:
+
+1. List the workbook's tabs.
+2. Read the headers and the used range of the month tab and of the `Accounts` tab before any write. Find each column by its header.
+3. Create the month tab or the `Accounts` tab only when step 1 did not list it, with the headers above.
+4. Write the whole chart of accounts to `Accounts`, every account.
+5. Write every new month row, under the rows already there. Never overwrite a row a person changed.
+6. Add the GL account dropdown, the checkboxes, the hidden columns and the highlights, as far as the format allows.
+7. Read the month tab back. Check that its row count is the old count plus the new rows. If it is not, say so in the report.
+
+## Hosted run
+
+> - The review format is `app`. Never use another format.
+> - The `File` cell is the plain file name. Never write a formula, so never a `HYPERLINK`. The link stays in `results.json`.
+> - Skip the summary panel, the charts, merged cells, hidden columns and row highlighting when the bound tools cannot do them. Say so in one line in the report. `Review?` and `Why` still carry the same information.
 
 ## Summary panel
 
@@ -83,7 +101,7 @@ Do this at the start of `/ap-bills extract` and `/ap-bills post`, and whenever t
   - A local amount for a foreign-currency row (`INR 2,172.65`, with or without the bank line): save it in `local` with `source: "person"` and the `rate` worked out, as "Foreign currency" in `REFS/extract.md` says. It is not a correction of the invoice's values.
   - "Exclude", "hold" or "approve": record that decision. An approval from a comment also ticks the box.
   - Anything unclear, impossible or beyond these (for example "ask the vendor", "push this now"): change nothing, and say what is needed. A comment never pushes anything; pushing still needs the user's yes in `/ap-bills post`.
-  - Save `comment: { "text", "outcome": "done: <what changed>" | "not done: <why>", "at" }` in the record, and start the row's `Why` with `Comment: <outcome>` so the reviewer sees what happened. Leave their comment text in the cell. If the comment gives a month other than the tab's, the row stays here and `Why` says so.
+  - Save `comment: { "text", "outcome": "done: <what changed>" | "not done: <why>", "at" }` in the record, and put `Comment: <outcome>` on the second line of the row's `Why`, under `Confidence NN%`, so the reviewer sees what happened. Leave their comment text in the cell. If the comment gives a month other than the tab's, the row stays here and `Why` says so.
 - If the user says "approve everything that isn't highlighted", approve every undecided row without `Review?`, and tick their Approve boxes.
 
 Tell the user in one line how many rows were approved, corrected, excluded, held and still undecided, and how many comments were acted on or not done.

@@ -24,6 +24,15 @@ Composio is present when its meta tools answer: `COMPOSIO_SEARCH_TOOLS`, `COMPOS
 
 Tool slugs change. The ones named in other skills of this plugin are examples of what to look for; use what the search returns.
 
+## Hosted run
+
+In a hosted run the host has already checked Composio and the connections. Then:
+
+- Skip "Check it first" and the connection steps above: step 4, and the adding of accounts in step 3. Still run each tool against the bound account. Never call `COMPOSIO_MANAGE_CONNECTIONS` or `COMPOSIO_WAIT_FOR_CONNECTIONS`. A missing or expired connection stops the run with a clear reason.
+- Take argument names only from `COMPOSIO_GET_TOOL_SCHEMAS`, never from memory or from another tool's schema.
+- Put at most 20 calls in one `COMPOSIO_MULTI_EXECUTE_TOOL` batch. Split a longer list into several batches.
+- In "Downloading files from storage", step 4 does not ask: the file is failed, with its reason.
+
 ## Downloading files from storage
 
 Use the storage app's download tool. Many return a temporary link that sometimes expires or fails. Try these in order and stop at the first that gives a real PDF (it opens and has pages). Say which one worked.
