@@ -10,6 +10,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +62,36 @@ class Base(unittest.TestCase):
 
 
 class EntityTests(Base):
+    def test_settings_never_discovers_siblings_or_legacy_state(self):
+        self.entity("selected")
+        self.entity("private-sibling")
+        with patch.object(Path, "iterdir", side_effect=AssertionError("directory enumeration")), \
+                patch.object(fs, "entities", side_effect=AssertionError("entity discovery")), \
+                patch.object(fs, "legacy_state", side_effect=AssertionError("legacy discovery")):
+            code, out = run("settings", "--root", self.root, "--id", "selected")
+            self.assertEqual(code, 0)
+            self.assertEqual(out["entity"], "selected")
+            code, out = run("settings", "--root", self.root, "--id", "absent")
+            self.assertEqual(code, 1)
+            self.assertEqual(out, {"ok": False, "reason": "unknown_entity"})
+
+    def test_settings_rejects_traversal_and_symlinked_company_files(self):
+        selected = self.entity("selected")
+        sibling = self.entity("private-sibling")
+        for value in ("../private-sibling", "/private-sibling", "Selected"):
+            code, out = run("settings", "--root", self.root, "--id", value)
+            self.assertEqual(code, 1)
+            self.assertEqual(out["reason"], "bad_entity")
+        (self.root / "alias").symlink_to(sibling, target_is_directory=True)
+        code, out = run("settings", "--root", self.root, "--id", "alias")
+        self.assertEqual(code, 1)
+        self.assertEqual(out["reason"], "unknown_entity")
+        (selected / "settings.json").unlink()
+        (selected / "settings.json").symlink_to(sibling / "settings.json")
+        code, out = run("settings", "--root", self.root, "--id", "selected")
+        self.assertEqual(code, 1)
+        self.assertEqual(out["reason"], "unsafe_settings")
+
     def test_none(self):
         code, out = run("entity", "--root", self.root)
         self.assertEqual((code, out["entity"], out["entities"], out["legacy"]), (0, None, [], False))

@@ -34,13 +34,37 @@
     }
   },
   "expected_outcomes": {
-    "all_checks": "done",
-    "missing_answer": "in_progress",
-    "missing_connection": "in_progress",
-    "unresolved_evidence": "in_progress",
-    "binding_yes_required": "pending_approval",
-    "denied_permission": "blocked",
-    "invalid_settings": "blocked",
-    "failed_proof": "blocked"
+    "all_checks": {
+      "status": "done",
+      "reason": "completed"
+    },
+    "missing_answer": {
+      "status": "in_progress",
+      "reason": "waiting_for_user"
+    },
+    "missing_connection": {
+      "status": "in_progress",
+      "reason": "waiting_for_connection"
+    },
+    "unresolved_evidence": {
+      "status": "in_progress",
+      "reason": "incomplete_evidence"
+    },
+    "binding_yes_required": {
+      "status": "pending_approval",
+      "reason": "binding_confirmation_required"
+    },
+    "denied_permission": {
+      "status": "blocked",
+      "reason": "permission_denied"
+    },
+    "invalid_settings": {
+      "status": "blocked",
+      "reason": "invalid_settings"
+    },
+    "failed_proof": {
+      "status": "blocked",
+      "reason": "access_proof_failed"
+    }
   }
 }

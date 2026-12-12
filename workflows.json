@@ -26,76 +26,8 @@
               "id": "entity",
               "type": "string",
               "required": true,
-              "description": "Exactly one canonical company entity, selected by trusted run context.",
+              "description": "The single canonical company selected by hosted setup --entity. No entity discovery, sibling listing or launch overrides.",
               "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-            },
-            {
-              "id": "settings",
-              "type": "object",
-              "required": false,
-              "description": "Optional existing settings to reuse after validation; never authority for external bindings. Missing values are asked interactively.",
-              "schema": "schemas/settings.schema.json"
-            },
-            {
-              "id": "company_name",
-              "type": "string",
-              "required": false,
-              "description": "Company name as supplied by the user; reuse the saved value unless corrected."
-            },
-            {
-              "id": "gstin",
-              "type": "string",
-              "required": false,
-              "description": "GSTIN or other tax ID; an explicit empty string records that the company has none. Ask for a GSTIN correction unless it has 15 characters."
-            },
-            {
-              "id": "currency",
-              "type": "string",
-              "required": false,
-              "description": "ISO currency of the books; infer INR for GSTIN or read the accounting base currency, otherwise ask.",
-              "pattern": "^[A-Z]{3}$"
-            },
-            {
-              "id": "storage_app",
-              "type": "string",
-              "required": false,
-              "description": "Storage app selected by the user; no default provider."
-            },
-            {
-              "id": "storage_folder",
-              "type": "string",
-              "required": false,
-              "description": "Invoice folder path or link to resolve through scoped discovery."
-            },
-            {
-              "id": "storage_layout",
-              "type": "string",
-              "required": false,
-              "description": "Folder levels, naming patterns and financial year start; confirm with the user."
-            },
-            {
-              "id": "storage_example",
-              "type": "string",
-              "required": false,
-              "description": "Example invoice date and destination path confirmed by the user."
-            },
-            {
-              "id": "accounting_app",
-              "type": "string",
-              "required": false,
-              "description": "Accounting app selected by the user, or an explicit empty string for none."
-            },
-            {
-              "id": "accounting_org",
-              "type": "string",
-              "required": false,
-              "description": "Selected accounting organisation ID; confirm its discovered name. This is a candidate, not a host binding."
-            },
-            {
-              "id": "review_spreadsheet",
-              "type": "string",
-              "required": false,
-              "description": "Existing review spreadsheet ID or link. Hosted review.format is app; no workbook creation or format fallback."
             }
           ],
           "permissions": [
@@ -169,7 +101,6 @@
             {
               "module": "state/finance_state.py",
               "operations": [
-                "entity",
                 "settings"
               ]
             }
@@ -177,15 +108,15 @@
           "acceptance": [
             {
               "id": "setup-inputs",
-              "description": "Run the pinned 13-step checklist in order. Ask only for missing values, show reused answers, require explicit source selection or none, company name, GSTIN/tax ID or explicit none, currency, storage app/folder/layout and confirmed example, accounting app/organisation or explicit none, and existing review spreadsheet with review.format = app. Never infer an explicit skip from silence."
+              "description": "Run the pinned 13-step checklist in order. Ask only for missing values, show reused answers, require explicit source selection or none, company name, GSTIN/tax ID or explicit none, currency, storage app/folder/layout and confirmed example, accounting app/organisation or explicit none, and existing review spreadsheet with review.format = app. Never infer an explicit skip from silence. Launch accepts only entity; read validated settings from that company and collect all remaining answers interactively, with explicit user corrections replacing saved values."
             },
             {
               "id": "setup-bindings",
-              "description": "The operator alone stores external bindings after typed yes to the exact active same-user connected-account IDs and resources: SharePoint site/drive/folder, Zoho organisation and Google Sheet for those providers, with equivalent exact IDs for other selected providers. Discovery is read-only and bounded by operator discovery grants; proof reads require matching resource grants. Agent settings are never binding authority. Missing connection or approval waits for the operator; never manage connections."
+              "description": "Only the host persists external bindings: present the exact candidate connected-account IDs and SharePoint site/drive/folder, Zoho organisation and Google Sheet IDs, or equivalent IDs for other providers; receive typed terminal yes from the person; then write precisely that set. Missing, declined or stale confirmation writes nothing. Changed IDs require new confirmation. Agents and scripts never persist external bindings. Verify active accounts in the shared consumer MCP connector account; this is not per-organisation user identity. Missing or expired connections stop setup with instructions to connect outside the run. Discovery remains read-only within operator grants and proof reads require exact resource grants. Later extract writes require a separate host grant."
             },
             {
               "id": "setup-checklist",
-              "description": "All 13 pinned setup checks pass or have a host-verified explicit user skip. Read back only this entity settings.json, validate schemas/settings.schema.json and finance_state.py settings with complete true and missing empty. The script check alone is insufficient: it does not enforce accounting selection, hosted review format, exact resources, all checklist steps or access proofs. can_post false is permitted only with explicit no accounting software."
+              "description": "All 13 pinned setup checks pass or have a host-verified explicit user skip. Read back only this entity settings.json, validate schemas/settings.schema.json and finance_state.py settings with complete true and missing empty. The script check alone is insufficient: it does not enforce accounting selection, hosted review format, exact resources, all checklist steps or access proofs. can_post false is permitted only with explicit no accounting software. Only the host invokes settings in a company-scoped view, with fixed root and entity from trusted --entity context, never model arguments. Never invoke entity, enumerate siblings or legacy state, or expose raw script/shell tools."
             },
             {
               "id": "setup-proof",
@@ -193,7 +124,7 @@
             },
             {
               "id": "setup-outcome",
-              "description": "Host checks derive done only from all required evidence or allowed explicit skips. Missing answers or connection waits are in_progress with a structured reason, genuine exact-binding authorisation waits are pending_approval, unresolved evidence is in_progress, and denied permissions, invalid settings or failed access proofs are blocked. Report every open checklist item and reason. Setup has no month and writes no close.json; use the existing outcome vocabulary without inventing settings status fields."
+              "description": "Host emits status and a stable reason from hosted.result_reasons. waiting_for_user and waiting_for_connection distinguish answer/connection waits from incomplete_evidence, all with in_progress. binding_confirmation_required alone maps to pending_approval. completed maps to done only when all required evidence or allowed explicit skips pass; permission_denied, invalid_settings and access_proof_failed map to blocked. Report open checklist items. Setup has no month and writes no close.json or settings status fields."
             },
             {
               "id": "permission-boundary",
@@ -202,7 +133,17 @@
           ],
           "hosted": {
             "enabled": true,
-            "instructions": "Hosted setup restriction, injected before shared skills: run the pinned setup checklist interactively and reuse existing settings after validation. Inputs are candidates, never grants. The trusted host supplies the canonical entity and verified preconnected startup only after its checks; do not require or invoke COMPOSIO_MANAGE_CONNECTIONS. Missing or expired connections wait for the operator, with no account or connector fallback. Ask for missing answers and explicit skips. Discovery is read-only within operator-approved discovery scope; access-proof reads require exact active account/resource grants. Only the operator can save external bindings after typed yes to exact connected-account IDs and SharePoint site/drive/folder, Zoho organisation and Google Sheet IDs, or equivalent IDs for other chosen apps. Never create or edit grants, bindings or connections. Only write this company .finance/<entity>/settings.json; no migration, profile, close or other company writes. Keep downloaded PDF proof in host-managed transient memory and open it without extracting. Require review.format = app and an existing authorised spreadsheet; no fallback, workbook creation, remote writes, accounting writes, upload consent, schedule or optional profile changes. Validate saved settings and read them back, prove the download and dry run, and report each checklist result. Explicitly explain unavailable optional actions rather than claiming they ran. Host criterion IDs, not model assertions, determine completion and waiting/failure outcomes."
+            "instructions": "Hosted setup restriction, injected before shared skills: accept only --entity and access only that canonical company. Never run entity discovery, sibling listing, legacy scanning or migration. Only the host invokes the settings check with fixed root/entity in a company-scoped view; expose no raw script/shell or model-controlled root/entity arguments. Run the pinned checklist interactively, reading validated saved settings and asking for missing answers or corrections. Only this company settings.json is agent-writable; no profile, close, grant, credential or binding files. Only the host persists external bindings: show the exact candidate connected-account/resource set, receive typed terminal yes from the person, then write exactly that set. Missing, declined or stale confirmation writes nothing; changed IDs require fresh yes. Verify active accounts in the shared consumer MCP connector account without claiming per-organisation user identity. Missing/expired connections stop with instructions to connect outside the run; do not invoke COMPOSIO_MANAGE_CONNECTIONS or switch connectors. A trusted verified preconnected fact satisfies shared startup. Scoped discovery and access-proof reads only; proof reads need exact grants. Bind SharePoint site/drive/folder, Zoho organisation and Google Sheet IDs or equivalent IDs for chosen apps. No remote writes or accounting writes; later extract writes require a separate host grant. Keep proof PDF bytes in host transient memory, open without extraction, and count the dry-run month through trusted code. Require review.format = app and an existing spreadsheet. No upload consent, scheduling or profile actions. Validate/read back settings and report checklist results. Emit status plus the stable reason in result_reasons, distinguishing waiting_for_user, waiting_for_connection and incomplete_evidence. Host checks, not agent assertions, determine completion.",
+            "result_reasons": {
+              "completed": "done",
+              "waiting_for_user": "in_progress",
+              "waiting_for_connection": "in_progress",
+              "incomplete_evidence": "in_progress",
+              "binding_confirmation_required": "pending_approval",
+              "permission_denied": "blocked",
+              "invalid_settings": "blocked",
+              "access_proof_failed": "blocked"
+            }
           }
         }
       ]

@@ -125,7 +125,7 @@ export function validateWorkflows(root, manifest) {
         }
       }
       if (id === "setup.setup") {
-        const inputs = ["entity", "settings", "company_name", "gstin", "currency", "storage_app", "storage_folder", "storage_layout", "storage_example", "accounting_app", "accounting_org", "review_spreadsheet"];
+        const inputs = ["entity"];
         if (!isDeepStrictEqual(mode.inputs.map((i) => i.id).sort(), inputs.sort())) fail(`${id}: declare exactly the supported interactive setup inputs`);
         const required = ["setup-inputs", "setup-bindings", "setup-checklist", "setup-proof", "setup-outcome", "permission-boundary"];
         if (!isDeepStrictEqual(mode.acceptance.map((c) => c.id).sort(), required.sort())) fail(`${id}: all setup host criteria are required`);

@@ -99,7 +99,7 @@ class WorkflowTests(unittest.TestCase):
             lambda d: d["workflows"][1]["modes"][2]["permissions"][0]["write"].append({"action": "upload", "scope": "folder"}),
             lambda d: d["workflows"][1]["modes"][2]["inputs"][0].update(required=False),
             lambda d: d["workflows"][1]["modes"][2]["inputs"][1].update(pattern=".*"),
-            lambda d: d["workflows"][0]["modes"][0]["inputs"][1].update(required=True),
+            lambda d: d["workflows"][0]["modes"][0]["inputs"].append({"id": "settings", "type": "object", "required": False, "description": "Unsupported override"}),
             lambda d: d["workflows"][0]["modes"][0]["permissions"][0]["write"].append({"action": "update", "scope": "any"}),
             lambda d: d["workflows"][0]["modes"][0]["engine_capabilities"][0]["operations"].append("approve"),
         ):
@@ -135,8 +135,12 @@ class WorkflowTests(unittest.TestCase):
             "broader read": lambda m: m["permissions"][1]["read"][0].update(scope="all-folders"),
             "manage connections": lambda m: m["permissions"][1]["read"].append({"action": "connections.manage", "scope": "account"}),
             "approval capability": lambda m: m["engine_capabilities"][0]["operations"].append("approve"),
-            "required prebuilt settings": lambda m: m["inputs"][1].update(required=True),
-            "untyped input": lambda m: m["inputs"][2].update(type="object"),
+            "entity discovery": lambda m: m["engine_capabilities"][0]["operations"].append("entity"),
+            "binding write": lambda m: m["engine_capabilities"][0]["operations"].append("bindings.write"),
+            "missing result reasons": lambda m: m["hosted"].pop("result_reasons"),
+            "conflated result reasons": lambda m: m["hosted"]["result_reasons"].pop("waiting_for_user"),
+            "prebuilt settings input": lambda m: m["inputs"].append({"id": "settings", "type": "object", "required": False, "description": "Unsupported override"}),
+            "untyped input": lambda m: m["inputs"][0].update(type="object"),
             "missing question": lambda m: m["inputs"].pop(),
             "unknown check": lambda m: m["acceptance"][0].update(id="unknown-setup-check"),
             "missing check": lambda m: m["acceptance"].pop(),
@@ -154,9 +158,15 @@ class WorkflowTests(unittest.TestCase):
         settings = fixture["settings"]
         jsonschema.validate(settings, json.loads((ROOT / "schemas/settings.schema.json").read_text()))
         mode = self.manifest["workflows"][0]["modes"][0]
+        self.assertEqual([i["id"] for i in mode["inputs"]], ["entity"])
+        self.assertEqual(mode["engine_capabilities"][0]["operations"], ["settings"])
         self.assertEqual([i["id"] for i in mode["inputs"] if i["required"]], ["entity"])
         self.assertTrue(all(not p["write"] for p in mode["permissions"]))
-        self.assertEqual(set(fixture["expected_outcomes"].values()), {"done", "in_progress", "pending_approval", "blocked"})
+        expected = fixture["expected_outcomes"]
+        self.assertEqual(expected["missing_answer"], {"status": "in_progress", "reason": "waiting_for_user"})
+        self.assertEqual(expected["missing_connection"], {"status": "in_progress", "reason": "waiting_for_connection"})
+        self.assertEqual(expected["unresolved_evidence"], {"status": "in_progress", "reason": "incomplete_evidence"})
+        self.assertEqual(mode["hosted"]["result_reasons"], {v["reason"]: v["status"] for v in expected.values()})
         with tempfile.TemporaryDirectory() as tmp:
             entity = Path(tmp) / settings["entity"]["id"]
             entity.mkdir()

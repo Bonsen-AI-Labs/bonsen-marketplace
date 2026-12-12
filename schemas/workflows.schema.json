@@ -203,6 +203,18 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "result_reasons": {
+          "const": {
+            "completed": "done",
+            "waiting_for_user": "in_progress",
+            "waiting_for_connection": "in_progress",
+            "incomplete_evidence": "in_progress",
+            "binding_confirmation_required": "pending_approval",
+            "permission_denied": "blocked",
+            "invalid_settings": "blocked",
+            "access_proof_failed": "blocked"
+          }
         }
       }
     },
@@ -453,7 +465,8 @@
               "properties": {
                 "hosted": {
                   "required": [
-                    "instructions"
+                    "instructions",
+                    "result_reasons"
                   ],
                   "properties": {
                     "enabled": {
@@ -534,382 +547,34 @@
                     {
                       "module": "state/finance_state.py",
                       "operations": [
-                        "entity",
                         "settings"
                       ]
                     }
                   ]
                 },
                 "inputs": {
-                  "minItems": 12,
-                  "maxItems": 12,
+                  "minItems": 1,
+                  "maxItems": 1,
                   "items": {
-                    "allOf": [
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "entity"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "entity"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": true
-                            },
-                            "pattern": {
-                              "const": "^[a-z0-9]+(-[a-z0-9]+)*$"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description",
-                            "pattern"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "settings"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "settings"
-                            },
-                            "type": {
-                              "const": "object"
-                            },
-                            "required": {
-                              "const": false
-                            },
-                            "schema": {
-                              "const": "schemas/settings.schema.json"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description",
-                            "schema"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "company_name"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "company_name"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "gstin"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "gstin"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "currency"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "currency"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            },
-                            "pattern": {
-                              "const": "^[A-Z]{3}$"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description",
-                            "pattern"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_app"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_app"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_folder"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_folder"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_layout"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_layout"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_example"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "storage_example"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "accounting_app"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "accounting_app"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "accounting_org"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "accounting_org"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      },
-                      {
-                        "if": {
-                          "properties": {
-                            "id": {
-                              "const": "review_spreadsheet"
-                            }
-                          }
-                        },
-                        "then": {
-                          "properties": {
-                            "id": {
-                              "const": "review_spreadsheet"
-                            },
-                            "type": {
-                              "const": "string"
-                            },
-                            "required": {
-                              "const": false
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "type",
-                            "required",
-                            "description"
-                          ]
-                        }
-                      }
+                    "required": [
+                      "id",
+                      "type",
+                      "required",
+                      "description",
+                      "pattern"
                     ],
                     "properties": {
                       "id": {
-                        "enum": [
-                          "entity",
-                          "settings",
-                          "company_name",
-                          "gstin",
-                          "currency",
-                          "storage_app",
-                          "storage_folder",
-                          "storage_layout",
-                          "storage_example",
-                          "accounting_app",
-                          "accounting_org",
-                          "review_spreadsheet"
-                        ]
+                        "const": "entity"
+                      },
+                      "type": {
+                        "const": "string"
+                      },
+                      "required": {
+                        "const": true
+                      },
+                      "pattern": {
+                        "const": "^[a-z0-9]+(-[a-z0-9]+)*$"
                       }
                     }
                   }

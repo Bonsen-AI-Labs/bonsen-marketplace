@@ -21,6 +21,8 @@ Everything this plugin keeps is in `.finance/` in the user's working folder. Eac
 
 ## Find the entity
 
+Hosted `setup.setup` never runs this discovery or the migration below. Its trusted `--entity` fixes the only accessible company, with zero sibling listing or legacy scanning. Only the host invokes `settings` in a company-scoped view; agents cannot supply root/entity arguments, invoke raw scripts or persist external bindings. Host binding persistence requires the person's typed terminal yes to the exact candidate account/resource set and writes nothing on missing, declined or stale consent. The remaining commands describe interactive workflows outside hosted setup.
+
 Run `STATE entity --root .finance` (add `--id <entity>` when the user or the schedule named one).
 
 - `entity` is set: `ENTITY` is its `path`.
