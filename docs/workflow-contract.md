@@ -2,7 +2,7 @@
 
 `workflows.json` describes capabilities and stable acceptance IDs. Logical apps derive from distinct `permissions[].app` values. Input ids, types, required flags and supported constraints are runner data; their English descriptions are help text. The declaration grants no access and implements no host runtime.
 
-The extract contract follows the [companion design at 1956841](https://github.com/Bonsen-AI-Labs/bonsen-agents/blob/195684199e8f49f8d411aa829988c743c7decea6/docs/marketplace-proposal.md). Version 0.1.2 enables `setup setup` alongside `ap-bills extract`. Version 0.1.3 changes only prompt text for extract, with the same checks. All other modes remain disabled. The host must explicitly support the setup checks before accepting the new pin; enabling a declaration does not implement a runner.
+The extract contract follows the [companion design at 1956841](https://github.com/Bonsen-AI-Labs/bonsen-agents/blob/195684199e8f49f8d411aa829988c743c7decea6/docs/marketplace-proposal.md). Version 0.1.2 enables `setup setup` alongside `ap-bills extract`. Version 0.1.3 changes prompt text for extract and writes down the `results.json` rules the host enforces (see "Extract host rules"). All other modes remain disabled. The host must explicitly support the setup checks before accepting the new pin; enabling a declaration does not implement a runner.
 
 ## Hosted setup
 
@@ -68,6 +68,14 @@ Since 0.1.3, extract's `hosted.instructions` is a short block written for the mo
 8. Map each stable criterion ID to the explicit host check in the table below. Unknown, unsupported, missing or duplicate required IDs fail closed before execution. Descriptions are informational. The host mapping alone defines the executable checks and their conditional evidence.
 9. Compute and record the SHA-256 of each download, and give it to the model. The model never computes a hash itself.
 10. Expose no Drive or storage search for a GL Rulebook. The model looks for rules only in the authorised review workbook, then History, then Reading.
+
+The host enforces these `results.json` rules. `skills/ap-bills/references/results.md` gives the model the same rules:
+
+- Shape: the model writes a JSON list of records. The host also accepts an object with a `records` list.
+- `extraction` and `verification` are inline objects, never file pointers. The host compares them with its delegation receipts.
+- `path` is the local download path, `<YYYY-MM>/payables/files/<name>.pdf`, as the download result returns it. The host compares `path`, `size` and `sha256` with its download receipt.
+- `duplicate_of` is exactly another record's `file` value, or `bill:<vendor gstin>:<bill number>` for a bill in the books.
+- A record rebuilt from a review sheet row has `from_review` set to the tab the row came from, and an `extraction` with every schema field.
 
 ## Stable IDs and host checks
 
