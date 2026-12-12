@@ -1,0 +1,70 @@
+{
+  "purpose": "Synthetic setup contract seed, not host execution or real grants.",
+  "settings": {
+    "entity": {
+      "id": "example-trading",
+      "name": "Example Trading"
+    },
+    "company": {
+      "name": "Example Trading",
+      "gstin": "",
+      "currency": "AUD"
+    },
+    "sources": [],
+    "gather": {
+      "auto_upload": false
+    },
+    "storage": {
+      "toolkit": "fake-storage",
+      "folder": "fake-invoices-folder",
+      "layout": "One YYYY-MM folder per month.",
+      "example": "An invoice dated 2026-11-05 goes in 2026-11/.",
+      "download": "composio"
+    },
+    "accounting": {
+      "toolkit": "fake-books",
+      "workspace": {
+        "id": "fake-workspace",
+        "name": "Example Books"
+      }
+    },
+    "review": {
+      "format": "app",
+      "where": "fake-workbook"
+    }
+  },
+  "expected_outcomes": {
+    "all_checks": {
+      "status": "done",
+      "reason": "completed"
+    },
+    "missing_answer": {
+      "status": "in_progress",
+      "reason": "waiting_for_user"
+    },
+    "missing_connection": {
+      "status": "in_progress",
+      "reason": "waiting_for_connection"
+    },
+    "unresolved_evidence": {
+      "status": "in_progress",
+      "reason": "incomplete_evidence"
+    },
+    "binding_yes_required": {
+      "status": "pending_approval",
+      "reason": "binding_confirmation_required"
+    },
+    "denied_permission": {
+      "status": "blocked",
+      "reason": "permission_denied"
+    },
+    "invalid_settings": {
+      "status": "blocked",
+      "reason": "invalid_settings"
+    },
+    "failed_proof": {
+      "status": "blocked",
+      "reason": "access_proof_failed"
+    }
+  }
+}

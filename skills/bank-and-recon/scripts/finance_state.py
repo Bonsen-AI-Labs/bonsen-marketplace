@@ -178,8 +178,13 @@ def cmd_entity(a):
 
 def cmd_settings(a):
     """Which values setup still has to save before extraction and posting can run."""
-    if a.id not in entities(a.root):
-        raise Refused("unknown_entity", entities=entities(a.root))
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", a.id or ""):
+        raise Refused("bad_entity")
+    selected = Path(a.root) / a.id
+    if selected.is_symlink() or not selected.is_dir():
+        raise Refused("unknown_entity")
+    if (selected / "settings.json").is_symlink():
+        raise Refused("unsafe_settings")
     st = read_json(Path(a.root) / a.id / "settings.json")
     company, storage = st.get("company") or {}, st.get("storage") or {}
     missing = []

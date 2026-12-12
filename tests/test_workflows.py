@@ -40,7 +40,7 @@ class WorkflowTests(unittest.TestCase):
             *(('bank-and-recon', m) for m in ('convert', 'code', 'reconcile')),
         })
         enabled = [(w["id"], m["id"]) for w in self.manifest["workflows"] for m in w["modes"] if m["hosted"]["enabled"]]
-        self.assertEqual(enabled, [("ap-bills", "extract")])
+        self.assertEqual(enabled, [("setup", "setup"), ("ap-bills", "extract")])
 
     def test_rejects_unsafe_or_incomplete_declarations(self):
         def extract(doc):
@@ -54,7 +54,7 @@ class WorkflowTests(unittest.TestCase):
             "duplicate mode": lambda d: d["workflows"][1]["modes"].append(copy.deepcopy(extract(d))),
             "missing mode": lambda d: d["workflows"][1]["modes"].pop(),
             "enable post": lambda d: d["workflows"][1]["modes"][3]["hosted"].update(enabled=True),
-            "disabled without reason": lambda d: d["workflows"][0]["modes"][0]["hosted"].update(reason=""),
+            "disabled without reason": lambda d: d["workflows"][1]["modes"][0]["hosted"].update(reason=""),
             "accounting flag": lambda d: extract(d).update(accounting_write=True),
             "accounting mutation": lambda d: extract(d)["permissions"][1]["write"].append({"action": "create_bill", "scope": "workspace"}),
             "storage mutation": lambda d: extract(d)["permissions"][0]["write"].append({"action": "upload", "scope": "folder"}),
@@ -95,10 +95,13 @@ class WorkflowTests(unittest.TestCase):
             lambda d: d.update(model="small"),
             lambda d: d["workflows"][0]["modes"][0]["hosted"].update(enabled="false"),
             lambda d: d["workflows"][0]["modes"][0]["inputs"][0].update(type="untyped"),
-            lambda d: d["workflows"][0]["modes"][0]["hosted"].pop("reason"),
+            lambda d: d["workflows"][1]["modes"][0]["hosted"].pop("reason"),
             lambda d: d["workflows"][1]["modes"][2]["permissions"][0]["write"].append({"action": "upload", "scope": "folder"}),
             lambda d: d["workflows"][1]["modes"][2]["inputs"][0].update(required=False),
             lambda d: d["workflows"][1]["modes"][2]["inputs"][1].update(pattern=".*"),
+            lambda d: d["workflows"][0]["modes"][0]["inputs"].append({"id": "settings", "type": "object", "required": False, "description": "Unsupported override"}),
+            lambda d: d["workflows"][0]["modes"][0]["permissions"][0]["write"].append({"action": "update", "scope": "any"}),
+            lambda d: d["workflows"][0]["modes"][0]["engine_capabilities"][0]["operations"].append("approve"),
         ):
             doc = copy.deepcopy(self.manifest)
             mutate(doc)
@@ -120,6 +123,74 @@ class WorkflowTests(unittest.TestCase):
         jsonschema.validate(doc, self.schema)
         result = self.validate(doc)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_setup_rejects_widened_authority_and_missing_checks(self):
+        def setup(doc):
+            return doc["workflows"][0]["modes"][0]
+
+        mutations = {
+            "disabled setup": lambda m: m["hosted"].update(enabled=False),
+            "no startup restriction": lambda m: m["hosted"].pop("instructions"),
+            "remote write": lambda m: m["permissions"][0]["write"].append({"action": "update", "scope": "source"}),
+            "broader read": lambda m: m["permissions"][1]["read"][0].update(scope="all-folders"),
+            "manage connections": lambda m: m["permissions"][1]["read"].append({"action": "connections.manage", "scope": "account"}),
+            "approval capability": lambda m: m["engine_capabilities"][0]["operations"].append("approve"),
+            "entity discovery": lambda m: m["engine_capabilities"][0]["operations"].append("entity"),
+            "binding write": lambda m: m["engine_capabilities"][0]["operations"].append("bindings.write"),
+            "missing result reasons": lambda m: m["hosted"].pop("result_reasons"),
+            "conflated result reasons": lambda m: m["hosted"]["result_reasons"].pop("waiting_for_user"),
+            "prebuilt settings input": lambda m: m["inputs"].append({"id": "settings", "type": "object", "required": False, "description": "Unsupported override"}),
+            "untyped input": lambda m: m["inputs"][0].update(type="object"),
+            "missing question": lambda m: m["inputs"].pop(),
+            "unknown check": lambda m: m["acceptance"][0].update(id="unknown-setup-check"),
+            "missing check": lambda m: m["acceptance"].pop(),
+            "extra input": lambda m: m["inputs"].append({"id": "host_binding", "type": "object", "required": False, "description": "Untrusted binding"}),
+        }
+        for label, mutate in mutations.items():
+            with self.subTest(label=label):
+                doc = copy.deepcopy(self.manifest)
+                mutate(setup(doc))
+                result = self.validate(doc)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_synthetic_setup_settings_reuse_and_missing_answers(self):
+        fixture = json.loads((ROOT / "tests/fixtures/hosted-setup-contract.json").read_text())
+        settings = fixture["settings"]
+        jsonschema.validate(settings, json.loads((ROOT / "schemas/settings.schema.json").read_text()))
+        mode = self.manifest["workflows"][0]["modes"][0]
+        self.assertEqual([i["id"] for i in mode["inputs"]], ["entity"])
+        self.assertEqual(mode["engine_capabilities"][0]["operations"], ["settings"])
+        self.assertEqual([i["id"] for i in mode["inputs"] if i["required"]], ["entity"])
+        self.assertTrue(all(not p["write"] for p in mode["permissions"]))
+        expected = fixture["expected_outcomes"]
+        self.assertEqual(expected["missing_answer"], {"status": "in_progress", "reason": "waiting_for_user"})
+        self.assertEqual(expected["missing_connection"], {"status": "in_progress", "reason": "waiting_for_connection"})
+        self.assertEqual(expected["unresolved_evidence"], {"status": "in_progress", "reason": "incomplete_evidence"})
+        self.assertEqual(mode["hosted"]["result_reasons"], {v["reason"]: v["status"] for v in expected.values()})
+        with tempfile.TemporaryDirectory() as tmp:
+            entity = Path(tmp) / settings["entity"]["id"]
+            entity.mkdir()
+            path = entity / "settings.json"
+            def check(value):
+                path.write_text(json.dumps(value))
+                result = subprocess.run([
+                    "python3", str(ROOT / "engine/state/finance_state.py"),
+                    "settings", "--root", tmp, "--id", entity.name,
+                ], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+            self.assertTrue(check(settings)["complete"])
+            incomplete = copy.deepcopy(settings)
+            del incomplete["company"]["gstin"]
+            result = check(incomplete)
+            self.assertFalse(result["complete"])
+            self.assertEqual(result["missing"], ["company.gstin"])
+            # The script accepts absent accounting; the host must require an explicit answer.
+            no_accounting = copy.deepcopy(settings)
+            del no_accounting["accounting"]
+            result = check(no_accounting)
+            self.assertTrue(result["complete"])
+            self.assertFalse(result["can_post"])
 
     def test_synthetic_host_acceptance_fixture_shape(self):
         # This checks seed data and declaration agreement, not runtime preflight or dedup.
