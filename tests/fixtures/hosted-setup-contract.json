@@ -1,0 +1,46 @@
+{
+  "purpose": "Synthetic setup contract seed, not host execution or real grants.",
+  "settings": {
+    "entity": {
+      "id": "example-trading",
+      "name": "Example Trading"
+    },
+    "company": {
+      "name": "Example Trading",
+      "gstin": "",
+      "currency": "AUD"
+    },
+    "sources": [],
+    "gather": {
+      "auto_upload": false
+    },
+    "storage": {
+      "toolkit": "fake-storage",
+      "folder": "fake-invoices-folder",
+      "layout": "One YYYY-MM folder per month.",
+      "example": "An invoice dated 2026-11-05 goes in 2026-11/.",
+      "download": "composio"
+    },
+    "accounting": {
+      "toolkit": "fake-books",
+      "workspace": {
+        "id": "fake-workspace",
+        "name": "Example Books"
+      }
+    },
+    "review": {
+      "format": "app",
+      "where": "fake-workbook"
+    }
+  },
+  "expected_outcomes": {
+    "all_checks": "done",
+    "missing_answer": "in_progress",
+    "missing_connection": "in_progress",
+    "unresolved_evidence": "in_progress",
+    "binding_yes_required": "pending_approval",
+    "denied_permission": "blocked",
+    "invalid_settings": "blocked",
+    "failed_proof": "blocked"
+  }
+}

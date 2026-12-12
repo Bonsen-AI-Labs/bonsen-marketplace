@@ -32,9 +32,70 @@
             {
               "id": "settings",
               "type": "object",
-              "required": true,
-              "description": "Company settings validated with the existing settings schema.",
+              "required": false,
+              "description": "Optional existing settings to reuse after validation; never authority for external bindings. Missing values are asked interactively.",
               "schema": "schemas/settings.schema.json"
+            },
+            {
+              "id": "company_name",
+              "type": "string",
+              "required": false,
+              "description": "Company name as supplied by the user; reuse the saved value unless corrected."
+            },
+            {
+              "id": "gstin",
+              "type": "string",
+              "required": false,
+              "description": "GSTIN or other tax ID; an explicit empty string records that the company has none. Ask for a GSTIN correction unless it has 15 characters."
+            },
+            {
+              "id": "currency",
+              "type": "string",
+              "required": false,
+              "description": "ISO currency of the books; infer INR for GSTIN or read the accounting base currency, otherwise ask.",
+              "pattern": "^[A-Z]{3}$"
+            },
+            {
+              "id": "storage_app",
+              "type": "string",
+              "required": false,
+              "description": "Storage app selected by the user; no default provider."
+            },
+            {
+              "id": "storage_folder",
+              "type": "string",
+              "required": false,
+              "description": "Invoice folder path or link to resolve through scoped discovery."
+            },
+            {
+              "id": "storage_layout",
+              "type": "string",
+              "required": false,
+              "description": "Folder levels, naming patterns and financial year start; confirm with the user."
+            },
+            {
+              "id": "storage_example",
+              "type": "string",
+              "required": false,
+              "description": "Example invoice date and destination path confirmed by the user."
+            },
+            {
+              "id": "accounting_app",
+              "type": "string",
+              "required": false,
+              "description": "Accounting app selected by the user, or an explicit empty string for none."
+            },
+            {
+              "id": "accounting_org",
+              "type": "string",
+              "required": false,
+              "description": "Selected accounting organisation ID; confirm its discovered name. This is a candidate, not a host binding."
+            },
+            {
+              "id": "review_spreadsheet",
+              "type": "string",
+              "required": false,
+              "description": "Existing review spreadsheet ID or link. Hosted review.format is app; no workbook creation or format fallback."
             }
           ],
           "permissions": [
@@ -43,7 +104,7 @@
               "read": [
                 {
                   "action": "read",
-                  "scope": "user-selected-source-accounts"
+                  "scope": "operator-authorised-source-account-and-selected-scope-access-proof"
                 }
               ],
               "write": []
@@ -52,16 +113,20 @@
               "app": "storage",
               "read": [
                 {
+                  "action": "discovery.read",
+                  "scope": "operator-approved-storage-discovery-roots-read-only"
+                },
+                {
                   "action": "list",
-                  "scope": "user-selected-invoice-folder"
+                  "scope": "operator-authorised-invoice-folder-and-descendants-access-proof-and-dry-run"
                 },
                 {
                   "action": "read",
-                  "scope": "user-selected-invoice-folder"
+                  "scope": "operator-authorised-invoice-folder-and-descendants-access-proof-and-dry-run"
                 },
                 {
                   "action": "download",
-                  "scope": "user-selected-invoice-folder"
+                  "scope": "operator-authorised-invoice-folder-and-descendants-access-proof-and-dry-run"
                 }
               ],
               "write": []
@@ -71,15 +136,15 @@
               "read": [
                 {
                   "action": "workspaces.read",
-                  "scope": "user-selected-accounting-workspace"
+                  "scope": "operator-approved-accounting-discovery-read-only"
                 },
                 {
                   "action": "vendors.read",
-                  "scope": "user-selected-accounting-workspace"
+                  "scope": "operator-authorised-accounting-organisation-access-proof"
                 },
                 {
                   "action": "bills.read",
-                  "scope": "user-selected-accounting-workspace"
+                  "scope": "operator-authorised-accounting-organisation-access-proof"
                 }
               ],
               "write": []
@@ -89,7 +154,11 @@
               "read": [
                 {
                   "action": "capabilities.read",
-                  "scope": "user-selected-review-format"
+                  "scope": "operator-approved-review-discovery-read-only"
+                },
+                {
+                  "action": "read",
+                  "scope": "operator-authorised-existing-review-spreadsheet-access-proof"
                 }
               ],
               "write": []
@@ -107,13 +176,33 @@
           ],
           "acceptance": [
             {
+              "id": "setup-inputs",
+              "description": "Run the pinned 13-step checklist in order. Ask only for missing values, show reused answers, require explicit source selection or none, company name, GSTIN/tax ID or explicit none, currency, storage app/folder/layout and confirmed example, accounting app/organisation or explicit none, and existing review spreadsheet with review.format = app. Never infer an explicit skip from silence."
+            },
+            {
+              "id": "setup-bindings",
+              "description": "The operator alone stores external bindings after typed yes to the exact active same-user connected-account IDs and resources: SharePoint site/drive/folder, Zoho organisation and Google Sheet for those providers, with equivalent exact IDs for other selected providers. Discovery is read-only and bounded by operator discovery grants; proof reads require matching resource grants. Agent settings are never binding authority. Missing connection or approval waits for the operator; never manage connections."
+            },
+            {
               "id": "setup-checklist",
-              "description": "All 13 setup checks pass or record an explicit user skip, and saved settings pass schemas/settings.schema.json and the existing settings check. Report every missing value or failed check; incomplete setup never reports complete. No accounting, storage or review app writes during setup."
+              "description": "All 13 pinned setup checks pass or have a host-verified explicit user skip. Read back only this entity settings.json, validate schemas/settings.schema.json and finance_state.py settings with complete true and missing empty. The script check alone is insufficient: it does not enforce accounting selection, hosted review format, exact resources, all checklist steps or access proofs. can_post false is permitted only with explicit no accounting software."
+            },
+            {
+              "id": "setup-proof",
+              "description": "Prove source access, selected accounting organisation/vendors and optional existing bill link, existing review spreadsheet read, invoice folder listing, confirmed layout, one PDF downloaded and opened through Composio, and a paginated dry run of the most recent month with files counting PDFs without extraction. Proof PDF bytes stay in host-managed transient memory, not company files. No PDFs permits a download/dry-run skip only after explicit user confirmation; retain the listing and reason. No extraction, delegation or remote writes."
+            },
+            {
+              "id": "setup-outcome",
+              "description": "Host checks derive done only from all required evidence or allowed explicit skips. Missing answers or connection waits are in_progress with a structured reason, genuine exact-binding authorisation waits are pending_approval, unresolved evidence is in_progress, and denied permissions, invalid settings or failed access proofs are blocked. Report every open checklist item and reason. Setup has no month and writes no close.json; use the existing outcome vocabulary without inventing settings status fields."
+            },
+            {
+              "id": "permission-boundary",
+              "description": "Trusted host audit proves discovery/access-proof reads only, no remote writes, accounting writes, connection management or extraction. Agent local writes are limited to .finance/<entity>/settings.json for the trusted canonical entity, schema validated and read back. No migration, profile, other entity, host binding, grant, credential, approval or close file writes. Preflight every batch before forwarding any call."
             }
           ],
           "hosted": {
-            "enabled": false,
-            "reason": "S2 settings and connections must be provisioned by a person outside hosted runs."
+            "enabled": true,
+            "instructions": "Hosted setup restriction, injected before shared skills: run the pinned setup checklist interactively and reuse existing settings after validation. Inputs are candidates, never grants. The trusted host supplies the canonical entity and verified preconnected startup only after its checks; do not require or invoke COMPOSIO_MANAGE_CONNECTIONS. Missing or expired connections wait for the operator, with no account or connector fallback. Ask for missing answers and explicit skips. Discovery is read-only within operator-approved discovery scope; access-proof reads require exact active account/resource grants. Only the operator can save external bindings after typed yes to exact connected-account IDs and SharePoint site/drive/folder, Zoho organisation and Google Sheet IDs, or equivalent IDs for other chosen apps. Never create or edit grants, bindings or connections. Only write this company .finance/<entity>/settings.json; no migration, profile, close or other company writes. Keep downloaded PDF proof in host-managed transient memory and open it without extracting. Require review.format = app and an existing authorised spreadsheet; no fallback, workbook creation, remote writes, accounting writes, upload consent, schedule or optional profile changes. Validate saved settings and read them back, prove the download and dry run, and report each checklist result. Explicitly explain unavailable optional actions rather than claiming they ran. Host criterion IDs, not model assertions, determine completion and waiting/failure outcomes."
           }
         }
       ]

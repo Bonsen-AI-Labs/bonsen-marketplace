@@ -91,8 +91,8 @@ export function validateWorkflows(root, manifest) {
       const id = `${workflow.id}.${mode.id}`;
       if (!isDeepStrictEqual(mode.references, routing[mode.id])) fail(`${id}: ordered references must match skill routing`);
       mode.references.forEach(pathExists);
-      const enabled = id === "ap-bills.extract";
-      if (mode.hosted.enabled !== enabled) fail(`${id}: S2 enables only ap-bills.extract`);
+      const enabled = ["setup.setup", "ap-bills.extract"].includes(id);
+      if (mode.hosted.enabled !== enabled) fail(`${id}: hosted runs enable only setup.setup and ap-bills.extract`);
       if (mode.accounting_write !== (id === "ap-bills.post")) fail(`${id}: incorrect accounting-write flag`);
       if (!mode.accounting_write && mode.permissions.some((p) => p.app === "accounting" && p.write.length)) fail(`${id}: accounting mutations require accounting_write`);
       unique(mode.inputs.map((i) => i.id), `${id} input ids`);
@@ -124,7 +124,13 @@ export function validateWorkflows(root, manifest) {
           if (pathExists(enginePath) && pathExists(copyPath) && read(enginePath) !== read(copyPath)) fail(`${id}: generated script differs from engine source`);
         }
       }
-      if (enabled) {
+      if (id === "setup.setup") {
+        const inputs = ["entity", "settings", "company_name", "gstin", "currency", "storage_app", "storage_folder", "storage_layout", "storage_example", "accounting_app", "accounting_org", "review_spreadsheet"];
+        if (!isDeepStrictEqual(mode.inputs.map((i) => i.id).sort(), inputs.sort())) fail(`${id}: declare exactly the supported interactive setup inputs`);
+        const required = ["setup-inputs", "setup-bindings", "setup-checklist", "setup-proof", "setup-outcome", "permission-boundary"];
+        if (!isDeepStrictEqual(mode.acceptance.map((c) => c.id).sort(), required.sort())) fail(`${id}: all setup host criteria are required`);
+      }
+      if (id === "ap-bills.extract") {
         if (!isDeepStrictEqual(mode.inputs.map((i) => i.id).sort(), ["entity", "month"])) fail(`${id}: runner accepts exactly entity and month`);
         // IDs select host checks, never executable predicates/evidence inferred from prose.
         const required = ["trusted-preflight", "complete-inventory", "all-pdfs-accounted", "validated-results-and-review", "validated-close-status", "permission-boundary", "skip-only-rerun"];

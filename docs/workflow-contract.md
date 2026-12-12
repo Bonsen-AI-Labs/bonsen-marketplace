@@ -1,10 +1,35 @@
-# Hosted extract contract
+# Hosted workflow contract
 
 `workflows.json` describes capabilities and stable acceptance IDs. Logical apps derive from distinct `permissions[].app` values. Input ids, types, required flags and supported constraints are runner data; their English descriptions are help text. The declaration grants no access and implements no host runtime.
 
-This contract follows the [companion design at 1956841](https://github.com/Bonsen-AI-Labs/bonsen-agents/blob/195684199e8f49f8d411aa829988c743c7decea6/docs/marketplace-proposal.md). Only `ap-bills extract` is enabled in S2 metadata. The host must enforce its own extraction-only ceiling.
+The extract contract follows the [companion design at 1956841](https://github.com/Bonsen-AI-Labs/bonsen-agents/blob/195684199e8f49f8d411aa829988c743c7decea6/docs/marketplace-proposal.md). Version 0.1.2 enables `setup setup` alongside `ap-bills extract`. All other modes remain disabled. The host must explicitly support the setup checks before accepting the new pin; enabling a declaration does not implement a runner.
 
-## Startup and resource scope
+## Hosted setup
+
+The manifest path is `workflows.json`, workflow ID `setup`, mode ID `setup`. The canonical `entity` comes from trusted run context. All other launch inputs are optional because setup asks interactively for missing values. Optional `settings` supports reuse after schema validation and comparison with this company's saved settings. Show saved answers without asking again unless corrected. Neither settings nor questionnaire answers can grant external access. Continue the pinned 13-step checklist, including asking for invoice sources or an explicit none. No provider is a default.
+
+Inject setup's `hosted.instructions` before shared skills. A trusted verified preconnected session satisfies Composio startup without exposing `COMPOSIO_MANAGE_CONNECTIONS`. Discovery of accounts, sites, drives, folders, organisations and spreadsheets is read-only, within explicit operator discovery grants. Before access-proof reads, the operator must approve and bind exact active same-user connected-account IDs and resources. For SharePoint this includes site, drive and folder IDs; for Zoho Books the organisation ID; for Google Sheets the spreadsheet ID. Other chosen providers need equivalent exact resource IDs. The operator must receive a typed `yes` to that exact set. A generic yes, model assertion, company settings edit or discovery result is insufficient. Changing any ID invalidates approval and requires another exact confirmation. Binding records, grants and connected-account configuration belong to the host, outside agent-writeable company files.
+
+Setup performs only scoped discovery and access-proof reads through Composio. Storage listing includes the authorised folder and descendants needed to learn layout and count the most recent month's PDFs. Accounting reads prove organisation/vendor access and optionally derive a bill link from an existing bill. Review reads prove access to an existing spreadsheet with `review.format = app`. Setup cannot create a workbook or fall back to another review format. Download one PDF and open it without extraction, retaining bytes only in host-managed transient memory. An empty folder permits an explicit user skip, never an invented proof. Missing connections wait for the operator, with no management calls or alternative connectors.
+
+Agent writes are confined to `.finance/<entity>/settings.json`. Validate its schema and read it back after writing. No migrations, profiles, schedules, `close.json`, grants, credentials or other company writes are allowed. Optional upload permission, schedules and company rules in the interactive skill do not extend this hosted mode. Explain unavailable actions; never claim they ran. Future extract/write authority requires a separate operator grant.
+
+The following stable IDs map to explicit host checks, using the same fail-closed ID rules as extract. Descriptions remain informational.
+
+| Stable criterion ID | Host check and evidence |
+| --- | --- |
+| `setup-inputs` | Checklist answers, shown reused values and explicit skips. Require company name, tax ID or explicit none, currency, sources or explicit none, storage app/folder/layout/confirmed example, accounting app/organisation or explicit none, and existing review spreadsheet. Validate GSTIN length when applicable. No unanswered step silently passes. |
+| `setup-bindings` | Host-owned exact-binding record, typed yes for the exact account/resource set, active same-user connections, discovery grants and proof-read grants. Agent text or settings cannot substitute for this evidence. |
+| `setup-checklist` | All 13 pinned steps checked or explicitly skipped, saved settings schema/readback and `finance_state.py settings` reporting `complete: true` with `missing: []`. The script alone does not check accounting selection, grants, hosted review format or access proofs. `can_post: false` is valid with explicit no accounting software. |
+| `setup-proof` | Source reads, organisation/vendors and optional bill link, existing spreadsheet read, folder/layout evidence, opened downloaded PDF and paginated most-recent-month PDF count without extraction. Record explicit empty-folder skips and their listing evidence. Counts are computed by scripts or trusted host code, never model arithmetic. |
+| `setup-outcome` | Host-derived outcome and every open checklist item/reason. Setup has no month and does not persist a monthly task or invent settings status fields. |
+| `permission-boundary` | Trusted audit and whole-batch preflight with no prohibited calls; schema-valid settings writes only for the canonical entity. Bindings and remote write authority remain host-owned. |
+
+Use the engine's existing status vocabulary: `done` requires all evidence or allowed explicit skips; `in_progress` covers missing answers, missing/expired connections and unresolved evidence, with reasons distinguishing them; `pending_approval` is reserved for a genuine outstanding exact-binding authorisation; `blocked` covers denied permissions, invalid saved settings or failed access proofs. A partial settings file is allowed while collecting answers but cannot pass completion. Missing connections are not connection-management authority.
+
+`tests/fixtures/hosted-setup-contract.json` contains made-up reusable settings and expected outcome cases. Offline tests run the real settings checker with complete settings, a missing GSTIN answer and absent accounting, and reject widened permissions, unsupported inputs and missing/unknown check IDs. The outcome cases are contract seeds, not runtime proof. The agents host must test these cases with fake model/Composio, including stale approval after changed IDs, denied mixed batches, wrong-company writes, settings reuse, opened PDF evidence, explicit empty-folder skips and dry-run counts. No live connectors or model calls are needed.
+
+## Extract startup and resource scope
 
 Before any model or business-app call, the host requires `review.format = app`, an existing authorised Composio workbook, a verified preconnected session, active same-user account bindings and exact trusted company/resource grants. Reject `sheet`, `file`, `inline`, unknown or missing formats, missing workbook and absent or ambiguous access. Stop for the operator without native-artifact, local-file, inline, account or connector fallback.
 
@@ -30,7 +55,7 @@ The host mapping is the single executable source of truth. Manifest descriptions
 
 ## What this repository proves
 
-The offline validator checks schema shape, typed input declarations, exact required extract IDs, disabled states, permission ceilings, paths/reference order and script ownership/copies. It rejects unknown criterion IDs and unknown fields, including competing predicate/evidence selectors and duplicate app lists. It does not execute the host checks above or interpret descriptions.
+The offline validator checks schema shape, typed input declarations, exact required setup/extract IDs, disabled states, permission ceilings, paths/reference order and script ownership/copies. It rejects unknown criterion IDs and unknown fields, including competing predicate/evidence selectors and duplicate app lists. It does not execute the host checks above or interpret descriptions.
 
 `tests/fixtures/hosted-extract-contract.json` is made-up seed data. Contract tests verify its settings shape, app format, withheld management tool, same-workbook tab/grant layout and a prior-tab File match with no local record. Its minimal prior row deliberately lacks full extraction fields: it is a matching seed, not a completed validated invoice record. The future host tests must provide full pinned row evidence for successful reconstruction and also prove that insufficient row evidence cannot complete. No fixture here claims a runtime preflight pass, completed dedup, or real access.
 
