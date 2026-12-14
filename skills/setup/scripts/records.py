@@ -125,18 +125,23 @@ def make_row(rows, kind, rid, entity, detail, *, month="", task="", run_id="", p
     if outcome == "blocked" and not (detail.get("note") if isinstance(detail, dict) else ""):
         raise fs.Refused("blocked_needs_note", hint="detail.note says what blocks it")
     own, head = clean_chain(rows, entity)
-    if not own and rows and not new_chain:
+    if not own and not new_chain:
         raise fs.Refused("unknown_company", entity=entity, known=sorted({r.get("entity") for r in rows if r.get("entity")}),
-                         hint="no row of this company exists but others do: a typo starts a second chain. If this company really has no row yet, repeat with --new-chain")
+                         hint="no row of this company was read. If the read looks wrong (nothing came back, or a typo in the entity), fix that: a second chain forks the first. Only for a company with no row at all, repeat with --new-chain")
     if any(r.get("id") == rid and r.get("kind") == kind for r in own):
         raise fs.Refused("id_exists", id=rid, kind=kind, hint="a record is never rewritten: make a new id, or use supersedes to correct one")
     if supersedes and not any(r.get("id") == supersedes for r in own):
         raise fs.Refused("supersedes_unknown", id=supersedes)
     row = {"id": rid, "kind": kind, "entity": entity, "month": month, "task": task, "run_id": run_id,
-           "parent": parent, "supersedes": supersedes, "outcome": outcome, "at": fs.now(at),
+           "parent": parent, "supersedes": supersedes, "outcome": outcome, "at": minute(fs.now(at)),
            "prev_hash": head, "detail": detail}
     row["hash"] = digest(row)
     return row
+
+
+def minute(t):
+    """A row's time to the minute: a store may keep less than seconds, and the hash covers this field."""
+    return t[:17] + "00Z"
 
 
 def segments(detail):
@@ -153,11 +158,9 @@ def emit(rows, kind, rid, a, detail, **kw):
 # ---------------------------------------------------------------- commands
 
 def cmd_row(a):
-    if a.kind in ("approval", "step", "executed"):
-        raise fs.Refused("bad_kind_use_command", kind=a.kind,
-                         hint="approvals, steps and results are made only by the approve, step and executed commands")
     if a.kind not in ROW_KINDS:
-        raise fs.Refused("bad_kind", allowed=list(ROW_KINDS))
+        raise fs.Refused("bad_kind_use_command" if a.kind in KINDS else "bad_kind", kind=a.kind, allowed=list(ROW_KINDS),
+                         hint="approvals, steps and results are made only by the approve, step and executed commands")
     rows = load_rows(a.rows)
     detail = fs.read_json(a.detail)
     same = [r for r in mine(rows, a.entity) if r.get("kind") == a.kind and r.get("id") == a.id]
@@ -207,10 +210,12 @@ def prop_text(p):
 
 
 def body_text(blocks):
-    """The text of every code block of a page, in order, or None when it has none."""
-    parts = [x.get("plain_text", "") for b in blocks if b.get("type") == "code"
-             for x in (b.get("code") or {}).get("rich_text") or []]
-    return "".join(parts) if parts else None
+    """The text of the first code block of a page (a second one, from a retried append, is ignored), or None."""
+    for b in blocks:
+        if b.get("type") == "code":
+            parts = [x.get("plain_text", "") for x in (b.get("code") or {}).get("rich_text") or []]
+            return "".join(parts) if parts else None
+    return None
 
 
 def cmd_rows(a):
@@ -218,7 +223,10 @@ def cmd_rows(a):
     pages = fs.read_json(a.pages)
     pages = pages if isinstance(pages, list) else [pages]
     pages = [unwrap(p) for p in pages]
-    if not pages or pages[-1].get("has_more"):
+    if not pages or any(not isinstance(p, dict) or not isinstance(p.get("results"), list) for p in pages):
+        raise fs.Refused("unrecognised_answer", pages=len(pages),
+                         hint="the saved answer is not a list of query results: read the database again and save the answers exactly as they came back")
+    if pages[-1].get("has_more"):
         raise fs.Refused("read_incomplete", hint="the query was not read to its last page: repeat it with the next cursor until has_more is false")
     bodies = fs.read_json(a.bodies)
     rows, incomplete, seen = [], [], set()
@@ -407,12 +415,14 @@ def lesson_in_file(a):
     return {"ok": True, "file": str(path), "line": line, "occurrences": n, "repeat": n > 1}
 
 
-def lesson_key(task, mistake):
+def lesson_key(mistake):
     return hashlib.sha256(norm_text(mistake).encode()).hexdigest()[:8]
 
 
 def cmd_lesson(a):
     """Record a mistake. A mistake already on file becomes a new row that supersedes it, count one higher."""
+    if not a.file and not a.rows:
+        raise fs.Refused("rows_required", hint="pass --rows (records in a store) or --file (lessons kept in a file)")
     if a.retire:
         return retire_lesson(a)
     for f in ("mistake", "cause", "rule"):
@@ -420,7 +430,7 @@ def cmd_lesson(a):
             raise fs.Refused(f"{f}_required")
     if a.file:
         return lesson_in_file(a)
-    rows = load_rows(a.rows) if a.rows else []
+    rows = load_rows(a.rows)
     own, _ = clean_chain(rows, a.entity)
     old = next((r for r in active_lessons(own) if r.get("task") == a.task
                 and norm_text((r.get("detail") or {}).get("mistake")) == norm_text(a.mistake)), None)
@@ -435,9 +445,9 @@ def cmd_lesson(a):
 
 def next_lesson_id(own, task, mistake):
     """One id per row ever made for this mistake, so recording it again after a retire never collides."""
-    k = lesson_key(task, mistake)
+    k = lesson_key(mistake)
     seq = 1 + sum(1 for r in own if r.get("kind") == "lesson" and r.get("task") == task
-                  and lesson_key(task, (r.get("detail") or {}).get("mistake")) == k)
+                  and lesson_key((r.get("detail") or {}).get("mistake")) == k)
     return f"lesson:{task}:{k}:{seq}"
 
 
@@ -463,7 +473,6 @@ def cmd_lessons(a):
 # ---------------------------------------------------------------- numbers for the dashboard
 
 def parse_time(s):
-    from datetime import datetime
     return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
 
 

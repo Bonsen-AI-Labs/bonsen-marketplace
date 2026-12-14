@@ -61,6 +61,8 @@ class Base(unittest.TestCase):
                 "--detail", self.file(f"d{self.n}.json", detail)]
         for k, v in kw.items():
             args += ["--" + k.replace("_", "-"), v]
+        if not any(r["entity"] == E for r in self.rows):
+            args.append("--new-chain")  # the first row of a company
         return self.add(*args)
 
     def propose(self):
@@ -122,7 +124,7 @@ class Chain(Base):
                            (dict(outcome="blocked"), "blocked_needs_note"), (dict(month="2026-13"), "bad_month"),
                            (dict(supersedes="ghost"), "supersedes_unknown")):
             args = {"kind": "run", **kw}
-            argv = ["row", "--rows", self.rows_file(), "--entity", E, "--id", "r", "--detail", self.file("d.json", {})]
+            argv = ["row", "--rows", self.rows_file(), "--entity", E, "--id", "r", "--detail", self.file("d.json", {}), "--new-chain"]
             for k, v in args.items():
                 argv += ["--" + k.replace("_", "-"), v]
             code, out = self.run_cmd(*argv)
@@ -214,6 +216,39 @@ def body(row, pieces=2):
     cut = len(t) // pieces
     parts = [t[i:i + cut] for i in range(0, len(t), cut)] if cut else [t]
     return {"results": [{"type": "code", "code": {"rich_text": [{"plain_text": x} for x in parts]}}]}
+
+
+class Gaps(Base):
+    def test_an_empty_or_unrecognised_read_cannot_start_a_second_chain(self):
+        self.make("run", "r1", {}, month=M, task="t.x", outcome="done")
+        out = self.dir / "o.json"
+        for answer in ({"results": [], "has_more": False}, {"nothing": 1}, "text"):
+            code, res = self.run_cmd("rows", "--pages", self.file("p.json", [answer]), "--bodies", self.file("b.json", {}), "--out", out)
+            if isinstance(answer, dict) and "results" in answer:
+                self.assertEqual((code, res["rows"]), (0, 0))  # a valid empty answer
+                code, res = self.run_cmd("row", "--rows", str(out), "--entity", E, "--kind", "run", "--id", "r2",
+                                         "--detail", self.file("d.json", {}))
+                self.assertEqual((code, res["reason"]), (1, "unknown_company"))
+            else:
+                self.assertEqual((code, res["reason"]), (1, "unrecognised_answer"))
+
+    def test_a_second_code_block_from_a_retried_append_is_ignored(self):
+        a = self.make("run", "r1", {"k": 1}, month=M, task="t.x", outcome="done", at="2026-11-05T10:00:00Z")
+        b = body(a)
+        b["results"].append(b["results"][0])
+        out = self.dir / "o.json"
+        code, res = self.run_cmd("rows", "--pages", self.file("p.json", [{"results": [page("p1", a, "2026-11-05T10:00:00Z")], "has_more": False}]),
+                                 "--bodies", self.file("b.json", {"p1": b}), "--out", out)
+        self.assertEqual((code, res["incomplete"]), (0, []))
+
+    def test_row_time_is_kept_to_the_minute_so_a_store_that_drops_seconds_still_verifies(self):
+        row = self.make("run", "r1", {}, month=M, task="t.x", outcome="done")
+        self.assertTrue(row["at"].endswith(":00Z"))
+        out = self.dir / "o.json"
+        stored = row["at"][:16]  # a store that returns the date to the minute
+        code, res = self.run_cmd("rows", "--pages", self.file("p.json", [{"results": [page("p1", row, stored)], "has_more": False}]),
+                                 "--bodies", self.file("b.json", {"p1": body(row)}), "--out", out)
+        self.assertEqual(self.run_cmd("verify", "--rows", str(out), "--entity", E)[0], 0)
 
 
 class Reader(Base):
@@ -352,8 +387,9 @@ class Status(Base):
 
 class Lessons(Base):
     def lesson(self, mistake="Retyped a total", task="ap-bills.extract"):
+        more = [] if self.rows else ["--new-chain"]
         return self.add("lesson", "--rows", self.rows_file(), "--entity", E, "--task", task, "--mistake", mistake,
-                        "--cause", "read the amount by eye", "--rule", "copy the total from the script output")
+                        "--cause", "read the amount by eye", "--rule", "copy the total from the script output", *more)
 
     def test_a_repeat_supersedes_and_counts(self):
         first = self.lesson()
@@ -372,9 +408,11 @@ class Lessons(Base):
         _, out = self.run_cmd("lessons", "--rows", self.rows_file(), "--entity", E, "--task", "ap-bills.extract")
         self.assertEqual([x["mistake"] for x in out["lessons"]], ["two", "one"])
 
-    def test_without_rows_it_still_prints_the_line_for_a_file(self):
+    def test_a_lesson_needs_rows_or_a_file_and_never_starts_a_chain_alone(self):
         code, out = self.run_cmd("lesson", "--entity", E, "--task", "t.x", "--mistake", "m", "--cause", "c", "--rule", "r")
-        self.assertEqual((code, out["line"], out["repeat"]), (0, "- [t.x] x1 m | cause: c | rule: r", False))
+        self.assertEqual((code, out["reason"]), (1, "rows_required"))
+        code, out = self.run_cmd("lesson", "--entity", E, "--retire", "lesson:x")
+        self.assertEqual((code, out["reason"]), (1, "rows_required"))
 
     def test_a_lesson_file_counts_by_the_script(self):
         f = self.dir / "profile" / "lessons.md"
