@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Entity settings",
-  "description": "<entity>/settings.json. Written by the setup skill. Skills may add their own sections. With a context document it is a copy rebuilt at the start of each run.",
+  "description": "<entity>/settings.json. Written by the setup skill. Skills may add their own sections.",
   "type": "object",
   "required": [
     "entity",
@@ -172,74 +172,6 @@
     },
     "recon": {
       "type": "object"
-    },
-    "records": {
-      "type": "object",
-      "description": "Where the append-only records live. store none keeps the local files in state.md.",
-      "required": [
-        "store"
-      ],
-      "properties": {
-        "store": {
-          "enum": [
-            "notion",
-            "none"
-          ]
-        },
-        "toolkit": {
-          "type": "string"
-        },
-        "account": {
-          "type": "string"
-        },
-        "database_id": {
-          "type": "string"
-        },
-        "context_page_id": {
-          "type": "string"
-        },
-        "dashboard_page_id": {
-          "type": "string"
-        }
-      }
-    },
-    "context": {
-      "type": "object",
-      "description": "Where the company context (settings, rules, preferences, lessons) is kept. local means the files under the entity folder.",
-      "required": [
-        "where"
-      ],
-      "properties": {
-        "where": {
-          "enum": [
-            "local",
-            "notion",
-            "doc"
-          ]
-        },
-        "toolkit": {
-          "type": "string"
-        },
-        "account": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string",
-          "description": "page or file id or link"
-        }
-      }
-    },
-    "lessons": {
-      "type": "object",
-      "required": [
-        "record"
-      ],
-      "properties": {
-        "record": {
-          "type": "boolean",
-          "description": "The user said runs may save their own mistakes as lessons."
-        }
-      }
     }
   }
 }

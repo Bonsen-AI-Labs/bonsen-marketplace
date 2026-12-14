@@ -411,11 +411,7 @@ def proposal_path(d, pid):
 
 
 def load_proposal(d, pid):
-    return parse_proposal(read_json(proposal_path(d, pid)))
-
-
-def parse_proposal(prop):
-    """(proposal, item keys, hash) of a proposal already read. Shared with records.py."""
+    prop = read_json(proposal_path(d, pid))
     items = prop.get("items")
     if not isinstance(items, list) or not items:
         raise Refused("proposal_has_no_items")
@@ -455,13 +451,9 @@ def cmd_approve(a):
 
 def verdict(d, pid, key):
     prop, keys, digest = load_proposal(d, pid)
-    return decide(prop, keys, digest, events(d), pid, key)
-
-
-def decide(prop, keys, digest, log, pid, key):
-    """May this item be written? Raises Refused, else (proposal, hash, log). Shared with records.py."""
     if key not in keys:
         raise Refused("unknown_item", item=key)
+    log = events(d)
     done = [e for e in log if e["event"] == "executed" and e["item"] == key and e["result"] == "ok"]
     if done:
         raise Refused("already_executed", item=key, ref=done[-1].get("ref", ""))
