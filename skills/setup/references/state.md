@@ -19,6 +19,10 @@ Everything this plugin keeps is in `.finance/` in the user's working folder. Eac
 
 `STATE` below is `python3 "SCRIPTS/finance_state.py"`, where `SCRIPTS` is the `scripts/` directory of the skill you are running. Every command prints JSON. Never edit `close.json` or `approvals.jsonl` by hand: use the script.
 
+## Another place for the records
+
+With `records.store` `notion` in `settings.json`, month status, proposals, approvals and per-file results are rows in the user's Notion database instead of the files above, and the same rules hold: propose, approve, check, write. Read `records.md` in this folder. Everything else here still applies.
+
 ## Find the entity
 
 Hosted `setup.setup` never runs this discovery or the migration below. Its trusted `--entity` fixes the only accessible company, with zero sibling listing or legacy scanning. Only the host invokes `settings` in a company-scoped view; agents cannot supply root/entity arguments, invoke raw scripts or persist external bindings. Host binding persistence requires the person's typed terminal yes to the exact candidate account/resource set and writes nothing on missing, declined or stale consent. Hosted `ap-bills.extract` follows the same rule: its trusted `--entity` fixes the one company folder, it never runs this discovery or the migration, and it never runs `STATE` itself, because its host writes the month status. The remaining commands describe interactive workflows outside hosted setup and hosted extract.

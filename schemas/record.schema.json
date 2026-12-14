@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Record row",
+  "description": "One row of the append-only records store (a Notion database row, or a line a skill keeps). Made only by records.py. Never edited or removed. hash covers every other field except itself; prev_hash is the hash of the company's previous row, empty for the first.",
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "entity",
+    "month",
+    "task",
+    "run_id",
+    "parent",
+    "supersedes",
+    "outcome",
+    "at",
+    "prev_hash",
+    "hash",
+    "detail"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$"
+    },
+    "kind": {
+      "enum": [
+        "run",
+        "file",
+        "proposal",
+        "approval",
+        "step",
+        "executed",
+        "summary",
+        "kpi",
+        "lesson"
+      ]
+    },
+    "entity": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "month": {
+      "type": "string",
+      "pattern": "^(\\d{4}-(0[1-9]|1[0-2]))?$"
+    },
+    "task": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "parent": {
+      "type": "string",
+      "description": "id of the record this one belongs to, for example the proposal of an approval"
+    },
+    "supersedes": {
+      "type": "string",
+      "description": "id of the record this one corrects. The older row stays."
+    },
+    "outcome": {
+      "enum": [
+        "",
+        "not_started",
+        "in_progress",
+        "pending_approval",
+        "blocked",
+        "done"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "prev_hash": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64})?$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "detail": {
+      "type": "object",
+      "description": "Kind-specific fields. proposal: a proposal.schema.json object. approval, step, executed: the line of approval-event.schema.json. run: note, model_tier, started_at, ended_at, plugin_version, error. file: the record of results.md plus needs_review. lesson: mistake, cause, rule, occurrences, retired. kpi: the output of records.py kpis."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "lesson"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "detail": {
+            "required": [
+              "mistake",
+              "cause",
+              "rule",
+              "occurrences"
+            ],
+            "properties": {
+              "mistake": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cause": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
+              "occurrences": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "retired": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "approval",
+              "step",
+              "executed"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parent": {
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "blocked"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "detail": {
+            "required": [
+              "note"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
