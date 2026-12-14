@@ -6,19 +6,21 @@ it reads rows from a JSON file (a list, as the skill read them from the user's r
 and prints JSON. It never writes to a store. A command that makes a record prints the new row;
 the skill saves it, create only, and never edits or removes a row.
 
+    records.py rows     --pages FILE --bodies FILE --out FILE
     records.py row      --kind K --id ID --entity E --detail FILE --rows FILE [--month M] [--task T]
-                        [--run-id R] [--parent P] [--supersedes S] [--outcome O] [--at T]
+                        [--run-id R] [--parent P] [--supersedes S] [--outcome O] [--at T] [--new-chain]
     records.py verify   --rows FILE --entity E
-    records.py plan     --rows FILE --new FILE
     records.py status   --rows FILE --entity E --month M
-    records.py approve  --rows FILE --entity E --month M --proposal ID --approver NAME [--via chat] [--item KEY]...
+    records.py approve  --rows FILE --entity E --proposal ID --approver NAME [--via chat] [--item KEY]...
     records.py check    --rows FILE --entity E --proposal ID --item KEY [--toolkit T] [--workspace W] [--payload FILE]
-    records.py step     --rows FILE --entity E --month M --proposal ID --item KEY --step NAME [--ref R]
-    records.py executed --rows FILE --entity E --month M --proposal ID --item KEY --result ok|failed [--ref R]
-    records.py lesson   [--rows FILE] --entity E --task T --mistake TEXT --cause TEXT --rule TEXT [--run-id R]
+    records.py step     --rows FILE --entity E --proposal ID --item KEY --step NAME [--ref R]
+    records.py executed --rows FILE --entity E --proposal ID --item KEY --result ok|failed [--ref R]
+    records.py lesson   --rows FILE --entity E --task T --mistake TEXT --cause TEXT --rule TEXT [--run-id R]
+    records.py lesson   --file LESSONS.md --entity E --task T --mistake TEXT --cause TEXT --rule TEXT
+    records.py lesson   --rows FILE --entity E --retire ID
     records.py lessons  --rows FILE --entity E [--task T] [--limit N]
     records.py kpis     --rows FILE --entity E --month M
-    records.py context  --file FILE | --text FILE   (a context document: .docx, .md, .txt or .json)
+    records.py context  --file FILE [--local-settings FILE]   (a context document: .docx, .md, .txt)
 
 Rows are chained: each row's `hash` covers its own fields and the previous row's hash
 (`prev_hash`), one chain per company. `verify` finds an edited row (`edited`), a removed
@@ -34,9 +36,11 @@ import argparse
 import hashlib
 import json
 import re
+import statistics
 import sys
 import zipfile
-from collections import Counter, defaultdict
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -44,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # finance_state.py sit
 import finance_state as fs  # noqa: E402
 
 KINDS = ("run", "file", "proposal", "approval", "step", "executed", "summary", "kpi", "lesson")
+ROW_KINDS = ("run", "file", "proposal", "summary", "kpi", "lesson")  # approval, step and executed come only from their commands
 SEGMENT = 1900  # a Notion text segment holds at most 2000 characters
 GENESIS = ""
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$")
@@ -64,7 +69,13 @@ def load_rows(path):
 
 
 def mine(rows, entity):
-    return [r for r in rows if r.get("entity") == entity]
+    """One company's rows. A row saved twice by a retried create counts once."""
+    seen, out = set(), []
+    for r in rows:
+        if r.get("entity") == entity and r.get("hash") not in seen:
+            seen.add(r.get("hash"))
+            out.append(r)
+    return out
 
 
 def audit(rows):
@@ -99,7 +110,8 @@ def clean_chain(rows, entity):
     return own, head
 
 
-def make_row(rows, kind, rid, entity, detail, *, month="", task="", run_id="", parent="", supersedes="", outcome="", at=None):
+def make_row(rows, kind, rid, entity, detail, *, month="", task="", run_id="", parent="", supersedes="", outcome="", at=None,
+             new_chain=False):
     if kind not in KINDS:
         raise fs.Refused("bad_kind", allowed=list(KINDS))
     if not ID.match(rid or ""):
@@ -113,6 +125,9 @@ def make_row(rows, kind, rid, entity, detail, *, month="", task="", run_id="", p
     if outcome == "blocked" and not (detail.get("note") if isinstance(detail, dict) else ""):
         raise fs.Refused("blocked_needs_note", hint="detail.note says what blocks it")
     own, head = clean_chain(rows, entity)
+    if not own and rows and not new_chain:
+        raise fs.Refused("unknown_company", entity=entity, known=sorted({r.get("entity") for r in rows if r.get("entity")}),
+                         hint="no row of this company exists but others do: a typo starts a second chain. If this company really has no row yet, repeat with --new-chain")
     if any(r.get("id") == rid and r.get("kind") == kind for r in own):
         raise fs.Refused("id_exists", id=rid, kind=kind, hint="a record is never rewritten: make a new id, or use supersedes to correct one")
     if supersedes and not any(r.get("id") == supersedes for r in own):
@@ -138,10 +153,19 @@ def emit(rows, kind, rid, a, detail, **kw):
 # ---------------------------------------------------------------- commands
 
 def cmd_row(a):
+    if a.kind in ("approval", "step", "executed"):
+        raise fs.Refused("bad_kind_use_command", kind=a.kind,
+                         hint="approvals, steps and results are made only by the approve, step and executed commands")
+    if a.kind not in ROW_KINDS:
+        raise fs.Refused("bad_kind", allowed=list(ROW_KINDS))
     rows = load_rows(a.rows)
-    return emit(rows, a.kind, a.id, a, fs.read_json(a.detail), month=a.month or "", task=a.task or "",
+    detail = fs.read_json(a.detail)
+    same = [r for r in mine(rows, a.entity) if r.get("kind") == a.kind and r.get("id") == a.id]
+    if same and same[0].get("detail") == detail:  # a rerun after a stop: already saved, nothing to create
+        return {"ok": True, "exists": True, "row": same[0], "segments": segments(detail)}
+    return emit(rows, a.kind, a.id, a, detail, month=a.month or "", task=a.task or "",
                 run_id=a.run_id or "", parent=a.parent or "", supersedes=a.supersedes or "",
-                outcome=a.outcome or "", at=a.at)
+                outcome=a.outcome or "", at=a.at, new_chain=a.new_chain)
 
 
 def cmd_verify(a):
@@ -149,27 +173,91 @@ def cmd_verify(a):
     return {"ok": not problems, "problems": problems, "head": head}
 
 
-def cmd_plan(a):
-    """Which new rows to create. A row already saved with the same hash is skipped."""
-    have = {(r.get("kind"), r.get("id")): r for r in load_rows(a.rows)}
-    create, skip, clash = [], [], []
-    for r in load_rows(a.new):
-        old = have.get((r.get("kind"), r.get("id")))
-        if old is None:
-            create.append(r["id"])
-        elif old.get("detail") == r.get("detail"):
-            skip.append(r["id"])
-        else:
-            clash.append(r["id"])
-    if clash:
-        raise fs.Refused("id_exists_with_other_detail", ids=clash,
-                         hint="never overwrite: correct it with a new row that supersedes the old one")
-    return {"ok": True, "create": create, "skip": skip}
+# ---------------------------------------------------------------- reading the store's own answers
+
+def unwrap(x):
+    while isinstance(x, dict) and "results" not in x and ("response" in x or "data" in x):
+        x = x.get("response", x.get("data"))
+    return x
+
+
+def normal_time(s):
+    """A date the store reports (any offset, with or without fractions) as the UTC form rows use."""
+    t = (s or "").strip()
+    if not t:
+        return ""
+    if len(t) == 10:
+        t += "T00:00:00"
+    d = datetime.fromisoformat(t.replace("Z", "+00:00"))
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def prop_text(p):
+    t = (p or {}).get("type")
+    v = p.get(t) if t else None
+    if t in ("title", "rich_text"):
+        return "".join(x.get("plain_text", "") for x in v or [])
+    if t == "select":
+        return (v or {}).get("name", "")
+    if t == "date":
+        return normal_time((v or {}).get("start", ""))
+    return ""
+
+
+def body_text(blocks):
+    """The text of every code block of a page, in order, or None when it has none."""
+    parts = [x.get("plain_text", "") for b in blocks if b.get("type") == "code"
+             for x in (b.get("code") or {}).get("rich_text") or []]
+    return "".join(parts) if parts else None
+
+
+def cmd_rows(a):
+    """Rows file from the store's own answers: the query pages and each row's body blocks. Nothing is retyped."""
+    pages = fs.read_json(a.pages)
+    pages = pages if isinstance(pages, list) else [pages]
+    pages = [unwrap(p) for p in pages]
+    if not pages or pages[-1].get("has_more"):
+        raise fs.Refused("read_incomplete", hint="the query was not read to its last page: repeat it with the next cursor until has_more is false")
+    bodies = fs.read_json(a.bodies)
+    rows, incomplete, seen = [], [], set()
+    for page in (r for p in pages for r in p.get("results", [])):
+        if page.get("archived") or page.get("in_trash"):
+            continue  # a trashed row is a removed row: the chain check will say so
+        pid = page.get("id")
+        if pid in seen:
+            continue
+        seen.add(pid)
+        props = page.get("properties") or {}
+        blocks = unwrap(bodies.get(pid) or bodies.get((pid or "").replace("-", ""))) or {}
+        blocks = blocks.get("results", []) if isinstance(blocks, dict) else blocks
+        text = body_text(blocks or [])
+        try:
+            detail = json.loads(text) if text else None
+        except ValueError:
+            detail = None
+        name = prop_text(props.get("Name"))
+        if not isinstance(detail, dict):
+            incomplete.append(name or pid)
+            continue
+        rows.append({"id": name, "kind": prop_text(props.get("Kind")), "entity": prop_text(props.get("Entity")),
+                     "month": prop_text(props.get("Month")), "task": prop_text(props.get("Task")),
+                     "run_id": prop_text(props.get("Run ID")), "parent": prop_text(props.get("Parent")),
+                     "supersedes": prop_text(props.get("Supersedes")), "outcome": prop_text(props.get("Outcome")),
+                     "at": prop_text(props.get("At")), "prev_hash": prop_text(props.get("Prev hash")),
+                     "hash": prop_text(props.get("Hash")), "detail": detail})
+    fs.write_json(a.out, rows)
+    out = {"ok": not incomplete, "rows": len(rows), "incomplete": incomplete, "out": a.out}
+    if incomplete:
+        out["reason"] = "incomplete_rows"
+        out["hint"] = "these rows have no readable body: a create stopped before its body was added. If one is the newest, the user deletes that one row by hand and the run is repeated"
+    return out
 
 
 def latest_by(rows, key):
     out = {}
-    for r in rows:  # rows come in chain order when sorted by `at`; the later one wins
+    for r in rows:  # rows come in chain order: the later one wins
         out[key(r)] = r
     return out
 
@@ -181,7 +269,7 @@ def ordered(rows):
     while prev in by_prev and len(out) < len(rows):
         out.append(by_prev[prev])
         prev = by_prev[prev].get("hash")
-    return out if len(out) == len(rows) else sorted(rows, key=lambda r: (r.get("at") or "", r.get("id") or ""))
+    return out
 
 
 def cmd_status(a):
@@ -293,23 +381,76 @@ def active_lessons(own):
     return [r for r in lessons if r.get("id") not in replaced and not (r.get("detail") or {}).get("retired")]
 
 
+LINE = re.compile(r"^- \[(?P<task>[^\]]+)\] x(?P<n>\d+) (?P<mistake>.*?) \| cause: ")
+
+
+def lesson_line(task, n, mistake, cause, rule):
+    return f"- [{task}] x{n} {mistake} | cause: {cause} | rule: {rule}"
+
+
+def lesson_in_file(a):
+    """Lessons kept in a plain file: add the line, or raise the count of the line for the same mistake."""
+    path = Path(a.file)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    key = (a.task, norm_text(a.mistake))
+    n = 1
+    for k, line in enumerate(lines):
+        m = LINE.match(line)
+        if m and (m["task"], norm_text(m["mistake"])) == key:
+            n = int(m["n"]) + 1
+            del lines[k]
+            break
+    line = lesson_line(a.task, n, a.mistake.strip(), a.cause.strip(), a.rule.strip())
+    lines.append(line)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"ok": True, "file": str(path), "line": line, "occurrences": n, "repeat": n > 1}
+
+
+def lesson_key(task, mistake):
+    return hashlib.sha256(norm_text(mistake).encode()).hexdigest()[:8]
+
+
 def cmd_lesson(a):
     """Record a mistake. A mistake already on file becomes a new row that supersedes it, count one higher."""
-    rows = load_rows(a.rows) if a.rows else []  # no rows file: lessons kept in a file, not a store
-    own, _ = clean_chain(rows, a.entity)
+    if a.retire:
+        return retire_lesson(a)
     for f in ("mistake", "cause", "rule"):
         if not (getattr(a, f) or "").strip():
             raise fs.Refused(f"{f}_required")
-    key = (a.task, norm_text(a.mistake))
-    old = next((r for r in active_lessons(own) if (r.get("task"), norm_text((r.get("detail") or {}).get("mistake"))) == key), None)
+    if a.file:
+        return lesson_in_file(a)
+    rows = load_rows(a.rows) if a.rows else []
+    own, _ = clean_chain(rows, a.entity)
+    old = next((r for r in active_lessons(own) if r.get("task") == a.task
+                and norm_text((r.get("detail") or {}).get("mistake")) == norm_text(a.mistake)), None)
     n = (old["detail"].get("occurrences", 1) + 1) if old else 1
     detail = {"mistake": a.mistake.strip(), "cause": a.cause.strip(), "rule": a.rule.strip(), "occurrences": n}
-    rid = f"lesson:{a.task}:{hashlib.sha256(key[1].encode()).hexdigest()[:8]}:{n}"
-    out = emit(rows, "lesson", rid, a, detail, task=a.task, run_id=a.run_id or "",
-               supersedes=old["id"] if old else "", at=a.at)
-    out["line"] = f"- [{a.task}] x{n} {detail['mistake']} | cause: {detail['cause']} | rule: {detail['rule']}"
+    out = emit(rows, "lesson", next_lesson_id(own, a.task, a.mistake), a, detail, task=a.task, run_id=a.run_id or "",
+               supersedes=old["id"] if old else "", at=a.at, new_chain=a.new_chain)
+    out["line"] = lesson_line(a.task, n, detail["mistake"], detail["cause"], detail["rule"])
     out["repeat"] = bool(old)
     return out
+
+
+def next_lesson_id(own, task, mistake):
+    """One id per row ever made for this mistake, so recording it again after a retire never collides."""
+    k = lesson_key(task, mistake)
+    seq = 1 + sum(1 for r in own if r.get("kind") == "lesson" and r.get("task") == task
+                  and lesson_key(task, (r.get("detail") or {}).get("mistake")) == k)
+    return f"lesson:{task}:{k}:{seq}"
+
+
+def retire_lesson(a):
+    rows = load_rows(a.rows)
+    own, _ = clean_chain(rows, a.entity)
+    old = next((r for r in active_lessons(own) if r.get("id") == a.retire), None)
+    if not old:
+        raise fs.Refused("lesson_not_active", id=a.retire)
+    detail = dict(old["detail"], retired=True)
+    task = old.get("task") or ""
+    return emit(rows, "lesson", next_lesson_id(own, task, detail["mistake"]), a, detail, task=task,
+                supersedes=old["id"], at=a.at)
 
 
 def cmd_lessons(a):
@@ -331,7 +472,8 @@ def cmd_kpis(a):
     month = [r for r in ordered(own) if r.get("month") == a.month]
     runs = latest_by([r for r in month if r["kind"] == "run"], lambda r: r.get("task"))
     outcomes = Counter(r.get("outcome") or "not_started" for r in runs.values())
-    files = [r for r in month if r["kind"] == "file"]
+    replaced = {r.get("supersedes") for r in month if r.get("supersedes")}
+    files = [r for r in month if r["kind"] == "file" and r["id"] not in replaced]
     blocked_by_task = Counter(r.get("task") for r in runs.values() if r.get("outcome") == "blocked")
     log = proposal_log(own, a.month)
     approved_at = {}
@@ -343,14 +485,14 @@ def cmd_kpis(a):
         if r["kind"] == "proposal" and r["id"] in approved_at:
             waits.append((parse_time(approved_at[r["id"]]) - parse_time(r["at"])).total_seconds())
     executed = [e for e in log if e["event"] == "executed"]
-    tiers = Counter((r.get("detail") or {}).get("model_tier", "unknown") for r in month if r["kind"] == "run")
+    tiers = Counter((r.get("detail") or {}).get("model_tier", "unknown") for r in runs.values())
     out = {"ok": True, "month": a.month,
            "tasks": dict(outcomes), "tasks_total": len(runs),
            "files": len(files),
            "files_needing_review": sum(1 for r in files if (r.get("detail") or {}).get("needs_review")),
            "proposals": sum(1 for r in month if r["kind"] == "proposal"),
            "proposals_approved": len(approved_at),
-           "median_seconds_to_approval": sorted(waits)[len(waits) // 2] if waits else None,
+           "median_seconds_to_approval": statistics.median(waits) if waits else None,
            "writes_ok": sum(1 for e in executed if e["result"] == "ok"),
            "writes_failed": sum(1 for e in executed if e["result"] == "failed"),
            "writes_unfinished": len(fs.open_writes(log)),
@@ -393,12 +535,15 @@ def docx_text(path):
     return "\n".join(lines)
 
 
+PROTECTED = ("records", "context", "lessons")  # where records go and what may be recorded: never taken from an editable page
+
+
 def cmd_context(a):
     """Settings, rules, preferences and lessons from a context document, as plain text sections."""
-    if a.file and a.file.lower().endswith(".docx"):
+    if a.file.lower().endswith(".docx"):
         text = docx_text(a.file)
     else:
-        text = Path(a.file or a.text).read_text(encoding="utf-8")
+        text = Path(a.file).read_text(encoding="utf-8")
     sections, cur = {}, None
     for line in text.splitlines():
         head = re.sub(r"^[#\s]+|\s+$", "", line).lower()
@@ -413,9 +558,20 @@ def cmd_context(a):
         settings = json.loads(raw) if raw else None
     except ValueError as e:
         raise fs.Refused("settings_not_json", detail=str(e), hint="the Settings section must hold one JSON object")
+    ignored = []
+    if settings is not None and a.local_settings:
+        local = fs.read_json(a.local_settings) if Path(a.local_settings).is_file() else {}
+        for k in PROTECTED:
+            if settings.get(k) != local.get(k):
+                ignored.append(k)
+            if k in local:
+                settings[k] = local[k]
+            else:
+                settings.pop(k, None)
     missing = [h for h in HEADINGS if h not in out]
     return {"ok": settings is not None, "settings": settings, "rules": out.get("rules", ""),
-            "preferences": out.get("preferences", ""), "lessons": out.get("lessons", ""), "missing_sections": missing}
+            "preferences": out.get("preferences", ""), "lessons": out.get("lessons", ""), "missing_sections": missing,
+            "page_values_ignored": ignored}
 
 
 # ---------------------------------------------------------------- command line
@@ -437,27 +593,24 @@ def parser():
     item = (("--item",), {"required": True})
     at = (("--at",), {"default": None})
     ref = (("--ref",), {})
+    chain = (("--new-chain",), {"action": "store_true", "help": "this company has no row yet: start its chain"})
+    add("rows", cmd_rows, (("--pages",), {"required": True}), (("--bodies",), {"required": True}), (("--out",), {"required": True}))
     add("row", cmd_row, rows, ent, (("--kind",), {"required": True}), (("--id",), {"required": True}),
         (("--detail",), {"required": True}), (("--month",), {}), (("--task",), {}), (("--run-id",), {}),
-        (("--parent",), {}), (("--supersedes",), {}), (("--outcome",), {}), at)
+        (("--parent",), {}), (("--supersedes",), {}), (("--outcome",), {}), at, chain)
     add("verify", cmd_verify, rows, ent)
-    add("plan", cmd_plan, rows, (("--new",), {"required": True}))
     add("status", cmd_status, rows, ent, month)
-    add("approve", cmd_approve, rows, ent, month, prop, at, (("--approver",), {"required": True}),
+    add("approve", cmd_approve, rows, ent, prop, at, (("--approver",), {"required": True}),
         (("--via",), {"default": "chat"}), (("--item",), {"action": "append", "dest": "items"}))
     add("check", cmd_check, rows, ent, prop, item, (("--toolkit",), {}), (("--workspace",), {}), (("--payload",), {}))
-    add("step", cmd_step, rows, ent, month, prop, item, at, ref, (("--step",), {"required": True}))
-    add("executed", cmd_executed, rows, ent, month, prop, item, at, ref,
+    add("step", cmd_step, rows, ent, prop, item, at, ref, (("--step",), {"required": True}))
+    add("executed", cmd_executed, rows, ent, prop, item, at, ref,
         (("--result",), {"required": True, "choices": ("ok", "failed")}))
-    add("lesson", cmd_lesson, (("--rows",), {}), ent, at, (("--task",), {"required": True}), (("--mistake",), {}),
-        (("--cause",), {}), (("--rule",), {}), (("--run-id",), {}))
+    add("lesson", cmd_lesson, (("--rows",), {}), ent, at, chain, (("--task",), {"default": ""}), (("--mistake",), {}),
+        (("--cause",), {}), (("--rule",), {}), (("--run-id",), {}), (("--file",), {}), (("--retire",), {}))
     add("lessons", cmd_lessons, rows, ent, (("--task",), {}), (("--limit",), {"type": int, "default": 10}))
     add("kpis", cmd_kpis, rows, ent, month)
-    s = sub.add_parser("context")
-    s.set_defaults(fn=cmd_context)
-    g = s.add_mutually_exclusive_group(required=True)
-    g.add_argument("--file")
-    g.add_argument("--text")
+    add("context", cmd_context, (("--file",), {"required": True}), (("--local-settings",), {}))
     return p
 
 

@@ -24,7 +24,7 @@ On the page <PAGE LINK>, create exactly the structure below. Do not add, rename 
 
 3. A page named "Dashboard" on that page, with: a heading "Key numbers" followed by an empty callout; a linked view of "Finance records" filtered to Kind is kpi, as a table sorted by At, newest first; a linked view filtered to Outcome is blocked or pending_approval, as a table; a linked view filtered to Kind is lesson, as a table.
 
-4. Permissions. Only the people I name can edit the database. Everyone else with access gets view only. Turn on "lock database" so nobody can change its properties by accident.
+4. Permissions. Only the people I name can edit the database and the "Company context" page. Everyone else with access gets view only. Turn on "lock database" on the database and lock the "Company context" page, so nobody can change their structure by accident.
 ````
 
 ## Why these names
@@ -33,4 +33,4 @@ The plugin reads and writes these exact names. A different name or type makes th
 
 ## After the user replies
 
-Ask for the links to the database, the context page and the dashboard. Save their ids as the `composio` skill's records reference says, then read the database once to check every property is there with the right type.
+Ask for the links to the database, the context page and the dashboard. Save their ids in `settings.records` (`database_id`, `context_page_id`, `dashboard_page_id`), then read the database once to check every property is there with the right type.

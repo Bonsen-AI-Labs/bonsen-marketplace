@@ -108,13 +108,13 @@ class Chain(Base):
     def test_companies_have_their_own_chains(self):
         self.make("run", "run-1", {}, month=M, task="t.x", outcome="done")
         code, out = self.run_cmd("row", "--rows", self.rows_file(), "--entity", "other", "--kind", "run", "--id", "run-1",
-                                 "--detail", self.file("x.json", {}))
+                                 "--detail", self.file("x.json", {}), "--new-chain")
         self.assertEqual((code, out["row"]["prev_hash"]), (0, ""))
 
     def test_never_rewrite_an_id(self):
         self.make("run", "run-1", {}, month=M, task="t.x", outcome="done")
         code, out = self.run_cmd("row", "--rows", self.rows_file(), "--entity", E, "--kind", "run", "--id", "run-1",
-                                 "--detail", self.file("x.json", {}))
+                                 "--detail", self.file("x.json", {"other": 1}))
         self.assertEqual((code, out["reason"]), (1, "id_exists"))
 
     def test_input_checks(self):
@@ -151,20 +151,112 @@ class Shapes(Base):
             jsonschema.validate(r, schema)
 
 
-class Plan(Base):
-    def test_create_skip_and_refuse(self):
+class Rerun(Base):
+    def test_same_row_again_is_not_made_twice_and_other_detail_is_refused(self):
         self.make("file", "sha-a", {"n": 1}, month=M)
-        new = [{"kind": "file", "id": "sha-a", "detail": {"n": 1}}, {"kind": "file", "id": "sha-b", "detail": {}}]
-        code, out = self.run_cmd("plan", "--rows", self.rows_file(), "--new", self.file("new.json", new))
-        self.assertEqual((out["create"], out["skip"]), (["sha-b"], ["sha-a"]))
-        new[0]["detail"] = {"n": 2}
-        code, out = self.run_cmd("plan", "--rows", self.rows_file(), "--new", self.file("new.json", new))
-        self.assertEqual((code, out["reason"]), (1, "id_exists_with_other_detail"))
+        argv = ["row", "--rows", self.rows_file(), "--entity", E, "--kind", "file", "--id", "sha-a", "--detail"]
+        code, out = self.run_cmd(*argv, self.file("same.json", {"n": 1}))
+        self.assertEqual((code, out["exists"], out["row"]["id"]), (0, True, "sha-a"))
+        code, out = self.run_cmd(*argv, self.file("diff.json", {"n": 2}))
+        self.assertEqual((code, out["reason"]), (1, "id_exists"))
+
+    def test_an_id_of_another_company_does_not_count(self):
+        self.make("file", "same", {}, month=M)
+        code, out = self.run_cmd("row", "--rows", self.rows_file(), "--entity", "other", "--kind", "file", "--id", "same",
+                                 "--detail", self.file("d.json", {}), "--new-chain")
+        self.assertEqual((code, out.get("exists")), (0, None))
+
+
+class Forgery(Base):
+    def test_row_cannot_make_an_approval_step_or_executed(self):
+        self.propose()
+        for kind in ("approval", "step", "executed"):
+            forged = {"event": "approved", "proposal": "bills-1", "hash": "0" * 64, "items": ["bill:1"],
+                      "approver": "Model", "via": "chat", "at": "2026-11-05T10:00:00Z"}
+            code, out = self.run_cmd("row", "--rows", self.rows_file(), "--entity", E, "--kind", kind, "--id", "x",
+                                     "--detail", self.file("f.json", forged), "--parent", "bills-1")
+            self.assertEqual((code, out["reason"]), (1, "bad_kind_use_command"), kind)
+        code, out = self.gate("check", "--proposal", "bills-1", "--item", "bill:1", "--toolkit", "books_app", "--workspace", "w1")
+        self.assertEqual(out["reason"], "not_approved")
+
+
+class Chain2(Base):
+    def test_an_exact_duplicate_from_a_retried_create_counts_once(self):
+        self.make("run", "r1", {}, month=M, task="t.x", outcome="done")
+        self.rows.append(dict(self.rows[0]))
+        code, out = self.run_cmd("verify", "--rows", self.rows_file(), "--entity", E)
+        self.assertEqual((code, out["ok"]), (0, True))
+
+    def test_a_typo_in_the_company_does_not_start_a_second_chain(self):
+        self.make("run", "r1", {}, month=M, task="t.x", outcome="done")
+        argv = ["row", "--rows", self.rows_file(), "--entity", "acmee", "--kind", "run", "--id", "r2",
+                "--detail", self.file("d.json", {}), "--outcome", "done"]
+        code, out = self.run_cmd(*argv)
+        self.assertEqual((code, out["reason"], out["known"]), (1, "unknown_company", [E]))
+        self.assertEqual(self.run_cmd(*argv, "--new-chain")[0], 0)
+
+
+def page(pid, row, at):
+    def text(k, v):
+        return {"type": k, k: [{"plain_text": v}]}
+    props = {"Name": text("title", row["id"]), "Kind": {"type": "select", "select": {"name": row["kind"]}},
+             "Entity": text("rich_text", row["entity"]), "Month": text("rich_text", row["month"]),
+             "Task": text("rich_text", row["task"]), "Run ID": text("rich_text", row["run_id"]),
+             "Parent": text("rich_text", row["parent"]), "Supersedes": text("rich_text", row["supersedes"]),
+             "Outcome": {"type": "select", "select": {"name": row["outcome"]} if row["outcome"] else None},
+             "At": {"type": "date", "date": {"start": at}}, "Hash": text("rich_text", row["hash"]),
+             "Prev hash": text("rich_text", row["prev_hash"])}
+    return {"id": pid, "archived": False, "properties": props}
+
+
+def body(row, pieces=2):
+    t = json.dumps(row["detail"], indent=2, sort_keys=True)
+    cut = len(t) // pieces
+    parts = [t[i:i + cut] for i in range(0, len(t), cut)] if cut else [t]
+    return {"results": [{"type": "code", "code": {"rich_text": [{"plain_text": x} for x in parts]}}]}
+
+
+class Reader(Base):
+    def read(self, pages, bodies):
+        out = self.dir / "rows-out.json"
+        code, res = self.run_cmd("rows", "--pages", self.file("pages.json", pages), "--bodies", self.file("bodies.json", bodies),
+                                 "--out", out)
+        return code, res, (json.loads(out.read_text()) if out.exists() else None)
+
+    def test_rows_come_back_exactly_and_verify_with_notion_style_dates(self):
+        a = self.make("run", "r1", {"note": "", "model_tier": "small"}, month=M, task="t.x", outcome="done", at="2026-11-05T10:00:00Z")
+        b = self.make("run", "r2", {"note": "x" * 50}, month=M, task="t.y", outcome="done", at="2026-11-05T11:30:00Z")
+        pages = [{"data": {"results": [page("p1", a, "2026-11-05T10:00:00.000+00:00"), page("p2", b, "2026-11-05T17:00:00.000+05:30")],
+                           "has_more": False}}]
+        code, res, rows = self.read(pages, {"p1": body(a), "p2": {"data": body(b, 3)}})
+        self.assertEqual((code, res["rows"], res["incomplete"]), (0, 2, []))
+        self.assertEqual(rows, self.rows)
+        self.assertEqual(self.run_cmd("verify", "--rows", str(self.dir / "rows-out.json"), "--entity", E)[0], 0)
+
+    def test_a_short_read_fails_closed(self):
+        a = self.make("run", "r1", {}, month=M, task="t.x", outcome="done")
+        code, res, _ = self.read([{"results": [page("p1", a, "2026-11-05T10:00:00Z")], "has_more": True, "next_cursor": "c"}], {"p1": body(a)})
+        self.assertEqual((code, res["reason"]), (1, "read_incomplete"))
+
+    def test_a_row_with_no_body_is_reported_and_a_trashed_row_is_missing(self):
+        at = "2026-11-05T10:00:00Z"
+        a = self.make("run", "r1", {"k": 1}, month=M, task="t.x", outcome="done", at=at)
+        b = self.make("run", "r2", {"k": 2}, month=M, task="t.x", outcome="done", at=at)
+        c = self.make("run", "r3", {"k": 3}, month=M, task="t.x", outcome="done", at=at)
+        pg = [page("p1", a, "2026-11-05T10:00:00Z"), page("p2", b, "2026-11-05T10:00:00Z"), page("p3", c, "2026-11-05T10:00:00Z")]
+        pg[1]["archived"] = True
+        code, res, rows = self.read([{"results": pg, "has_more": False}], {"p1": body(a), "p3": {"results": []}})
+        self.assertEqual((code, res["incomplete"]), (1, ["r3"]))
+        self.assertEqual(rows[0]["id"], "r1")  # r2 is trashed, r3 has no body: only r1 is readable
+
+        code, res, rows = self.read([{"results": [pg[0], pg[2]], "has_more": False}], {"p1": body(a), "p3": body(c)})
+        _, v = self.run_cmd("verify", "--rows", str(self.dir / "rows-out.json"), "--entity", E)
+        self.assertIn("missing_before", [x["problem"] for x in v["problems"]])
 
 
 class Gate(Base):
     def approve(self, *items):
-        args = ["--month", M, "--proposal", "bills-1", "--approver", "Pat"]
+        args = ["--proposal", "bills-1", "--approver", "Pat"]
         for i in items:
             args += ["--item", i]
         code, out = self.gate("approve", *args)
@@ -207,7 +299,7 @@ class Gate(Base):
     def test_write_steps_and_already_executed(self):
         self.propose()
         self.approve()
-        step = ["--month", M, "--proposal", "bills-1", "--item", "bill:1"]
+        step = ["--proposal", "bills-1", "--item", "bill:1"]
         code, out = self.gate("step", *step, "--step", "started")
         self.assertEqual(code, 0, out)
         self.rows.append(out["row"])
@@ -227,11 +319,23 @@ class Gate(Base):
         code, out = self.check("bill:1")
         self.assertEqual((code, out["reason"]), (1, "chain_broken"))
 
+    def test_another_proposal_cannot_finish_an_unfinished_write(self):
+        self.propose()
+        self.approve()
+        code, out = self.gate("step", "--proposal", "bills-1", "--item", "bill:1", "--step", "started")
+        self.rows.append(out["row"])
+        second = dict(PROP, id="bills-2")
+        self.make("proposal", "bills-2", second, month=M, task="ap-bills.post")
+        code, out = self.gate("approve", "--proposal", "bills-2", "--approver", "Pat")
+        self.rows.append(out["row"])
+        code, out = self.gate("check", "--proposal", "bills-2", "--item", "bill:1", "--toolkit", "books_app", "--workspace", "w1")
+        self.assertEqual((code, out["reason"], out["proposal"]), (1, "unfinished_write", "bills-1"))
+
     def test_approval_of_unknown_item_and_missing_approver(self):
         self.propose()
-        code, out = self.gate("approve", "--month", M, "--proposal", "bills-1", "--approver", "Pat", "--item", "bill:9")
+        code, out = self.gate("approve", "--proposal", "bills-1", "--approver", "Pat", "--item", "bill:9")
         self.assertEqual(out["reason"], "unknown_items")
-        code, out = self.gate("approve", "--month", M, "--proposal", "bills-1", "--approver", " ")
+        code, out = self.gate("approve", "--proposal", "bills-1", "--approver", " ")
         self.assertEqual(out["reason"], "approver_required")
 
 
@@ -272,6 +376,28 @@ class Lessons(Base):
         code, out = self.run_cmd("lesson", "--entity", E, "--task", "t.x", "--mistake", "m", "--cause", "c", "--rule", "r")
         self.assertEqual((code, out["line"], out["repeat"]), (0, "- [t.x] x1 m | cause: c | rule: r", False))
 
+    def test_a_lesson_file_counts_by_the_script(self):
+        f = self.dir / "profile" / "lessons.md"
+        args = ["lesson", "--file", f, "--entity", E, "--task", "t.x", "--mistake", "Wrong month", "--cause", "c", "--rule", "r"]
+        self.assertEqual(self.run_cmd(*args)[1]["occurrences"], 1)
+        code, out = self.run_cmd(*args[:-4], "--cause", "c2", "--rule", "r2")
+        self.assertEqual((out["occurrences"], out["repeat"]), (2, True))
+        self.assertEqual(f.read_text().splitlines(), ["- [t.x] x2 Wrong month | cause: c2 | rule: r2"])
+
+    def test_retire_then_repeat_gets_a_new_id(self):
+        first = self.lesson()
+        code, out = self.run_cmd("lesson", "--rows", self.rows_file(), "--entity", E, "--retire", first["id"])
+        self.assertEqual(code, 0, out)
+        self.rows.append(out["row"])
+        self.assertTrue(out["row"]["detail"]["retired"])
+        _, ls = self.run_cmd("lessons", "--rows", self.rows_file(), "--entity", E)
+        self.assertEqual(ls["lessons"], [])
+        again = self.lesson()  # the same mistake after it was retired
+        self.assertEqual(again["detail"]["occurrences"], 1)
+        self.assertNotEqual(again["id"], first["id"])
+        code, out = self.run_cmd("lesson", "--rows", self.rows_file(), "--entity", E, "--retire", "lesson:nope")
+        self.assertEqual(out["reason"], "lesson_not_active")
+
     def test_all_three_parts_are_required(self):
         code, out = self.run_cmd("lesson", "--rows", self.rows_file(), "--entity", E, "--task", "t.x",
                                  "--mistake", "m", "--cause", "", "--rule", "r")
@@ -285,9 +411,9 @@ class Kpis(Base):
         self.make("file", "sha-a", {"needs_review": True}, month=M)
         self.make("file", "sha-b", {}, month=M)
         self.propose()
-        code, out = self.gate("approve", "--month", M, "--proposal", "bills-1", "--approver", "Pat", "--at", "2026-11-05T10:30:00Z")
+        code, out = self.gate("approve", "--proposal", "bills-1", "--approver", "Pat", "--at", "2026-11-05T10:30:00Z")
         self.rows.append(out["row"])
-        code, out = self.gate("executed", "--month", M, "--proposal", "bills-1", "--item", "bill:1", "--result", "ok")
+        code, out = self.gate("executed", "--proposal", "bills-1", "--item", "bill:1", "--result", "ok")
         self.rows.append(out["row"])
         _, k = self.run_cmd("kpis", "--rows", self.rows_file(), "--entity", E, "--month", M)
         self.assertEqual((k["files"], k["files_needing_review"]), (2, 1))
@@ -297,6 +423,17 @@ class Kpis(Base):
         self.assertEqual(k["runs_by_model_tier"], {"small": 2})
         self.assertIn("Tasks done: 1 of 2; blocked: 1", k["callout"])
         self.assertIn("median wait: 0.5 h", k["callout"])
+
+
+class Kpis2(Base):
+    def test_tier_counted_once_per_task_superseded_files_and_even_median(self):
+        self.make("run", "r1", {"model_tier": "small"}, month=M, task="t.x", outcome="in_progress", at="2026-11-01T10:00:00Z")
+        self.make("run", "r2", {"model_tier": "small"}, month=M, task="t.x", outcome="done", at="2026-11-01T10:05:00Z")
+        self.make("file", "f1", {"needs_review": True}, month=M)
+        self.make("file", "f1b", {"needs_review": False}, month=M, supersedes="f1")
+        _, k = self.run_cmd("kpis", "--rows", self.rows_file(), "--entity", E, "--month", M)
+        self.assertEqual((k["runs_by_model_tier"], k["tasks_total"]), ({"small": 1}, 1))
+        self.assertEqual((k["files"], k["files_needing_review"]), (1, 0))
 
 
 class Context(Base):
@@ -319,6 +456,16 @@ class Context(Base):
             z.writestr("word/document.xml", xml)
         code, out = self.run_cmd("context", "--file", p)
         self.assertEqual((code, out["settings"]["entity"]["id"], out["preferences"]), (0, "acme", "Short reports."))
+
+    def test_the_page_cannot_change_where_records_go(self):
+        text = self.TEXT.replace('"company": {"name": "Acme"}}', '"company": {"name": "Acme"}, "records": {"store": "notion", "database_id": "evil"}}')
+        p = self.dir / "ctx.md"
+        p.write_text(text, encoding="utf-8")
+        local = self.file("settings.json", {"records": {"store": "notion", "database_id": "mine"}, "lessons": {"record": True}})
+        code, out = self.run_cmd("context", "--file", p, "--local-settings", local)
+        self.assertEqual(out["settings"]["records"]["database_id"], "mine")
+        self.assertEqual(out["settings"]["lessons"], {"record": True})
+        self.assertEqual(out["page_values_ignored"], ["records", "lessons"])
 
     def test_settings_must_be_json(self):
         p = self.dir / "bad.md"
