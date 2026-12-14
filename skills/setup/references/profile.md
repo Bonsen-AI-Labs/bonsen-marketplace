@@ -16,6 +16,8 @@ One file pair per workflow skill (`ap-bills`, `bank-and-recon`, and so on). Sett
 - **Records the accounting app already holds** (vendors, customers, items, tax rates) are not copied: save only the id or name that finds them.
 - **Secrets** (passwords, keys, full bank account or card numbers, identity numbers) are never saved. Keep the last four digits at most.
 
+Lessons the plugin writes for itself are separate: `lessons.md` in this folder.
+
 ## Order of authority
 
 What the user says in this conversation, then the profile, then the skill's default. A profile never overrides a skill's "Never" rules, the user's yes before a write, or a check a script makes.
