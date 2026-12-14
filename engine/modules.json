@@ -6,5 +6,10 @@
     "setup",
     "ap-bills",
     "bank-and-recon"
+  ],
+  "records/records.py": [
+    "setup",
+    "ap-bills",
+    "bank-and-recon"
   ]
 }
