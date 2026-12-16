@@ -1,6 +1,6 @@
 # Gathering sheet
 
-Where the user sees what was gathered and approves what is left. One workbook per financial year, one page, no tabs per month. Use the same format as the review sheet: `review.format` in the settings (see `REFS/review-sheet.md`, "Formats"), and the same dropdowns, checkboxes, highlighting and hidden columns wherever the format supports them. If it supports neither colours nor checkboxes, the `Review?` and `Why` columns carry the same information.
+Where the user sees what was gathered and approves what is left. One workbook per financial year, an `Invoices` page and a `Log` page, no tabs per month. Use the same format as the review sheet: `review.format` in the settings (see `REFS/review-sheet.md`, "Formats"), and the same dropdowns, checkboxes, highlighting and hidden columns wherever the format supports them. If it supports neither colours nor checkboxes, the `Review?` and `Why` columns carry the same information. Where there is no checkbox (a table written through an app's API), `Approve` and `Exclude` are text cells: a person types `Yes`, `TRUE`, `x` or `✓` (any case) to tick one.
 
 ## The workbook
 
@@ -23,7 +23,16 @@ One page named `Invoices`. The same columns in the same order and the exact head
 | Exclude | Checkbox: never upload this row. Both unticked means not decided |
 | Result | `Uploaded`, `Already in storage`, `Excluded`, or the failure reason |
 
-Hidden but filled: `Vendor GSTIN`, `Kind`, `Lowest confidence`, `Id` (the record's `id`, used to match rows). Put them after `Result`.
+Hidden but filled: `Vendor GSTIN`, `Kind`, `Lowest confidence`, `Id` (the record's `id`, used to match rows), `SHA-256` (the file's hash, empty for a row with no file). Put them after `Result`. The sheet is the only memory a run has when it has no `ENTITY/gather/results.json` (a hosted run), so a file whose `SHA-256` is already in the sheet or in the `Log` page is a copy, never read or filed again.
+
+## The Log page
+
+A second page named `Log` in the same workbook, one line per candidate in every run, whatever happened to it, so a person can see why a file or message has no row on `Invoices`. It mirrors `results.json`. Headers, in this order: `When` (UTC, from the clock, never guessed), `Run`, `File`, `Source`, `SHA-256`, `Outcome`, `Why`, `Row`.
+
+- `Outcome` is `filed`, `review`, `duplicate of row <n>`, `rejected: <why>`, `failed: <why>` or `unrelated: not opened`. `Row` is the row on `Invoices`, empty when there is none.
+- A duplicate, a rejected document and a failure get a `Log` line and no `Invoices` row.
+- Messages that are not candidates are one line for the whole run (`<n> unrelated messages`, `unrelated: not opened`), never one line each, and are never opened.
+- Never delete or edit a `Log` line. A rerun adds lines.
 
 ## Order and colour
 
