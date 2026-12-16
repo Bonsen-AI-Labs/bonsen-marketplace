@@ -1,6 +1,6 @@
 # Gathering sheet
 
-Where the user sees what was gathered and approves what is left. One workbook per financial year, one page, no tabs per month. Use the same format as the review sheet: `review.format` in the settings (see `REFS/review-sheet.md`, "Formats"), and the same dropdowns, checkboxes, highlighting and hidden columns wherever the format supports them. If it supports neither colours nor checkboxes, the `Review?` and `Why` columns carry the same information. Where there is no checkbox (a table written through an app's API), `Approve` and `Exclude` are text cells: a person types `Yes`, `TRUE`, `x` or `✓` (any case) to tick one.
+Where the user sees what was gathered and approves what is left. One workbook per financial year, an `Invoices` page and a `Log` page, no tabs per month. Use the same format as the review sheet: `review.format` in the settings (see `REFS/review-sheet.md`, "Formats"), and the same dropdowns, checkboxes, highlighting and hidden columns wherever the format supports them. If it supports neither colours nor checkboxes, the `Review?` and `Why` columns carry the same information. Where there is no checkbox (a table written through an app's API), `Approve` and `Exclude` are text cells: a person types `Yes`, `TRUE`, `x` or `✓` (any case) to tick one.
 
 ## The workbook
 
