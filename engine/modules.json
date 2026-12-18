@@ -2,6 +2,9 @@
   "bank/convert_statement.py": [
     "bank-and-recon"
   ],
+  "gst/bill_check.py": [
+    "ap-bills"
+  ],
   "state/finance_state.py": [
     "setup",
     "ap-bills",
