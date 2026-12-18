@@ -170,6 +170,25 @@
         }
       }
     },
+    "stories": {
+      "type": "object",
+      "description": "Where the month's work is defined. Leave the section out for a monthly plan the plugin generates. notion: a Notion database of stories is the source of work (see setup's references/state.md).",
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "generated",
+            "notion"
+          ]
+        },
+        "database": {
+          "type": "string",
+          "description": "The Notion database of stories, as a link or id. Required when source is notion."
+        }
+      }
+    },
     "recon": {
       "type": "object"
     }
