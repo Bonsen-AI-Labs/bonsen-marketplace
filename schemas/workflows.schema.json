@@ -278,6 +278,25 @@
         },
         "hosted": {
           "$ref": "#/$defs/hosted"
+        },
+        "host_controls": {
+          "type": "object",
+          "description": "Controls the host must enforce around the model; a prompt instruction is not one. Required for the mode that writes to the accounting app.",
+          "additionalProperties": false,
+          "required": [
+            "forbidden_tools"
+          ],
+          "properties": {
+            "forbidden_tools": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "description": "Tools the host must disable (or keep out of the model's allow-list) in a hosted run of this mode, because they can write around the approved proposal."
+            }
+          }
         }
       },
       "allOf": [
@@ -609,8 +628,20 @@
             "properties": {
               "accounting_write": {
                 "const": true
+              },
+              "host_controls": {
+                "properties": {
+                  "forbidden_tools": {
+                    "const": [
+                      "COMPOSIO_REMOTE_WORKBENCH"
+                    ]
+                  }
+                }
               }
-            }
+            },
+            "required": [
+              "host_controls"
+            ]
           },
           "else": {
             "properties": {

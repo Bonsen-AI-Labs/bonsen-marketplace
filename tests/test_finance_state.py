@@ -387,6 +387,35 @@ def entities_under(root):
 
 
 class StatusTests(Base):
+    def test_notion_stories_leave_the_close_to_notion(self):
+        e = self.entity()
+        m = e / "2026-10"
+        _, out = run("status", "--month-dir", m)  # no close.json and no stories section: unchanged
+        self.assertEqual((out["ready_to_close"], "stories" in out), (False, False))
+        (e / "settings.json").write_text(json.dumps({"entity": {"id": "x", "name": "x"}, "company": {"name": "x"}, "stories": {"source": "notion", "database": "db-1"}}))
+        code, out = run("status", "--month-dir", m)
+        self.assertEqual((code, out["stories"], out["ready_to_close"], out["tasks"]), (0, "notion", None, {}))
+        self.assertFalse((m / "close.json").exists())  # a read writes nothing
+        _, out = run("status", "--month-dir", m, "--task", "ap-bills.extract", "--status", "done", "--at", AT)
+        self.assertEqual((out["ready_to_close"], out["open"]), (None, []))
+
+    def test_unreadable_settings_are_refused_not_read_as_generated(self):
+        e = self.entity()
+        (e / "settings.json").write_text("{not json")
+        code, out = run("status", "--month-dir", e / "2026-10")
+        self.assertEqual((code, out.get("reason")), (1, "settings_unreadable"))
+
+    def test_settings_check_asks_for_the_notion_database(self):
+        d = self.entity()
+        full = dict(sources=[], gather={}, review={"format": "inline"}, storage={"folder": "/f", "layout": "l", "example": "e"},
+                    company={"name": "x", "gstin": "", "currency": "INR"})
+        ask = ("settings", "--root", self.root, "--id", "example-trading")
+        for stories, missing in (({"source": "notion"}, ["stories.database"]), ({"source": "other"}, ["stories.source"]),
+                                 ({"source": "notion", "database": "db-1"}, []), ({"source": "generated"}, [])):
+            st = json.loads((d / "settings.json").read_text())
+            (d / "settings.json").write_text(json.dumps({**st, **full, "stories": stories}))
+            self.assertEqual(run(*ask)[1]["missing"], missing)
+
     def test_set_and_read(self):
         m = self.entity() / "2026-10"
         code, out = run("status", "--month-dir", m, "--task", "ap-bills.extract", "--status", "done", "--at", AT)

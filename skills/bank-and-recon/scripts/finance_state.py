@@ -30,6 +30,7 @@ from pathlib import Path
 
 STATUSES = ("not_started", "in_progress", "pending_approval", "blocked", "done")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+STORY_SOURCES = ("generated", "notion")  # settings stories.source; no stories section means generated
 ENTITY_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 LEGACY_TOP = ("gather", "gather.json", "review.json", "review")
 INDEXES = ("review.json", "gather.json")  # files that keep links to workbooks
@@ -201,6 +202,12 @@ def cmd_settings(a):
         missing.append("company.currency")
     if not isinstance(company.get("gstin"), str):  # "" is the user's answer that the company has none
         missing.append("company.gstin")
+    stories = st.get("stories")
+    if stories is not None:
+        if (stories or {}).get("source") not in STORY_SOURCES:
+            missing.append("stories.source")
+        elif stories["source"] == "notion" and not stories.get("database"):
+            missing.append("stories.database")
     accounting = st.get("accounting") or {}
     return {"entity": a.id, "complete": not missing, "missing": missing,
             "can_post": not missing and bool(accounting.get("toolkit"))}
@@ -380,6 +387,18 @@ def month_dir(path):
     return p
 
 
+def stories_source(d):
+    """Where the month's stories live, from the entity's settings (the month folder's parent). No settings file means
+    generated; a file that cannot be read is refused, because guessing could mark a Notion month ready from a file."""
+    path = d.parent / "settings.json"
+    try:
+        return (read_json(path).get("stories") or {}).get("source") or "generated"
+    except FileNotFoundError:
+        return "generated"
+    except (OSError, ValueError, AttributeError):
+        raise Refused("settings_unreadable", file=str(path))
+
+
 def cmd_status(a):
     d = month_dir(a.month_dir)
     path = d / "close.json"
@@ -396,7 +415,10 @@ def cmd_status(a):
     open_tasks = sorted(t for t, v in close["tasks"].items() if v["status"] != "done")
     log = events(d)
     unfinished = [{"proposal": pid, "item": key, **progress(log, pid, digest, key)} for key, pid, digest in open_writes(log)]
-    return {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks, "unfinished": unfinished}
+    out = {**close, "open": open_tasks, "ready_to_close": bool(close["tasks"]) and not open_tasks, "unfinished": unfinished}
+    if stories_source(d) == "notion":  # the stories and their status are in Notion: this file cannot say if the month is ready
+        out.update(stories="notion", ready_to_close=None)
+    return out
 
 
 # ---------------------------------------------------------------- proposals and approvals

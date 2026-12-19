@@ -4,7 +4,7 @@ The Bonsen Finance plugin (`bonsen-finance`) runs finance workflows as plain ski
 
 - Start with the `setup` skill. It checks Composio, asks which storage and accounting apps the user uses (no provider is a default), connects them through it, and saves `.finance/<entity>/settings.json`. Each company or client is one entity with its own folder.
 - Every read or write in the user's apps goes through Composio (see the `composio` skill). Never use a direct connector for the same app, even if one is installed, unless the user says so in the conversation. The one exception is SharePoint file downloads, which may fall back to the Microsoft 365 connector when it is already enabled (see the `composio` skill).
-- Never write to an accounting app, or anywhere else, without the user's yes in this conversation. A write to the accounting app is a saved proposal first, then an approval in the log, then the write (`skills/setup/references/state.md`).
+- Never write to an accounting app, or anywhere else, without the user's yes in this conversation. A write to the accounting app is a saved proposal first, then an approval in the log, then the write (`skills/setup/references/state.md`). In a hosted run the person's signed approval in the host, outside the model, is that yes (`skills/ap-bills/references/post-bills.md`, "Hosted run").
 - Users see "Bonsen Finance plugin", never "marketplace". Keep the repo name and the required manifest file names.
 
 ## Working in this repo

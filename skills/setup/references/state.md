@@ -48,6 +48,15 @@ Say which entity a run is for in the first line of the report when there is more
 
 `STATE status --month-dir ENTITY/<YYYY-MM> --task <skill>.<mode> --status <status> --note "<one line>"` records where a task stands. Status is one of `not_started`, `in_progress`, `pending_approval`, `blocked`, `done`. `blocked` always has a note that says what blocks it. `STATE status --month-dir ENTITY/<YYYY-MM>` with no task prints the month and changes nothing. Its `unfinished` lists each write that stopped part way: `proposal`, `item`, `step` and `ref` (see "A write with several steps" below).
 
+## Stories in Notion
+
+By default the plugin plans the month itself: each mode records its task in `close.json` (above). When `settings.json` has `stories.source: "notion"`, the month's work is defined by a Notion database of stories (`stories.database`) and the plugin neither generates nor maintains a monthly plan. A story's fields are `Story` (title), `Status`, `Goal` (what to do, for example `/ap-bills extract`), `Company`, `Period` (`YYYY-MM`), `Source file`, `Depends on`, `Checkpoint`, `Result`, `Last error` and `Reviewer`. Read and update them through Composio as the `composio` skill says.
+
+- **Start.** A run does a story only when a person has set its `Status` to `In Progress` and its `Company` and `Period` are this run's. It never starts a story itself, never moves one to `In Progress`, and does nothing for a story that is not started or whose `Depends on` stories are not done. No such story: say so and stop.
+- **As it goes.** Write what is done so far in `Checkpoint` (a short line, rewritten, not appended) at each step that finishes. A stopped item sets `Last error` with the reason and `Status` to the database's blocked option.
+- **Finish.** Write the outcome in `Result` (counts and links, as the mode's report says). A write that waits for the person's yes sets `Status` to the database's waiting-for-approval option and names the `Reviewer`. A story is `Done` only when the person who owns it says so, or the mode's own "done" test is met and its `Reviewer` has no open question.
+- **Status script.** The month's `close.json` is not the plan, so `STATE status` with this setting adds `"stories": "notion"` and returns `ready_to_close: null` (the answer is in Notion), also when `close.json` does not exist. A mode may still record its task with `--task`. `unfinished` writes still come from the approval log.
+
 ## Proposals and approvals
 
 A skill never writes to the accounting app straight from the conversation. It goes in three steps:
