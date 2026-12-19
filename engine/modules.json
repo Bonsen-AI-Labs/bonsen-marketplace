@@ -1,4 +1,7 @@
 {
+  "ap/request_key.py": [
+    "ap-bills"
+  ],
   "bank/convert_statement.py": [
     "bank-and-recon"
   ],

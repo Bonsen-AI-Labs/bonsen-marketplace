@@ -55,6 +55,27 @@ class BillCheckTests(unittest.TestCase):
             f.write_text(json.dumps({**base, "total": "NaN"}), encoding="utf-8")
             self.assertEqual(bc.main(["--invoice", str(f)]), 2)
 
+    def test_a_non_object_or_a_null_line_is_bad_input_not_a_traceback(self):
+        for bad in ([1], None, "x", {"subtotal": 1, "total": 1, "lines": [None]}):
+            with self.assertRaises(ValueError):
+                bc.check(bad)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            f = Path(d) / "i.json"
+            f.write_text("[1]", encoding="utf-8")
+            self.assertEqual(bc.main(["--invoice", str(f)]), 2)
+
+    def test_state_check_matches_the_gstin_state_to_the_place_of_supply(self):
+        inv = {"subtotal": 1000, "tax_amount": 180, "total": 1180, "lines": [1000], "vendor_gstin": "29ABCDE1234F1Z5", "place_of_supply": "Karnataka (29)"}
+        self.assertEqual((bc.check({**inv, "tax_kind": "cgst_sgst"})["ok"], bc.check({**inv, "tax_kind": "cgst_sgst"})["expected_tax_kind"]), (True, "cgst_sgst"))
+        wrong = bc.check({**inv, "tax_kind": "igst"})
+        self.assertEqual((wrong["ok"], wrong["tax_kind_ok"]), (False, False))
+        other = bc.check({**inv, "place_of_supply": "Maharashtra (27)", "tax_kind": "igst"})
+        self.assertEqual((other["ok"], other["expected_tax_kind"]), (True, "igst"))
+        self.assertEqual(bc.check({**inv, "place_of_supply": "27", "tax_kind": "igst"})["ok"], True)
+        with self.assertRaises(ValueError):
+            bc.check({**inv, "vendor_gstin": "SHORT", "tax_kind": "igst"})
+        self.assertNotIn("tax_kind_ok", bc.check({k: v for k, v in inv.items() if k != "place_of_supply"}))  # no state data: not checked
+
     def test_a_credit_note_is_not_checked_as_a_bill(self):
         with self.assertRaises(ValueError):
             bc.check({"subtotal": -1000, "tax_amount": -180, "total": -1180, "lines": [-1000]})
