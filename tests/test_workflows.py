@@ -54,6 +54,8 @@ class WorkflowTests(unittest.TestCase):
             "duplicate mode": lambda d: d["workflows"][1]["modes"].append(copy.deepcopy(extract(d))),
             "missing mode": lambda d: d["workflows"][1]["modes"].pop(),
             "enable post": lambda d: d["workflows"][1]["modes"][3]["hosted"].update(enabled=True),
+            "post without host controls": lambda d: d["workflows"][1]["modes"][3].pop("host_controls"),
+            "post allows the workbench": lambda d: d["workflows"][1]["modes"][3]["host_controls"].update(forbidden_tools=["SOME_OTHER_TOOL"]),
             "disabled without reason": lambda d: d["workflows"][1]["modes"][0]["hosted"].update(reason=""),
             "accounting flag": lambda d: extract(d).update(accounting_write=True),
             "accounting mutation": lambda d: extract(d)["permissions"][1]["write"].append({"action": "create_bill", "scope": "workspace"}),

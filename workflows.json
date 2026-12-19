@@ -554,11 +554,11 @@
                   "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
                 },
                 {
-                  "action": "approved-bill.create-draft",
+                  "action": "approved-bill.create",
                   "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
                 },
                 {
-                  "action": "created-bill.set-draft",
+                  "action": "created-bill.set-draft-if-supported",
                   "scope": "exact-current-user-approved-proposal-payload-and-accounting-target"
                 },
                 {
@@ -609,17 +609,36 @@
                 "step",
                 "executed"
               ]
+            },
+            {
+              "module": "gst/bill_check.py",
+              "operations": [
+                "tax-mode.check",
+                "total.check",
+                "state.check"
+              ]
+            },
+            {
+              "module": "ap/request_key.py",
+              "operations": [
+                "key.compute"
+              ]
             }
           ],
           "acceptance": [
             {
               "id": "approved-resumable-drafts",
-              "description": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back as draft and source attached; report failures. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
+              "description": "Only exact approved items and pinned targets are written after current user yes. Resume interrupted bills under their original proposal with step evidence; no duplicate vendor or bill. Every successful bill is read back and reported with its true status (a draft, or open when the app cannot make drafts and the summary said so), with its source attached; report failures. ap-bills.post is done when nothing pushable remains, pending_approval when rows await yes."
             }
           ],
           "hosted": {
             "enabled": false,
             "reason": "S2 prohibits all accounting writes; posting and approval mutations are deferred."
+          },
+          "host_controls": {
+            "forbidden_tools": [
+              "COMPOSIO_REMOTE_WORKBENCH"
+            ]
           }
         },
         {
