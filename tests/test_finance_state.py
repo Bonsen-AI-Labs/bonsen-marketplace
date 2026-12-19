@@ -399,6 +399,12 @@ class StatusTests(Base):
         _, out = run("status", "--month-dir", m, "--task", "ap-bills.extract", "--status", "done", "--at", AT)
         self.assertEqual((out["ready_to_close"], out["open"]), (None, []))
 
+    def test_unreadable_settings_are_refused_not_read_as_generated(self):
+        e = self.entity()
+        (e / "settings.json").write_text("{not json")
+        code, out = run("status", "--month-dir", e / "2026-10")
+        self.assertEqual((code, out.get("reason")), (1, "settings_unreadable"))
+
     def test_settings_check_asks_for_the_notion_database(self):
         d = self.entity()
         full = dict(sources=[], gather={}, review={"format": "inline"}, storage={"folder": "/f", "layout": "l", "example": "e"},

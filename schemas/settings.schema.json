@@ -176,6 +176,18 @@
       "required": [
         "source"
       ],
+      "if": {
+        "properties": {
+          "source": {
+            "const": "notion"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "database"
+        ]
+      },
       "properties": {
         "source": {
           "enum": [

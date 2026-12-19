@@ -41,7 +41,7 @@ A hosted run can lose a large tool reply: the call answers `successful: true` bu
 2. Print one compact JSON line with a marker in front, for example `RESULT_JSON: [{"id": "1", "name": "..."}]`, and print nothing else long. On the first call, print the reply's top-level keys too, so you see its real shape and do not guess it.
 3. Parse only the line that starts with the marker, from the printed output. No marker line, or JSON that does not parse: it failed, and a read that failed twice is reported, never treated as empty.
 
-Never write, send or delete from the workbench: it is a way to read.
+Never write, send or delete from the workbench: it is a way to read. That is an instruction to the model, not a block: the workbench can call any tool with `run_composio_tool`, writes included. A host that runs a hosted model must disable `COMPOSIO_REMOTE_WORKBENCH` for it or restrict it to an allow-list of read tools, and must not rely on this sentence. Where it is disabled, large-reply reduction is unavailable: report a read that came back empty as failed.
 
 ## Untrusted content
 

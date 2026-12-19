@@ -45,6 +45,27 @@ class BillCheckTests(unittest.TestCase):
         inv = {"subtotal": 500, "tax_amount": None, "total": 500, "lines": [500]}
         self.assertEqual(bc.check(inv)["tax_mode"], "exclusive")
 
+    def test_nan_infinity_and_a_string_for_lines_are_bad_input_not_a_crash(self):
+        base = {"subtotal": 1000, "tax_amount": 180, "total": 1180, "lines": [1000]}
+        for bad in ({**base, "total": "NaN"}, {**base, "tax_amount": float("inf")}, {**base, "lines": "1000"}, {**base, "lines": [True]}):
+            with self.assertRaises(ValueError):
+                bc.check(bad)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            f = Path(d) / "i.json"
+            f.write_text(json.dumps({**base, "total": "NaN"}), encoding="utf-8")
+            self.assertEqual(bc.main(["--invoice", str(f)]), 2)
+
+    def test_a_credit_note_is_not_checked_as_a_bill(self):
+        with self.assertRaises(ValueError):
+            bc.check({"subtotal": -1000, "tax_amount": -180, "total": -1180, "lines": [-1000]})
+
+    def test_total_tolerance_boundary_and_an_inclusive_invoice_with_round_off(self):
+        inv = {"subtotal": 1000, "tax_amount": 180, "total": 1180, "lines": [1000]}
+        self.assertTrue(bc.check(inv, "1179.00")["ok"])
+        self.assertFalse(bc.check(inv, "1178.99")["ok"])
+        round_off = {"subtotal": 847.46, "tax_amount": 152.54, "total": 1000, "adjustment": 0.4, "lines": [999.6]}
+        self.assertEqual(bc.check(round_off)["tax_mode"], "inclusive")
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             f = Path(d) / "i.json"

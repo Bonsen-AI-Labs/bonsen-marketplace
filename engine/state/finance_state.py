@@ -388,11 +388,15 @@ def month_dir(path):
 
 
 def stories_source(d):
-    """Where the month's stories live, from the entity's settings (the month folder's parent). Unreadable means generated."""
+    """Where the month's stories live, from the entity's settings (the month folder's parent). No settings file means
+    generated; a file that cannot be read is refused, because guessing could mark a Notion month ready from a file."""
+    path = d.parent / "settings.json"
     try:
-        return (read_json(d.parent / "settings.json").get("stories") or {}).get("source") or "generated"
-    except (OSError, ValueError, AttributeError):
+        return (read_json(path).get("stories") or {}).get("source") or "generated"
+    except FileNotFoundError:
         return "generated"
+    except (OSError, ValueError, AttributeError):
+        raise Refused("settings_unreadable", file=str(path))
 
 
 def cmd_status(a):
