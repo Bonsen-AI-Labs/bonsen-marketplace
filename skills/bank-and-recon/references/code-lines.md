@@ -95,6 +95,7 @@ Auto lines should match 95% or more. If they don't, move the rules causing the m
    - **Same vendor, different amount** → **Review**, with both amounts in Why.
    - **A rule matches** → that rule's account, and Auto, Review or In software.
    - **Nothing matches** → the "not sure" account, Review.
+4. **Check the matches with the script.** Save the month's lines, the Bills tab (with TDS), open invoices, the rules and the "Shows on bank as" words as one JSON file and run `python3 "SCRIPTS/match.py" <file>` (shape in the script's header). Its `proposals` are the bill, invoice and rule matches; `open` lines are Review with its reason. A line where the Sheet and the script disagree is Review, with both in Why.
 
 ## Step 4: Check before handing back
 

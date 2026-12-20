@@ -12,5 +12,16 @@
     "setup",
     "ap-bills",
     "bank-and-recon"
-  ]
+  ],
+  "bank/match.py": [
+    "bank-and-recon"
+  ],
+  "bank/proof.py": [
+    "bank-and-recon"
+  ],
+  "gst/bill_tax.py": [
+    "ap-bills"
+  ],
+  "gst/returns.py": [],
+  "tds/workings.py": []
 }
