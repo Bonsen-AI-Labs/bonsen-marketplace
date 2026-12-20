@@ -46,10 +46,11 @@ class MatchTests(unittest.TestCase):
         out = mt.match({"lines": [line("L1", 1000, "ACME")], "bills": bills})
         self.assertEqual(out["proposals"][0]["bills"][0]["id"], "OLD")
 
-    def test_bill_after_the_payment_date_is_not_a_candidate(self):
-        out = mt.match({"lines": [line("L1", 1000, "ACME", date="2030-05-01")], "bills": [bill("B1", "Acme", 1000, date="2030-05-02")]})
-        self.assertEqual(out["proposals"], [])
-        self.assertEqual(out["open"][0]["reason"], "no bill, invoice or rule matched")
+    def test_a_card_charge_up_to_7_days_before_the_bill_date_matches(self):
+        data = {"lines": [line("L1", 1000, "POS 1234 ACME WIDGETS BLR", date="2030-05-01")]}
+        self.assertEqual(mt.match({**data, "bills": [bill("B1", "Acme", 1000, date="2030-05-08")]})["proposals"][0]["bills"][0]["id"], "B1")
+        out = mt.match({**data, "bills": [bill("B1", "Acme", 1000, date="2030-05-09")]})
+        self.assertEqual((out["proposals"], out["open"][0]["reason"]), ([], "no bill, invoice or rule matched"))
 
     def test_one_payment_covers_several_bills_of_one_vendor(self):
         bills = [bill("B1", "Acme", 300), bill("B2", "Acme", 450), bill("B3", "Acme", 999), bill("X", "Other Co", 750)]
@@ -101,6 +102,17 @@ class MatchTests(unittest.TestCase):
         far = mt.match({"lines": [line("L1", 900, "BETA TRADERS", "in")],
                         "invoices": [{"id": "I1", "customer": "Beta Traders", "number": "S-1", "date": "2030-05-01", "balance": 1000}]})
         self.assertEqual((far["proposals"], far["open"][0]["candidate"]["id"], far["open"][0]["reason"]), ([], "I1", "amount differs by 100.00 from invoice S-1"))
+
+    def test_money_in_naming_a_customer_with_no_fitting_invoice_falls_through_to_the_rules(self):
+        data = {"lines": [line("L1", 4321, "FOREIGN INR PACB INW-TXN 0042 ACME PTY LTD-PAYCO", "in")],
+                "invoices": [{"id": "I1", "customer": "Acme Pty Ltd", "number": "S-1", "date": "2030-05-01", "balance": 9000}],
+                "rules": [{"contains": "PACB INW", "kind": "transfer", "account": "Clearing Account"}]}
+        out = mt.match(data)
+        self.assertEqual((out["proposals"][0]["kind"], out["proposals"][0]["account"], out["open"]), ("transfer", "Clearing Account", []))
+        self.assertEqual(mt.match({**data, "rules": []})["open"][0]["candidate"]["id"], "I1")  # no rule: open with its candidate
+        vendor = mt.match({"lines": [line("L1", 4321, "PACB INW ACME")], "bills": [bill("B1", "Acme", 9000)],
+                           "rules": [{"contains": "PACB INW", "kind": "transfer", "account": "Clearing Account"}]})
+        self.assertEqual(vendor["proposals"], [])  # a vendor with open bills is never rule-coded
 
     def test_transfers_between_own_accounts_follow_their_rule(self):
         out = mt.match({"lines": [line("L1", 25000, "SELF TRANSFER TO XX1234")], "rules": [{"contains": "self transfer", "kind": "transfer", "account": "Current Account 2"}]})

@@ -18,7 +18,8 @@ of 4 or more characters once company suffixes are dropped ("Acme Widgets Private
 "(dba X)" in its name, or an alias.
 
 A line that pays a bill is matched to the bill, never coded: bills first, then invoices, then rules.
-- Money out pays bills of a named vendor, dated on or before the line and at most 60 days before it. The amount
+- Money out pays bills of a named vendor, dated at most 7 days after the line (a card charge can come first) and at
+  most 60 days before it. The amount
   equals the balance or the balance minus `tds`, within 0.01. Several fit: the bill whose number is in the
   description, then the full balance before the net one, then the oldest. None fits alone: the fewest bills of one
   vendor, oldest first, whose amounts add up exactly. A bill is used once.
@@ -26,9 +27,10 @@ A line that pays a bill is matched to the bill, never coded: bills first, then i
   With no exact match, a line within 2% of exactly one invoice, or of exactly one smallest set of one customer's
   invoices, is proposed with the received amount applied oldest first and `difference` (balance minus amount) left
   open as an exchange difference.
-- A line that names a party and matches nothing stays open, never coded by a rule, since coding it would book the
-  expense twice. When it is within 1.00 of exactly one bill, or the customer has exactly one open invoice, the
-  reason gives the difference and `candidate` that item.
+- Money out that names a vendor with open bills and matches none stays open, never coded by a rule, since coding it
+  would book the expense twice. Money in that names a customer and matches no invoice goes on to the rules, and stays
+  open only when no rule fits. An open line within 1.00 of exactly one bill, or naming a customer with exactly one
+  open invoice, gives the difference in its reason and that item as `candidate`.
 - Then the first rule, in order, whose `contains` is in the description and whose direction fits.
 Lines are taken by date, then in input order.
 
@@ -54,7 +56,7 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 SUFFIXES = re.compile(r"\b(private limited|pvt ltd|pvt|limited|ltd|llp|llc|inc|corporation|corp|pbc|co)\b")
 MAX_ITEMS_PER_PARTY = 12  # 2^12 subsets at most for one payment
-BILL_WINDOW_DAYS = 60
+BILL_WINDOW = (7, 60)  # a card charge can come a few days before the bill date
 FX_SHARE = Decimal("0.02")
 BREAK_LIMIT = Decimal("1.00")
 
@@ -113,8 +115,10 @@ def items(raw, kind, party_key, aliases):
 
 
 def named(line, open_items, window):
+    """Open items whose party the line names, dated within (days before, days after) of the line, or on or before it."""
+    before, after = window or (0, None)
     return [it for it in open_items if any(k in line["squashed"] for k in it["keys"])
-            and it["date"] <= line["date"] and (window is None or (line["date"] - it["date"]).days <= window)]
+            and -before <= (line["date"] - it["date"]).days and (after is None or (line["date"] - it["date"]).days <= after)]
 
 
 def by_party(cands):
@@ -190,7 +194,7 @@ def match(data):
         out = line["direction"] == "out"
         side = bills if out else invoices
         key, kind, noun = ("bills", "vendor_payment", "bill") if out else ("invoices", "customer_payment", "invoice")
-        cands = named(line, side, BILL_WINDOW_DAYS if out else None)
+        cands = named(line, side, BILL_WINDOW if out else None)
         found = exact(line, cands, use_tds=out)
         if found:
             for it, _, _ in found:
@@ -212,7 +216,8 @@ def match(data):
             proposals.append({"line_id": line["id"], "kind": kind, key: applied, "difference": str(difference),
                               "why": f"exchange difference {difference} left open on {numbers}", "_amount": line["amount"]})
             continue
-        if cands:
+        rule = next((r for r in rules if squash(r["contains"]) in line["squashed"] and r.get("direction") in (None, line["direction"])), None)
+        if cands and (out or not rule):
             gap = lambda it: min(abs(it["balance"] - line["amount"]), abs(it["balance"] - it["tds"] - line["amount"]))  # noqa: E731
             close = [it for it in cands if gap(it) <= BREAK_LIMIT] if out else (cands if len(cands) == 1 else [])
             if len(close) == 1:
@@ -223,7 +228,6 @@ def match(data):
                 parties = ", ".join(sorted({it["party"] for it in cands}))
                 still_open.append({"line_id": line["id"], "reason": f"names {parties} with open items, but no amount fits", "_amount": line["amount"]})
             continue
-        rule = next((r for r in rules if squash(r["contains"]) in line["squashed"] and r.get("direction") in (None, line["direction"])), None)
         if rule:
             proposals.append({"line_id": line["id"], "kind": rule["kind"], "account": rule["account"],
                               "why": f"rule: contains {rule['contains']!r}", "_amount": line["amount"]})
