@@ -29,7 +29,7 @@ RENT_RULE = {"contains": "ACME", "kind": "expense", "account": "Rent"}
 class MatchTests(unittest.TestCase):
     def test_a_line_that_pays_a_bill_is_matched_never_coded_even_when_a_rule_fits(self):
         out = mt.match({"lines": [line("L1", 5000, "NEFT ACME SUPPLIES 123")], "bills": [bill("B1", "Acme Supplies Pvt Ltd", 5000)], "rules": [RENT_RULE]})
-        self.assertEqual(out["proposals"], [{"line_id": "L1", "kind": "vendor_payment", "bills": [{"id": "B1", "amount": "5000.00"}], "why": "pays Acme Supplies Pvt Ltd B1"}])
+        self.assertEqual(out["proposals"], [{"line_id": "L1", "kind": "vendor_payment", "bills": [{"id": "B1", "amount": "5000.00"}], "why": "pays Acme Supplies Pvt Ltd N-B1"}])
         self.assertEqual(out["open"], [])
 
     def test_payment_net_of_tds_matches_and_reports_the_tds(self):
@@ -49,7 +49,7 @@ class MatchTests(unittest.TestCase):
     def test_bill_after_the_payment_date_is_not_a_candidate(self):
         out = mt.match({"lines": [line("L1", 1000, "ACME", date="2030-05-01")], "bills": [bill("B1", "Acme", 1000, date="2030-05-02")]})
         self.assertEqual(out["proposals"], [])
-        self.assertIn("no amount or date fits", out["open"][0]["reason"])
+        self.assertEqual(out["open"][0]["reason"], "no bill, invoice or rule matched")
 
     def test_one_payment_covers_several_bills_of_one_vendor(self):
         bills = [bill("B1", "Acme", 300), bill("B2", "Acme", 450), bill("B3", "Acme", 999), bill("X", "Other Co", 750)]
@@ -61,9 +61,50 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(len(out["proposals"]), 1)
         self.assertEqual(out["open"][0]["line_id"], "L2")
 
-    def test_a_vendor_word_inside_another_word_does_not_match(self):
-        out = mt.match({"lines": [line("L1", 500, "PAYMENT TO ACMEX")], "bills": [bill("B1", "Acme", 500)]})
-        self.assertEqual(out["open"][0]["reason"], "no bill, invoice or rule matched")
+    def test_card_narrations_name_the_vendor_by_its_first_word_squashed_or_its_dba_name(self):
+        cases = [("POS 1234 ACME WIDGETS BLR", "Acme Widgets Private Limited"),
+                 ("POS 4038XXXX5556 BENGALURU BRIGHT WAY INNOVATIONS L", "Brightway Innovations Limited"),
+                 ("POS 4038XXXX5556 +14150000000 KITEBOX.IO", "Zenfold Inc. (dba Kitebox.io)"),
+                 ("ME DC SI 4038XXXXXX5564 ZENFOLD* SUB", "Zenfold, PBC")]
+        for narration, vendor in cases:
+            out = mt.match({"lines": [line("L1", 500, narration)], "bills": [bill("B1", vendor, 500)]})
+            self.assertEqual(out["proposals"][0]["kind"], "vendor_payment", narration)
+        out = mt.match({"lines": [line("L1", 500, "POS 1234 WIDGETS BLR")], "bills": [bill("B1", "Acme Widgets Private Limited", 500)]})
+        self.assertEqual(out["open"][0]["reason"], "no bill, invoice or rule matched")  # only the first distinctive word names it
+
+    def test_a_bill_more_than_60_days_before_the_line_is_not_a_candidate(self):
+        data = {"lines": [line("L1", 500, "ACME", date="2030-05-31")]}
+        self.assertEqual(mt.match({**data, "bills": [bill("B1", "Acme", 500, date="2030-04-01")]})["proposals"][0]["bills"][0]["id"], "B1")
+        self.assertEqual(mt.match({**data, "bills": [bill("B1", "Acme", 500, date="2030-03-31")]})["proposals"], [])
+
+    def test_the_bill_whose_number_is_in_the_narration_wins_over_an_older_one(self):
+        bills = [bill("OLD", "Acme", 800, date="2030-04-01"), {**bill("NEW", "Acme", 800, date="2030-05-02"), "number": "INV-7781"}]
+        out = mt.match({"lines": [line("L1", 800, "NEFT ACME INV7781")], "bills": bills})
+        self.assertEqual(out["proposals"][0]["bills"][0]["id"], "NEW")
+
+    def test_customer_receipt_within_2_percent_leaves_the_exchange_difference_open(self):
+        inv = lambda id, bal, num: {"id": id, "customer": "Beta Traders LLP", "number": num, "date": "2030-05-01", "balance": bal}  # noqa: E731
+        out = mt.match({"lines": [line("L1", 98500, "INWARD REMIT BETA TRADERS", "in")], "invoices": [inv("I1", 100000, "S-1")]})
+        self.assertEqual(out["proposals"], [{"line_id": "L1", "kind": "customer_payment", "invoices": [{"id": "I1", "amount": "98500.00"}],
+                                             "difference": "1500.00", "why": "exchange difference 1500.00 left open on S-1"}])
+        two = mt.match({"lines": [line("L1", 79000, "BETA TRADERS", "in")], "invoices": [inv("I1", 50000, "S-1"), inv("I2", 30000, "S-2"), inv("I3", 99999, "S-3")]})
+        self.assertEqual((two["proposals"][0]["invoices"], two["proposals"][0]["difference"]),
+                         ([{"id": "I1", "amount": "50000.00"}, {"id": "I2", "amount": "29000.00"}], "1000.00"))
+        exact_wins = mt.match({"lines": [line("L1", 1000, "BETA TRADERS", "in")], "invoices": [inv("I1", 1010, "S-1"), inv("I2", 1000, "S-2")]})
+        self.assertEqual((exact_wins["proposals"][0]["invoices"][0]["id"], "difference" in exact_wins["proposals"][0]), ("I2", False))
+        unclear = mt.match({"lines": [line("L1", 1005, "BETA TRADERS", "in")], "invoices": [inv("I1", 1000, "S-1"), inv("I2", 1010, "S-2")]})
+        self.assertEqual(unclear["proposals"], [])
+
+    def test_an_amount_break_stays_open_with_its_candidate(self):
+        out = mt.match({"lines": [line("L1", "499.50", "ACME")], "bills": [bill("B1", "Acme", 500)]})
+        self.assertEqual(out["open"], [{"line_id": "L1", "reason": "amount differs by 0.50 from bill N-B1", "candidate": {"id": "B1", "number": "N-B1", "balance": "500.00"}}])
+        far = mt.match({"lines": [line("L1", 900, "BETA TRADERS", "in")],
+                        "invoices": [{"id": "I1", "customer": "Beta Traders", "number": "S-1", "date": "2030-05-01", "balance": 1000}]})
+        self.assertEqual((far["proposals"], far["open"][0]["candidate"]["id"], far["open"][0]["reason"]), ([], "I1", "amount differs by 100.00 from invoice S-1"))
+
+    def test_transfers_between_own_accounts_follow_their_rule(self):
+        out = mt.match({"lines": [line("L1", 25000, "SELF TRANSFER TO XX1234")], "rules": [{"contains": "self transfer", "kind": "transfer", "account": "Current Account 2"}]})
+        self.assertEqual((out["proposals"][0]["kind"], out["proposals"][0]["account"]), ("transfer", "Current Account 2"))
 
     def test_vendor_named_with_no_fitting_amount_stays_open_instead_of_coded(self):
         out = mt.match({"lines": [line("L1", 123, "ACME")], "bills": [bill("B1", "Acme", 500)], "rules": [RENT_RULE]})
