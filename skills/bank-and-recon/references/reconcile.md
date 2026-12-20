@@ -9,7 +9,7 @@ Run per account, per month. Give the account and YYYY-MM, else ask.
 Never guess a number. Missing input: ask.
 
 - **Statement:** the bank or card statement for the month (PDF, CSV or Excel the user gives), with opening and closing balance. The app's bank feed is not a statement: it cannot prove the balance.
-- **Never retype numbers.** Read the statement with the convert mode's script (`REFS/convert.md`) (`generic` format) where it supports the bank, and do the matching and sums with a script.
+- **Never retype numbers.** Read the statement with the convert mode's script (`REFS/convert.md`) (`generic` format) where it supports the bank. Match with `SCRIPTS/match.py` and prove the balance with `SCRIPTS/proof.py` (Steps 2 and 4).
 - **Books:** from the accounting app, the account's balance at month end and every entry in the month (categorized and uncategorized).
 - **Last month's reconciliation:** its closing balances and open items, if any.
 - **Rulebook Sheet** for the month, if any: its bill matches and coded lines.
@@ -18,7 +18,7 @@ Never guess a number. Missing input: ask.
 ## Step 2: Match
 
 1. **Opening check.** Statement opening = last month's statement closing. Books opening = last month's books closing. A gap is an item to investigate.
-2. **One to one.** Pair each statement line with one book entry: same amount, same direction, date within 3 days (5 for cards). Use the code mode's bill matches first. Several candidates: pair by narration; still several, leave open. Never pair one line twice.
+2. **One to one.** Pair each statement line with one book entry: same amount, same direction, date within 3 days (5 for cards). Bill and invoice payments first: run `python3 "SCRIPTS/match.py" <file>` with the lines, open bills and open invoices, as the code mode does. Several candidates: pair by narration; still several, leave open. Never pair one line twice.
 3. **Foreign currency.** A bill in another currency matches the main local-currency debit. A separate fee or markup line on the card (a few days later) is a bank charge, not part of the bill.
 4. **Buckets.** Every line not paired goes in one: **amount break** (same item, amounts differ), **timing break** (pairs, but outside the date window or across the month end), **bank only**, **books only**, **duplicate** (one item booked twice), **other** (fits none of these, or the cause is unknown). An **other** item is always type Investigate and still gets a one-line reason.
 
@@ -52,7 +52,7 @@ Balance per books
 Difference                          must be 0.00
 ```
 
-Any difference that is not 0.00: the month cannot close. Say so.
+Run `python3 "SCRIPTS/proof.py" <file>` with `statement_opening`, `statement_closing`, `books_balance`, the statement `lines` and each open item with its `type` (`deposit_in_transit`, `outstanding_payment`, `bank_error`, `credit_not_booked`, `charge_not_booked`, `book_error`). It also checks the lines add up from the opening to the closing balance. `ok: false` (exit 1), or any difference that is not 0.00: the month cannot close. Say so.
 
 ## Step 5: Age and escalate
 

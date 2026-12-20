@@ -15,6 +15,9 @@ and `tax_kind` (`cgst_sgst` or `igst`): the first two digits of the GSTIN are th
 state as the place of supply means CGST and SGST, else IGST; `tax_kind_ok` is false when the printed kind
 disagrees, and so is `ok`.
 
+TDS, when the object has `tds_rate` (percent, the TDS tax on the bill): the app works the TDS out on the subtotal and
+its bill total is net of it, so `tds` is subtotal x rate / 100 and --bill-total is checked against total minus `tds`.
+
 `tax_mode` is `exclusive` when the lines add up to the taxable value and tax is added on top,
 `inclusive` when the lines already add up to the total, else `unclear`. With --bill-total, `ok`
 is true only when the mode is clear and the bill's total is within 1.00 of the invoice's total.
@@ -75,8 +78,15 @@ def check(invoice, bill_total=None):
         expected = state_kind(invoice["vendor_gstin"], invoice["place_of_supply"])
         out.update(expected_tax_kind=expected, tax_kind_ok=invoice["tax_kind"] == expected)
         out["ok"] = out["ok"] and out["tax_kind_ok"]
+    tds = Decimal(0)
+    if invoice.get("tds_rate") not in (None, "", 0):
+        rate = num(invoice["tds_rate"])
+        if not 0 < rate < 100:
+            raise ValueError("tds_rate is a percent between 0 and 100")
+        tds = (subtotal * rate / 100).quantize(Decimal("0.01"))
+        out.update(tds=str(tds), expected_bill_total=str(total - tds))
     if bill_total is not None:
-        diff = num(bill_total) - total
+        diff = num(bill_total) - (total - tds)
         out.update(difference=str(diff), ok=out["ok"] and abs(diff) <= TOLERANCE)
     return out
 

@@ -87,6 +87,14 @@ class BillCheckTests(unittest.TestCase):
         round_off = {"subtotal": 847.46, "tax_amount": 152.54, "total": 1000, "adjustment": 0.4, "lines": [999.6]}
         self.assertEqual(bc.check(round_off)["tax_mode"], "inclusive")
 
+    def test_with_tds_the_app_bill_total_is_net_of_tds(self):
+        inv = {"subtotal": 1000, "tax_amount": 180, "total": 1180, "lines": [1000], "tds_rate": 2}
+        out = bc.check(inv, "1160.00")
+        self.assertEqual((out["tds"], out["expected_bill_total"], out["difference"], out["ok"]), ("20.00", "1160.00", "0.00", True))
+        self.assertFalse(bc.check(inv, "1180.00")["ok"])  # the gross total is not what the app shows
+        with self.assertRaises(ValueError):
+            bc.check({**inv, "tds_rate": 150})
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             f = Path(d) / "i.json"

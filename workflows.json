@@ -623,6 +623,14 @@
               "operations": [
                 "key.compute"
               ]
+            },
+            {
+              "module": "gst/bill_tax.py",
+              "operations": [
+                "rate.pick",
+                "remainder",
+                "adjustment"
+              ]
             }
           ],
           "acceptance": [
@@ -909,6 +917,12 @@
               "operations": [
                 "convert"
               ]
+            },
+            {
+              "module": "bank/match.py",
+              "operations": [
+                "match"
+              ]
             }
           ],
           "acceptance": [
@@ -1008,6 +1022,18 @@
               "module": "bank/convert_statement.py",
               "operations": [
                 "convert"
+              ]
+            },
+            {
+              "module": "bank/match.py",
+              "operations": [
+                "match"
+              ]
+            },
+            {
+              "module": "bank/proof.py",
+              "operations": [
+                "proof"
               ]
             }
           ],
