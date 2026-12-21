@@ -1,0 +1,66 @@
+{
+  "country": "IN",
+  "as_of": "2026-12-09",
+  "note": "Secondary sources, read on the as_of date. Confirm against the official notification before the first use and after every budget. A company can override any value in its profile.",
+  "sources": [
+    "https://newregimetax.com/guides/new-tax-regime-slabs-fy-2026-27.html"
+  ],
+  "regimes": {
+    "new-2026-27": {
+      "label": "India, new regime (Income-tax Act 2025, section 202), tax year 2026-27",
+      "year_start_month": 4,
+      "standard_deduction": 75000,
+      "slabs": [
+        {
+          "up_to": 400000,
+          "rate": 0
+        },
+        {
+          "up_to": 800000,
+          "rate": 5
+        },
+        {
+          "up_to": 1200000,
+          "rate": 10
+        },
+        {
+          "up_to": 1600000,
+          "rate": 15
+        },
+        {
+          "up_to": 2000000,
+          "rate": 20
+        },
+        {
+          "up_to": 2400000,
+          "rate": 25
+        },
+        {
+          "up_to": null,
+          "rate": 30
+        }
+      ],
+      "rebate": {
+        "income_up_to": 1200000,
+        "marginal_relief": true
+      },
+      "surcharge": [
+        {
+          "above": 5000000,
+          "rate": 10
+        },
+        {
+          "above": 10000000,
+          "rate": 15
+        },
+        {
+          "above": 20000000,
+          "rate": 25
+        }
+      ],
+      "cess_percent": 4,
+      "payment_code": "1002",
+      "section": "392"
+    }
+  }
+}

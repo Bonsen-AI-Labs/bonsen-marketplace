@@ -10,7 +10,7 @@ Follow the `ground-rules` skill. Setup writes only `ENTITY/settings.json` and `E
 ```json
 {
   "entity": { "id": "<kebab-case>", "name": "<as the user says it>" },
-  "company": { "name": "", "country": "<ISO 2-letter>", "gstin": "<tax ID, or \"\" if none>", "currency": "<ISO 3-letter>", "fy_start": "<MM>" },
+  "company": { "name": "", "country": "<ISO 2-letter>", "gstin": "<tax ID, or \"\" if none>", "currency": "<ISO 3-letter>", "fy_start": "<MM>", "entity_type": "<legal form, e.g. llp>", "registrations": ["<e.g. gst_monthly, tds, payroll, sales>"] },
   "sources": [{ "toolkit": "", "account": "<connected account id or alias>", "label": "<as the user knows it>", "scope": "<label, folder, channels>" }],
   "storage": { "toolkit": "", "folder": "<path or link>", "layout": "<how a month is found>", "example": "<a date and its path>", "download": "composio | graph | m365" },
   "accounting": { "toolkit": "", "workspace": { "id": "", "name": "" } },
@@ -23,7 +23,7 @@ Follow the `ground-rules` skill. Setup writes only `ENTITY/settings.json` and `E
 
 ## Steps
 
-1. **Company.** Find the entity with `STATE entity --root .finance`. If `python3 "SCRIPTS/migrate_layout.py" scan` says `legacy: true`, move the older layout first (`migrate_layout.py migrate --dry-run`, show what moves, then run it). New company: ask its name, tax ID and country; the currency and financial-year start follow from the country unless the user says otherwise.
+1. **Company.** Find the entity with `STATE entity --root .finance`. If `python3 "SCRIPTS/migrate_layout.py" scan` says `legacy: true`, move the older layout first (`migrate_layout.py migrate --dry-run`, show what moves, then run it). New company: ask its name, tax ID and country; the currency and financial-year start follow from the country unless the user says otherwise. Ask its legal form and which of these apply, saved as `registrations`: GST (monthly or quarterly filer), tax withheld (TDS), payroll, sales invoices, expense claims. They decide which close tasks and due dates apply.
 2. **Apps.** Ask which storage app keeps their filed invoices and which accounting app they use (never assume one). Connect each through Composio. With several accounting workspaces, ask which. No accounting app yet: extraction still works; posting does not.
 3. **Invoice sources.** Ask where vendor invoices reach them (mailboxes, chats, notes, a shared folder). List the connected accounts for each, ask which to watch and where in each, and prove each with one read of recent items. "None, I upload them myself" is a valid answer (`sources: []`).
 4. **Folder.** Ask for the top folder of filed invoices. List it and enough sub-folders to see how a month is told apart, write that in two sentences, and confirm it with an example: "an invoice dated 14 Nov 2026 goes to `<path>`".

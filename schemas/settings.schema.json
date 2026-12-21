@@ -51,6 +51,16 @@
           "type": "string",
           "pattern": "^(0[1-9]|1[0-2])$",
           "description": "Month the financial year starts, MM."
+        },
+        "entity_type": {
+          "type": "string",
+          "description": "Legal form, as the country's tax table names it (for example llp, company). Used for income tax."
+        },
+        "registrations": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+          "uniqueItems": true,
+          "description": "Tax registrations that decide which close tasks and due dates apply (for example gst, tds)."
         }
       }
     },

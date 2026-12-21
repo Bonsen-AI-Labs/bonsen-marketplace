@@ -1,10 +1,25 @@
 {
   "ap/bill.py": ["ap-bills"],
+  "ap/payment_list.py": ["ap-bills"],
+  "ar/invoicing.py": ["ar-billing"],
+  "ar/render_invoice.py": ["ar-billing"],
   "bank/convert_statement.py": ["bank-and-recon"],
   "bank/match.py": ["bank-and-recon"],
   "bank/proof.py": ["bank-and-recon"],
-  "gst/returns.py": [],
-  "state/finance_state.py": ["setup", "ap-bills", "bank-and-recon"],
+  "close/close.py": ["close-month"],
+  "close/close_checklist.json": ["close-month"],
+  "close/schedules.py": ["close-month"],
+  "gst/gst.py": ["close-month"],
+  "ledger/journals.py": ["payroll", "close-month"],
+  "packs/in/in_calendar.json": ["close-month"],
+  "packs/in/in_entity_tax.json": ["close-month"],
+  "packs/in/in_income_tax.json": ["payroll"],
+  "packs/in/in_payroll.json": ["payroll"],
+  "packs/in/in_tds.json": ["ap-bills", "close-month"],
+  "payroll/payroll.py": ["payroll", "close-month"],
+  "reporting/reporting.py": ["reporting"],
+  "state/finance_state.py": ["setup", "ap-bills", "ar-billing", "bank-and-recon", "payroll", "close-month", "reporting"],
   "state/migrate_layout.py": ["setup"],
-  "tds/workings.py": []
+  "tax/advance_tax.py": ["close-month"],
+  "tds/tds.py": ["ap-bills", "close-month"]
 }
