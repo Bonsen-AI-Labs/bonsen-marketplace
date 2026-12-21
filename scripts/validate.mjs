@@ -7,7 +7,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateWorkflows } from "./validate-workflows.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const errors = [];
@@ -15,8 +14,6 @@ const fail = (m) => errors.push(m);
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
 
 const src = JSON.parse(read("plugin.src.json"));
-try { errors.push(...validateWorkflows(ROOT, JSON.parse(read("workflows.json")))); }
-catch (error) { fail(`workflows.json: ${error.message}`); }
 if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(src.name ?? "")) fail("plugin.src.json: name must be kebab-case");
 if (!/^\d+\.\d+\.\d+$/.test(src.version ?? "")) fail("plugin.src.json: version must be semver");
 if (src.mcpServers) fail("plugin.src.json: no mcpServers. Composio is the user's connector, not shipped here");
@@ -43,7 +40,7 @@ for (const name of skills) {
   if (/: /.test(f.description ?? "") && !/^["']/.test(f.description)) fail(`${rel}: description has an unquoted ": "`);
 }
 if (!skills.includes(src.onboardingSkill)) fail(`onboardingSkill "${src.onboardingSkill}" is not a skill`);
-if (!skills.includes("composio")) fail("skills/composio is required: every other skill depends on it");
+if (!skills.includes("ground-rules")) fail("skills/ground-rules is required: every other skill depends on it");
 
 for (const file of existsSync(join(ROOT, "agents")) ? readdirSync(join(ROOT, "agents")) : []) {
   const f = frontmatter(`agents/${file}`);
@@ -57,6 +54,19 @@ for (const rel of [...skills.map((s) => `skills/${s}/SKILL.md`), ...skills.flatM
 }
 function walk(dir) {
   return existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).map((f) => `${dir}/${f}`) : [];
+}
+
+// Skills stay short: say the goal and the limits, not every step (AGENTS.md). One text serves every run.
+const words = (rel) => read(rel).split(/\s+/).filter(Boolean).length;
+for (const s of skills) {
+  const main = `skills/${s}/SKILL.md`;
+  if (existsSync(join(ROOT, main)) && words(main) > 900) fail(`${main}: ${words(main)} words, over 900. Cut it`);
+  for (const rel of walk(`skills/${s}/references`).filter((f) => f.endsWith(".md"))) {
+    if (words(rel) > 1000) fail(`${rel}: ${words(rel)} words, over 1000. Cut it or split the mode`);
+  }
+  for (const rel of [main, ...walk(`skills/${s}/references`)]) {
+    if (existsSync(join(ROOT, rel)) && /\bhosted run\b/i.test(read(rel))) fail(`${rel}: no "hosted run" branch. One text serves every run`);
+  }
 }
 
 // Skill scripts are generated copies of engine modules: none is written by hand in a skill.
@@ -89,7 +99,7 @@ const i = process.argv.indexOf("--base");
 if (i !== -1) {
   const base = process.argv[i + 1];
   const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8" });
-  const changed = git("diff", "--name-only", `${base}...HEAD`, "--", "skills", "agents", "assets", "plugin.src.json", "workflows.json", "schemas/workflows.schema.json").trim();
+  const changed = git("diff", "--name-only", `${base}...HEAD`, "--", "skills", "agents", "assets", "plugin.src.json").trim();
   if (changed) {
     const before = JSON.parse(git("show", `${base}:plugin.src.json`)).version;
     if (before === src.version) fail(`files changed since ${base} but plugin.src.json version is still ${src.version}. Bump it.`);

@@ -1,27 +1,10 @@
 {
-  "ap/request_key.py": [
-    "ap-bills"
-  ],
-  "bank/convert_statement.py": [
-    "bank-and-recon"
-  ],
-  "gst/bill_check.py": [
-    "ap-bills"
-  ],
-  "state/finance_state.py": [
-    "setup",
-    "ap-bills",
-    "bank-and-recon"
-  ],
-  "bank/match.py": [
-    "bank-and-recon"
-  ],
-  "bank/proof.py": [
-    "bank-and-recon"
-  ],
-  "gst/bill_tax.py": [
-    "ap-bills"
-  ],
+  "ap/bill.py": ["ap-bills"],
+  "bank/convert_statement.py": ["bank-and-recon"],
+  "bank/match.py": ["bank-and-recon"],
+  "bank/proof.py": ["bank-and-recon"],
   "gst/returns.py": [],
+  "state/finance_state.py": ["setup", "ap-bills", "bank-and-recon"],
+  "state/migrate_layout.py": ["setup"],
   "tds/workings.py": []
 }
