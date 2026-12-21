@@ -1,0 +1,45 @@
+{
+  "country": "IN",
+  "as_of": "2026-12-09",
+  "note": "Secondary sources, read on the as_of date. Confirm against the official notification before the first use and after every budget. A company can override any value in its profile. Company rates depend on the regime the company chose: save the rate in the company profile.",
+  "entity_types": {
+    "llp": {
+      "label": "LLP or partnership firm",
+      "rate": 30,
+      "surcharge": [
+        {
+          "above": 10000000,
+          "rate": 12
+        }
+      ],
+      "cess_percent": 4
+    },
+    "company": {
+      "label": "Domestic company: set the rate in the profile",
+      "rate": null,
+      "surcharge": [],
+      "cess_percent": 4
+    }
+  },
+  "advance_tax": {
+    "min_liability": 10000,
+    "instalments": [
+      {
+        "due": "06-15",
+        "cumulative_percent": 15
+      },
+      {
+        "due": "09-15",
+        "cumulative_percent": 45
+      },
+      {
+        "due": "12-15",
+        "cumulative_percent": 75
+      },
+      {
+        "due": "03-15",
+        "cumulative_percent": 100
+      }
+    ]
+  }
+}

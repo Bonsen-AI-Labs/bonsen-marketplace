@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from finance_state import ENTITY_ID, MONTH, Refused, entities, now, read_json, slug, write_json  # noqa: E402
 
-LEGACY_TOP = ("gather", "gather.json", "review.json", "review")
+LEGACY_TOP = ("profile", "gather", "gather.json", "review.json", "review")
 INDEXES = ("review.json", "gather.json")  # files that keep links to workbooks
 PLAN = "migration.json"  # the move plan, kept in the root while a migration is not finished
 

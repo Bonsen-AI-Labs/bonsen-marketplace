@@ -13,7 +13,7 @@ Read when `company.country` is `IN`. Public tax law only; a company's own rates 
 
 ## TDS
 
-- TDS is deducted on the bill when the company's rules name a section and rate for the vendor or account (for example 194C contracts, 194J fees, 194H commission, 194I rent). A lower-deduction certificate sets its own rate and is a company rule. Never pick a section without a rule.
+- TDS is deducted when the vendor's saved kind of payment (contract, professional, rent, commission and so on) is in the country table `in_tds.json`, which holds the codes, rates, thresholds and its `as_of` date for the Income-tax Act in force. `tds.py` works out the amount, including year and single-bill thresholds. A lower-deduction certificate sets its own rate and limit, saved with the vendor. Never pick a kind without a rule or the user's answer.
 - The app holds the bill net of TDS. Give `bill.py check` the `tds_rate`; it then expects the total minus TDS.
 
 ## Personal or company

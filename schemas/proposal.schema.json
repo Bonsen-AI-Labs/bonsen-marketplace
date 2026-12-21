@@ -27,7 +27,7 @@
     },
     "target": {
       "type": "object",
-      "description": "The app and workspace the user approves. finance_state.py check refuses a write to any other, and any write when toolkit is missing. Leave workspace out only when the app has none.",
+      "description": "The app and workspace the user approves. finance_state.py check refuses a write to any other, and any write when toolkit is missing. Leave workspace out only when the app has none. A document made in the work folder, with no app, has toolkit `local` and the entity id as workspace.",
       "properties": {
         "toolkit": {
           "type": "string"
@@ -60,6 +60,10 @@
           },
           "payload": {
             "type": "object"
+          },
+          "output": {
+            "type": "string",
+            "description": "Only for a document made in the work folder (target.toolkit `local`): the file to write, as a path inside the entity folder. finance_state.py check prints it, and the document is written nowhere else."
           }
         }
       }

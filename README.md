@@ -10,9 +10,23 @@ Finance workflows for Claude, Codex and Devin, run through [Composio](https://co
 | | `extract` | Downloads a month's vendor invoices, extracts and independently verifies each one, checks duplicates, picks a GL account for each (asking you when unsure), and puts them in a review spreadsheet. |
 | | `post` | After you say yes, creates the approved bills in your accounting app (as drafts where the app allows), with the invoice PDF attached, and the vendors they need. Each write is saved as a proposal and logged with your approval first. |
 | | `summary` | When a month is done, emails a short summary: each invoice with its file link and whether it is matched, then the suspense list. |
+| | `claims` | Collects employee expense claims and card spends, checks each receipt and duplicates, and posts the approved ones. |
+| | `pay` | Lists which bills to pay within the cash available (small-supplier limits first), makes the payout file for your bank after your yes, and drafts remittance advice. |
 | `bank-and-recon` | `convert` | Converts a bank statement export into the CSV your accounting app imports. A Python script does it and checks every row against the bank's balances before writing, so no AI retypes your numbers. Supports HDFC Bank so far; more banks can be added as readers. |
 | | `code` | Codes bank and card lines by your rules and past entries, matching bill payments first, and posts the approved lines. |
 | | `reconcile` | Proves each bank and card account's statement balance equals the books, sorts every open item by type, cause and age, and flags what blocks the month close. Also payables, receivables and between your own entities. |
+| `ar-billing` | `invoice` | Builds customer invoices from the work done and your rates, numbers them, and creates them in your accounting app or as a PDF. |
+| | `collect` | Shows what customers owe by age and drafts reminders. |
+| | `receipts` | Matches money received to invoices and books it, including foreign-currency receipts through a payment platform with its fee. |
+| `payroll` | `run` | Works out each month's pay by your own method (leave, tax withheld, statutory deductions, claims) and shows the pay sheet for your yes. |
+| | `post` | Posts the payroll journal, saves the month, and gives the payout list. |
+| | `payslips` | Makes payslips from the payroll that was posted. |
+| `close-month` | `run` | Shows every task of the month and what blocks what, runs the open ones, and asks for all approvals at once. Also the calendar of filing and payment dates, and year-end. |
+| | `adjust` | Recurring journals (such as salaries booked by journal), depreciation, prepaid costs, accruals, unbilled and deferred revenue, currency. |
+| | `taxes` | Tax withheld and its deposit, GST match and return, advance tax: figures to pay and file. |
+| | `lock` | Locks the month once it is complete, with an index of its working papers; reopens only on your word. |
+| `reporting` | `statements` | Profit and loss, balance sheet, cash flow and ratios that tie to your books, and what changed and why. |
+| | `plan` | Budget, forecast, 13-week cash and runway, and the monthly management pack. |
 
 Say what you want in plain words ("gather my invoices", "reconcile the October bank account"), or name the mode: `/ap-bills extract 2026-10`.
 
