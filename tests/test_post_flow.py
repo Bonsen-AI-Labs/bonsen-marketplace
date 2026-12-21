@@ -1,4 +1,4 @@
-"""The posting steps of skills/ap-bills/references/post-bills.md, written as code and run
+"""The posting steps of skills/ap-bills/references/post.md, written as code and run
 against a made-up accounting app. It proves that the answers of finance_state.py are enough to
 send only approved values, to the approved place, and to end with one bill after a stopped run.
 Every name and number here is made up.
@@ -68,7 +68,7 @@ def payload_from(record, proposal_id, month):
 
 
 def post_bill(app, month_dir, proposal_id, key, record, settings, recover=False):
-    """Step 3 of post-bills.md for one bill. Returns what the report would say.
+    """The write steps of post.md for one bill. Returns what the report would say.
     recover: finish a stopped write from its saved proposal, whatever the record says now."""
     ids = ("--month-dir", month_dir, "--proposal", proposal_id, "--item", key)
     now = ()

@@ -62,12 +62,11 @@ class Base(unittest.TestCase):
 
 
 class EntityTests(Base):
-    def test_settings_never_discovers_siblings_or_legacy_state(self):
+    def test_settings_never_discovers_siblings(self):
         self.entity("selected")
         self.entity("private-sibling")
         with patch.object(Path, "iterdir", side_effect=AssertionError("directory enumeration")), \
-                patch.object(fs, "entities", side_effect=AssertionError("entity discovery")), \
-                patch.object(fs, "legacy_state", side_effect=AssertionError("legacy discovery")):
+                patch.object(fs, "entities", side_effect=AssertionError("entity discovery")):
             code, out = run("settings", "--root", self.root, "--id", "selected")
             self.assertEqual(code, 0)
             self.assertEqual(out["entity"], "selected")
@@ -94,7 +93,7 @@ class EntityTests(Base):
 
     def test_none(self):
         code, out = run("entity", "--root", self.root)
-        self.assertEqual((code, out["entity"], out["entities"], out["legacy"]), (0, None, [], False))
+        self.assertEqual((code, out["entity"], out["entities"]), (0, None, []))
 
     def test_single_entity_is_chosen(self):
         self.entity()
@@ -159,263 +158,11 @@ class SettingsTests(Base):
         self.assertEqual(run("settings", "--root", self.root, "--id", "other")[1]["reason"], "unknown_entity")
 
 
-class MigrateTests(Base):
-    def legacy(self, company="Example Trading LLP"):
-        (self.root / "settings.json").write_text(json.dumps({"company": {"name": company}}))
-        (self.root / "review.json").write_text("{}")
-        (self.root / "gather").mkdir()
-        (self.root / "gather" / "results.json").write_text("[]")
-        m = self.root / "invoices" / "2026-10"
-        (m / "work").mkdir(parents=True)
-        (m / "results.json").write_text("[]")
-        (self.root / "gl").mkdir()
-        (self.root / "gl" / "example-trading-llp-2026-10-journals.csv").write_text("own journals")
-        (self.root / "recon").mkdir()
-        (self.root / "recon" / "main-account-2026-10.json").write_text("{}")
-
-    def contents(self):
-        """The contents of every file under the root. Settings gain the entity, so they are left out."""
-        return sorted(f.read_bytes() for f in self.root.rglob("*") if f.is_file() and f.name not in (fs.PLAN, "settings.json"))
-
-    def test_dry_run_moves_nothing(self):
-        self.legacy()
-        code, out = run("migrate", "--root", self.root, "--dry-run")
-        self.assertEqual((code, out["migrated"], out["entity"]), (0, False, "example-trading-llp"))
-        self.assertTrue((self.root / "settings.json").is_file())
-        self.assertFalse((self.root / fs.PLAN).exists())
-        self.assertGreaterEqual(len(out["moves"]), 5)
-        self.assertTrue(out["moves"][-1]["from"].endswith("settings.json"))
-
-    def test_migrate(self):
-        self.legacy()
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual(code, 0)
-        e = self.root / "example-trading-llp"
-        self.assertTrue((e / "2026-10" / "payables" / "results.json").is_file())
-        self.assertTrue((e / "2026-10" / "payables" / "work").is_dir())
-        self.assertTrue((e / "gather" / "results.json").is_file())
-        self.assertEqual((e / "2026-10" / "bank" / "journals.csv").read_text(), "own journals")
-        self.assertTrue((e / "2026-10" / "bank" / "recon-main-account.json").is_file())
-        self.assertFalse((self.root / "invoices").exists())
-        self.assertFalse((self.root / fs.PLAN).exists())
-        settings = json.loads((e / "settings.json").read_text())
-        self.assertEqual(settings["entity"], {"id": "example-trading-llp", "name": "Example Trading LLP"})
-        if jsonschema:
-            jsonschema.validate(settings, schema("settings"))
-        _, out = run("entity", "--root", self.root)
-        self.assertEqual((out["entity"], out["legacy"]), ("example-trading-llp", False))
-        _, out = run("migrate", "--root", self.root)
-        self.assertFalse(out["migrated"])
-
-    def test_never_overwrites(self):
-        self.legacy()
-        d = self.root / "example-trading-llp" / "2026-10" / "payables"
-        d.mkdir(parents=True)
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual((code, out["reason"]), (1, "destination_exists"))
-        self.assertTrue((self.root / "invoices" / "2026-10" / "results.json").is_file())
-        self.assertFalse((self.root / fs.PLAN).exists())
-
-    def interrupt_after(self, n):
-        """Make the n+1th move fail, as if the run was stopped there."""
-        real, calls = fs.move, []
-
-        def stop(src, dst):
-            if len(calls) >= n:
-                raise KeyboardInterrupt
-            calls.append(src)
-            real(src, dst)
-
-        fs.move = stop
-        self.addCleanup(setattr, fs, "move", real)
-        return lambda: setattr(fs, "move", real)
-
-    def test_stopped_run_finishes_under_the_same_entity(self):
-        for stop_after in (0, 1, 3):
-            with self.subTest(stop_after=stop_after):
-                self.setUp()
-                self.legacy()
-                before = self.contents()
-                resume = self.interrupt_after(stop_after)
-                with self.assertRaises(KeyboardInterrupt):
-                    run("migrate", "--root", self.root)
-                resume()
-                self.assertTrue((self.root / fs.PLAN).is_file())
-                self.assertTrue(run("entity", "--root", self.root)[1]["legacy"])
-                code, out = run("migrate", "--root", self.root)
-                self.assertEqual((code, out["resumed"], out["entity"]), (0, True, "example-trading-llp"))
-                self.assertEqual(entities_under(self.root), ["example-trading-llp"])
-                self.assertEqual(self.contents(), before)
-                self.assertEqual(json.loads((self.root / "example-trading-llp" / "settings.json").read_text())["company"], {"name": "Example Trading LLP"})
-                self.assertFalse((self.root / fs.PLAN).exists())
-
-    def test_settings_moved_but_plan_lost_still_keeps_the_owner(self):
-        # The state the first version could leave: settings in the entity, the rest in the root, no plan.
-        self.legacy()
-        e = self.root / "example-trading-llp"
-        e.mkdir()
-        (self.root / "settings.json").rename(e / "settings.json")
-        _, out = run("entity", "--root", self.root)
-        self.assertEqual((out["entity"], out["legacy"]), (None, True))
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual((code, out["entity"]), (0, "example-trading-llp"))
-        self.assertTrue((e / "2026-10" / "payables" / "results.json").is_file())
-        self.assertTrue((e / "2026-10" / "bank" / "recon-main-account.json").is_file())
-        self.assertFalse((self.root / "company").exists())
-
-    def test_no_owner_is_refused_not_guessed(self):
-        (self.root / "invoices" / "2026-10").mkdir(parents=True)
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual((code, out["reason"]), (1, "entity_required"))
-        self.entity("alpha"); self.entity("beta")
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual((code, out["reason"], out["entities"]), (1, "entity_required", ["alpha", "beta"]))
-        code, out = run("migrate", "--root", self.root, "--id", "beta")
-        self.assertEqual(code, 0)
-        self.assertTrue((self.root / "beta" / "2026-10" / "payables").is_dir())
-
-    def test_only_bank_files_left_are_still_found(self):
-        e = self.entity()
-        (self.root / "recon").mkdir()
-        (self.root / "recon" / "main-account-2026-10.json").write_text("{}")
-        self.assertTrue(run("entity", "--root", self.root)[1]["legacy"])
-        self.assertEqual(run("migrate", "--root", self.root)[0], 0)
-        self.assertTrue((e / "2026-10" / "bank" / "recon-main-account.json").is_file())
-
-    def test_unresolved_moves_are_reported_and_nothing_is_lost(self):
-        self.legacy()
-        resume = self.interrupt_after(1)
-        with self.assertRaises(KeyboardInterrupt):
-            run("migrate", "--root", self.root)
-        resume()
-        # While the run was stopped, a different file appeared where a planned move goes.
-        clash = self.root / "example-trading-llp" / "review.json"
-        clash.parent.mkdir(parents=True, exist_ok=True)
-        if not clash.exists():
-            clash.write_text('{"other": true}')
-        else:
-            (self.root / "example-trading-llp" / "2026-10" / "bank").mkdir(parents=True)
-            clash = self.root / "example-trading-llp" / "2026-10" / "bank" / "recon-main-account.json"
-            clash.write_text('{"other": true}')
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual((code, out["reason"]), (1, "unresolved_moves"))
-        self.assertEqual([u["reason"] for u in out["unresolved"]], ["destination_differs"])
-        self.assertTrue(Path(out["unresolved"][0]["from"]).is_file())
-        self.assertEqual(clash.read_text(), '{"other": true}')
-        self.assertTrue((self.root / fs.PLAN).is_file())
-
-    def test_journals_stay_with_their_client(self):
-        self.legacy(company="Client A")
-        gl = self.root / "gl"
-        (gl / "example-trading-llp-2026-10-journals.csv").unlink()
-        (gl / "client-a-2026-11-journals.csv").write_text("journals of A")
-        (gl / "client-b-2026-11-journals.csv").write_text("journals of B")
-        code, out = run("migrate", "--root", self.root, "--dry-run")
-        self.assertEqual([(u["client"], u["month"]) for u in out["unassigned"]], [("client-b", "2026-11")])
-        self.assertFalse(any("client-b" in m["from"] for m in out["moves"]))
-        self.assertEqual(run("migrate", "--root", self.root)[0], 0)
-        # A's workflow opens bank/journals.csv in its own month folder.
-        self.assertEqual((self.root / "client-a" / "2026-11" / "bank" / "journals.csv").read_text(), "journals of A")
-        # B has no entity yet: its file is named and stays where it was.
-        self.assertEqual((gl / "client-b-2026-11-journals.csv").read_text(), "journals of B")
-        _, out = run("entity", "--root", self.root)
-        self.assertEqual((out["entity"], out["legacy"]), ("client-a", False))
-        self.assertEqual(out["unassigned"][0]["client"], "client-b")
-        # A map to an entity that does not exist is refused.
-        code, out = run("migrate", "--root", self.root, "--map", "client-b=client-b")
-        self.assertEqual((code, out["reason"]), (1, "unknown_entity"))
-        self.entity("client-b")
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual(code, 0)
-        self.assertEqual((self.root / "client-b" / "2026-11" / "bank" / "journals.csv").read_text(), "journals of B")
-        self.assertEqual((self.root / "client-a" / "2026-11" / "bank" / "journals.csv").read_text(), "journals of A")
-        self.assertFalse(gl.exists())
-
-    def test_shared_company_name_requires_an_explicit_journal_owner(self):
-        for entity in ("north", "south"):
-            settings = self.entity(entity) / "settings.json"
-            data = json.loads(settings.read_text())
-            data["company"]["name"] = "Example Trading"
-            settings.write_text(json.dumps(data))
-        source = self.root / "gl" / "example-trading-2026-11-journals.csv"
-        source.parent.mkdir()
-        source.write_text("south journals")
-
-        code, preview = run("migrate", "--root", self.root, "--dry-run")
-        self.assertEqual(code, 0)
-        self.assertEqual(preview["moves"], [])
-        self.assertEqual([row["file"] for row in preview["unassigned"]], [str(source)])
-        code, _ = run("migrate", "--root", self.root, "--map", "example-trading=south")
-        self.assertEqual(code, 0)
-        self.assertEqual((self.root / "south/2026-11/bank/journals.csv").read_text(), "south journals")
-        self.assertFalse((self.root / "north/2026-11/bank/journals.csv").exists())
-
-    def test_journal_owner_by_map(self):
-        self.legacy(company="Client A")
-        self.entity("second-client")
-        (self.root / "gl" / "sc-2026-11-journals.csv").write_text("journals of the second client")
-        code, out = run("migrate", "--root", self.root, "--map", "sc=second-client")
-        self.assertEqual((code, out["unassigned"]), (0, [{"file": str(self.root / "gl" / "example-trading-llp-2026-10-journals.csv"), "client": "example-trading-llp", "month": "2026-10"}]))
-        self.assertEqual((self.root / "second-client" / "2026-11" / "bank" / "journals.csv").read_text(), "journals of the second client")
-
-    def test_saved_workbook_links_follow_the_move(self):
-        self.legacy()
-        review = self.root / "review"
-        review.mkdir()
-        (review / "invoices-fy.csv").write_text("File,Decision\ninv-001.pdf,approved\n")
-        work = self.root.parent
-        (self.root / "review.json").write_text(json.dumps({
-            "FY 2026-27": {"format": "file", "link": ".finance/review/invoices-fy.csv"},
-            "FY 2025-26": {"format": "sheet", "link": "https://sheets.example/review/abc"},
-            "FY 2024-25": {"format": "file", "link": str(review / "invoices-fy.csv")}}))
-        (self.root / "gather.json").write_text(json.dumps({"FY 2026-27": {"format": "file", "link": "gather/results.json"}}))
-        code, out = run("migrate", "--root", self.root)
-        self.assertEqual((code, out["links_remapped"]), (0, 3))
-        e = self.root / "example-trading-llp"
-        index = json.loads((e / "review.json").read_text())
-        link = index["FY 2026-27"]["link"]
-        self.assertEqual(link, ".finance/example-trading-llp/review/invoices-fy.csv")
-        self.assertIn("inv-001.pdf,approved", (work / link).read_text())
-        self.assertIn("inv-001.pdf,approved", Path(index["FY 2024-25"]["link"]).read_text())
-        self.assertEqual(index["FY 2025-26"]["link"], "https://sheets.example/review/abc")
-        gather = json.loads((e / "gather.json").read_text())
-        self.assertTrue((self.root / gather["FY 2026-27"]["link"]).is_file())
-
-
 def entities_under(root):
     return sorted(d.name for d in root.iterdir() if d.is_dir() and (d / "settings.json").is_file())
 
 
 class StatusTests(Base):
-    def test_notion_stories_leave_the_close_to_notion(self):
-        e = self.entity()
-        m = e / "2026-10"
-        _, out = run("status", "--month-dir", m)  # no close.json and no stories section: unchanged
-        self.assertEqual((out["ready_to_close"], "stories" in out), (False, False))
-        (e / "settings.json").write_text(json.dumps({"entity": {"id": "x", "name": "x"}, "company": {"name": "x"}, "stories": {"source": "notion", "database": "db-1"}}))
-        code, out = run("status", "--month-dir", m)
-        self.assertEqual((code, out["stories"], out["ready_to_close"], out["tasks"]), (0, "notion", None, {}))
-        self.assertFalse((m / "close.json").exists())  # a read writes nothing
-        _, out = run("status", "--month-dir", m, "--task", "ap-bills.extract", "--status", "done", "--at", AT)
-        self.assertEqual((out["ready_to_close"], out["open"]), (None, []))
-
-    def test_unreadable_settings_are_refused_not_read_as_generated(self):
-        e = self.entity()
-        (e / "settings.json").write_text("{not json")
-        code, out = run("status", "--month-dir", e / "2026-10")
-        self.assertEqual((code, out.get("reason")), (1, "settings_unreadable"))
-
-    def test_settings_check_asks_for_the_notion_database(self):
-        d = self.entity()
-        full = dict(sources=[], gather={}, review={"format": "inline"}, storage={"folder": "/f", "layout": "l", "example": "e"},
-                    company={"name": "x", "gstin": "", "currency": "INR"})
-        ask = ("settings", "--root", self.root, "--id", "example-trading")
-        for stories, missing in (({"source": "notion"}, ["stories.database"]), ({"source": "other"}, ["stories.source"]),
-                                 ({"source": "notion", "database": "db-1"}, []), ({"source": "generated"}, [])):
-            st = json.loads((d / "settings.json").read_text())
-            (d / "settings.json").write_text(json.dumps({**st, **full, "stories": stories}))
-            self.assertEqual(run(*ask)[1]["missing"], missing)
-
     def test_set_and_read(self):
         m = self.entity() / "2026-10"
         code, out = run("status", "--month-dir", m, "--task", "ap-bills.extract", "--status", "done", "--at", AT)

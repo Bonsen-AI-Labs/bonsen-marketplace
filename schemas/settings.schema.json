@@ -41,6 +41,16 @@
         "currency": {
           "type": "string",
           "pattern": "^[A-Z]{3}$"
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "ISO 3166 country code. Selects ground-rules' references/country-<code>.md."
+        },
+        "fy_start": {
+          "type": "string",
+          "pattern": "^(0[1-9]|1[0-2])$",
+          "description": "Month the financial year starts, MM."
         }
       }
     },
@@ -145,6 +155,14 @@
         },
         "notify": {
           "type": "string"
+        },
+        "reviewer": {
+          "type": "string",
+          "description": "Who reviews the sheets."
+        },
+        "approver": {
+          "type": "string",
+          "description": "Who approves writes to the accounting app."
         }
       }
     },
@@ -170,39 +188,15 @@
         }
       }
     },
-    "stories": {
-      "type": "object",
-      "description": "Where the month's work is defined. Leave the section out for a monthly plan the plugin generates. notion: a Notion database of stories is the source of work (see setup's references/state.md).",
-      "required": [
-        "source"
-      ],
-      "if": {
-        "properties": {
-          "source": {
-            "const": "notion"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "database"
-        ]
-      },
-      "properties": {
-        "source": {
-          "enum": [
-            "generated",
-            "notion"
-          ]
-        },
-        "database": {
-          "type": "string",
-          "description": "The Notion database of stories, as a link or id. Required when source is notion."
-        }
-      }
-    },
     "recon": {
       "type": "object"
+    },
+    "tolerance": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "Largest difference closed by an approved round-off, in the books' currency."
     }
   }
 }
